@@ -28,6 +28,18 @@ IDENTITY = re.compile(
     r"\b(?:our (?:university|institution|lab)\b|(?:university|institute) of\s+\w+|[A-Z][a-z]+ University\b|(?:authors?|affiliation)\s*:|acknowledg(?:e?ments?|ed)\b|we thank\b)",
     re.IGNORECASE,
 )
+REVIEWER_COURTESY = re.compile(
+    r"(?i:we thank the (?:anonymous )?reviewers?)(?: for [a-z][a-z '-]{0,200})?"
+    r"(?=[.!?](?:\s|$)|\Z)"
+)
+
+
+def generic_reviewer_thanks(text: str, start: int) -> bool:
+    match = REVIEWER_COURTESY.match(text, start)
+    # A second recipient ("and ... for ...") is not an anonymous reviewer salutation.
+    return bool(
+        match and all(" for " not in clause for clause in match[0].split(" and ")[1:])
+    )
 
 
 def check(bundle: AuditInput) -> AuditReport:
@@ -119,12 +131,23 @@ def check(bundle: AuditInput) -> AuditReport:
                 d.block_id,
                 "Remove or manually anonymize the external URL.",
             )
-        if venue.anonymous and (EMAIL.search(text) or IDENTITY.search(text)):
+        cues = list(IDENTITY.finditer(text)) if venue.anonymous else []
+        if venue.anonymous and (
+            EMAIL.search(text)
+            or any(not generic_reviewer_thanks(text, cue.start()) for cue in cues)
+        ):
             add(
                 "anonymity_linter",
                 "FAIL",
                 d.block_id,
                 "Remove identifying email, affiliation, author or acknowledgment cues.",
+            )
+        elif cues:
+            add(
+                "anonymity_linter",
+                "WARN",
+                d.block_id,
+                "Generic thanks to the reviewer; verify anonymity during human review.",
             )
     for key in sorted(
         {i.id for i in bundle.issues.values() if i.status != "rejected"} - covered

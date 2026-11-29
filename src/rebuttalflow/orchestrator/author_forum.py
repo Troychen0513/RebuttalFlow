@@ -143,7 +143,14 @@ def run_author_forum(
                 raise pause(
                     f"Critic requests changes to {block} after bounded review. Inspect audits/ and drafts/; no submission authorized."
                 )
-    material = preview(p)
+    try:
+        material = preview(p)
+    except StateError as exc:
+        if exc.code == "audit_required":
+            flow.ctrl.checkpoint(
+                stage="audit", status="blocked", next_action=exc.suggestion
+            )
+        raise
     routes = reviewed_routes(p, snap)
     if routes:
         limit, targets = routes
@@ -163,6 +170,11 @@ def run_author_forum(
             try:
                 ticket = approvals.create(block, actor, reason, 60, dry_run=True)
             except StateError as exc:
+                flow.ctrl.checkpoint(
+                    stage="preview",
+                    status="paused",
+                    next_action=f"Local preview ready; submission preflight blocked: {exc.reason}",
+                )
                 raise pause(
                     exc.reason,
                     "Drafts and Critic reports are saved. Inspect rebuttal preview and .rebuttal/raw_reviews; verify venue.character_limit, venue.verified_by_human and openreview.targets in .rebuttal/config.yaml before rerunning. Never invent a missing invitation.",

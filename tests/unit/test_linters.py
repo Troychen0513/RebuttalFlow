@@ -20,7 +20,7 @@ def lint():
         reviewers={"n": "R1"},
     )
 
-    def check_text(text, **rules):
+    def check_text(text, *, level="FAIL", target=None, **rules):
         draft = RegisteredDraft(
             block_id="b",
             target_reviewer="R1",
@@ -40,7 +40,11 @@ def lint():
             )
         )
         assert any(f.message == REMINDER for f in report.findings)
-        return {f.rule for f in report.findings if f.level == "FAIL"}
+        return {
+            f.rule
+            for f in report.findings
+            if f.level == level and (target is None or f.target == target)
+        }
 
     return check_text
 
@@ -55,10 +59,22 @@ def lint():
         "Our institution is nearby.",
         "Acknowledgments: thank you.",
         "Example University",
+        "We thank Alice for the feedback.",
+        "We thank the reviewer and the program chair for feedback.",
+        "We thank the reviewer for feedback and alice for funding.",
+        "We thank the reviewer for advice from Dr Smith.",
+        "We thank the reviewer for feedback from our university.",
+        "We thank the reviewer for the comments. We thank our collaborators.",
     ],
 )
 def test_anonymity_findings(lint, text):
     assert "anonymity_linter" in lint(text, allow_external_links=True)
+
+
+def test_ordinary_reviewer_thanks_warns_without_blocking(lint):
+    text = "We thank the anonymous reviewer for the feedback and for requesting a comparison."
+    assert "anonymity_linter" not in lint(text)
+    assert "anonymity_linter" in lint(text, level="WARN", target="b")
 
 
 def test_linter_boundaries(lint):

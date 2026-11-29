@@ -174,6 +174,26 @@ def test_local_plan_and_terminal_boundary(tmp_path):
     assert not path.exists()
 
 
+def test_failed_audit_records_blocked_stage(service, monkeypatch):
+    path, _, _, _ = service
+    ask = author_review.request
+
+    def with_identity(role, *args, **kwargs):
+        result = json.loads(ask(role, *args, **kwargs))
+        if role == "author":
+            result["text"] += " We thank Example University."
+        return json.dumps(result)
+
+    monkeypatch.setattr(author_review, "request", with_identity)
+    assert command(path).exit_code == 4
+    with Project(path).session() as s:
+        assert (s.research.workflow.stage, s.research.workflow.status) == (
+            "audit",
+            "blocked",
+        )
+        assert not s.approvals.items
+
+
 def test_private_forum_to_bound_dry_run_and_resume(service):
     path, roles, logins, gates = service
     r = command(path)
@@ -181,6 +201,11 @@ def test_private_forum_to_bound_dry_run_and_resume(service):
         r.output,
         r.exception,
     )
+    with Project(path).session() as s:
+        assert (s.research.workflow.stage, s.research.workflow.status) == (
+            "preview",
+            "paused",
+        )
     assert logins == ["Paper123"] and roles == [
         "triage",
         "author",
