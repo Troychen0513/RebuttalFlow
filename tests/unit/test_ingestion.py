@@ -17,7 +17,8 @@ def test_public_adapter_with_mock_sdk(project, monkeypatch):
     calls = []
 
     class Session:
-        def get(self, url, *, params, timeout):
+        def get(self, url, *, params, timeout, allow_redirects):
+            assert not allow_redirects
             assert not self.trust_env
             calls.append((url.rsplit("/", 1)[1], dict(params)))
             if "id" in params:
@@ -45,7 +46,9 @@ def test_public_adapter_with_mock_sdk(project, monkeypatch):
                         },
                     ]
                 }
-            return SimpleNamespace(json=lambda: result, raise_for_status=lambda: None)
+            return SimpleNamespace(
+                status_code=200, json=lambda: result, raise_for_status=lambda: None
+            )
 
     class Client:
         def __init__(self, *, baseurl):
@@ -111,3 +114,17 @@ def test_missing_optional_sdk_does_not_affect_offline_path(project, monkeypatch)
             "paper01"
         )
     assert err.value.code == "missing_dependency"
+
+
+def test_identical_content_still_records_author_visibility(project):
+    data = ingestion.LocalJsonReviewSource(FIXTURE / "reviews.json").fetch(None)
+    reviews = Reviews(project)
+    public = reviews.ingest(data, "openreview-v2", None)
+    private = reviews.ingest(data, "openreview-author-v2", public["snapshot_id"])
+    assert (
+        not private["deduplicated"]
+        and reviews.raw()[0].source == "openreview-author-v2"
+    )
+    assert reviews.ingest(data, "openreview-author-v2", private["snapshot_id"])[
+        "deduplicated"
+    ]

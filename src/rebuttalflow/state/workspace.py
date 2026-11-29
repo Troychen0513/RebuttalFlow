@@ -53,7 +53,7 @@ class Workspace:
             if self.root.exists():
                 raise FileExistsError
             if not dry_run:
-                self.root.mkdir()
+                self.root.mkdir(mode=0o700)
                 self.state.mkdir()
         except FileExistsError as exc:
             raise StateError(

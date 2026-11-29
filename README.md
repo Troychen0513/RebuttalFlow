@@ -14,6 +14,18 @@ python tests/integration/test_phase1_cli.py "$(mktemp -d)"
 
 Run these commands from the paper directory, or put `--project-dir PATH` before the subcommand. Use global `--json` for machine-readable output. Global `--dry-run` previews changes without persisting them; it does not contact OpenReview.
 
+**Author-visible reviews, directly from the forum link.** Install `python -m pip install -e '.[openreview]'`. In a private project directory outside a shared Git repository, run:
+
+```sh
+rebuttal init  # once per project
+rebuttal review sync 'https://openreview.net/forum?id=YOUR_FORUM_ID#discussion'
+rebuttal workflow run  # use workflow resume if already started
+```
+
+Sign in to your own OpenReview account **in your personal terminal**, including MFA if prompted by the official SDK. The sync command reads the full forum visible to that account, reports the official review and discussion counts, and archives the raw notes and invitations automatically. No export, copy/paste, browser cookies or API token setup is needed. It cannot see unreleased reviews or give your account extra permissions. Repeat `review sync` to check for changes; use `--review-invitation ID` for a nonstandard official review invitation. A successful sync reporting zero reviews is not proof that no reviews exist.
+
+Only this interactive command authenticates the reader; the workflow, external workers and Publisher never receive the login session. Credentials are not cached; each new sync asks you to sign in. Never enter them in an agent chat. Use a trusted installation and keep the workspace private: the raw reviews themselves are intentionally persisted.
+
 1. `rebuttal init`, then `rebuttal review fetch --local forum.json`. Supply a complete forum, not a patch: see [reviews.json](tests/fixtures/golden_rebuttal/reviews.json). For public OpenReview v2 reads, install the optional `openreview` extra, set `openreview.forum_id` in the workspace config, and omit `--local`. A nonstandard official review invitation can be selected with `--review-invitation`. Inspect `venue_suggestion` before copying verified rules to `venue`.
 2. Inspect `rebuttal review diff` and `rebuttal review show NOTE_ID`. Use `review diff --flag-affected` or `review fetch --flag-affected` to flag affected issues. Past snapshots are never replaced.
 3. Import an external [triage proposal](tests/fixtures/golden_rebuttal/triage.yaml) using `rebuttal issue triage --file triage.yaml --actor agent:planner --reason 'Review intake'`. Bind it to the current snapshot ID. Each item has a reviewer signature, note ID, literal quote, interpretation and route: `clarification`, `writing` (including theory), or `empirical`. New issues start at version 1; revisions must carry the current `expected_version`.

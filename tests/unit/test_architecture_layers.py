@@ -115,7 +115,6 @@ def test_publisher_isolation_and_no_embedded_agent_entrypoint():
         "post_note_edit",
         "post_invitation",
         "post_group",
-        "login_user",
     }
     for path in ROOT.rglob("*.py"):
         relative = path.relative_to(ROOT).as_posix()
@@ -134,6 +133,10 @@ def test_publisher_isolation_and_no_embedded_agent_entrypoint():
                 assert relative == "publisher/transport.py"
             if isinstance(node, ast.Attribute):
                 assert node.attr not in prohibited, (path, node.attr)
+                if node.attr == "login_user":
+                    assert relative == "outer_loop/ingestion/author.py"
+            if relative not in {"outer_loop/ingestion/author.py", "cli/review_cmd.py"}:
+                assert not any("ingestion.author" in n for n in imports(node, package))
             if isinstance(node, ast.Import | ast.ImportFrom):
                 names = (
                     [a.name for a in node.names]

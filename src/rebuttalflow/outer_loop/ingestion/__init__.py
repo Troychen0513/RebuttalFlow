@@ -1,6 +1,8 @@
 """Anonymous OpenReview v2 and complete local JSON sources."""
 
 import os
+from collections.abc import Iterator
+from contextlib import contextmanager
 from importlib import import_module
 from pathlib import Path
 from typing import Any, Literal, Protocol
@@ -45,8 +47,33 @@ class OpenReviewReadOnlyClient:
         params: dict[str, str | int] = {**filters, "sort": "id", "limit": 1000}
         while True:
             response = session.get(
-                f"{self.base_url}/{collection}", params=params, timeout=(5, 30)
+                f"{self.base_url}/{collection}",
+                params=params,
+                timeout=(5, 30),
+                allow_redirects=False,
             )
+            if response.status_code in (401, 403):
+                try:
+                    body = response.json()
+                except ValueError:
+                    body = None
+                challenge = (
+                    response.status_code == 403
+                    and isinstance(body, dict)
+                    and body.get("name") == "ChallengeRequiredError"
+                )
+                raise StateError(
+                    "openreview_challenge" if challenge else "openreview_access_denied",
+                    "openreview",
+                    "OpenReview requires browser verification (HTTP 403)"
+                    if challenge
+                    else f"OpenReview denied this read (HTTP {response.status_code})",
+                    "Check author access in your own browser. Run rebuttal review sync FORUM_URL "
+                    "in your personal terminal, then resume the workflow.",
+                    5,
+                )
+            if 300 <= response.status_code < 400:
+                raise ValueError("Unexpected redirect from OpenReview")
             response.raise_for_status()
             page = response.json()[collection]
             if not isinstance(page, list) or any(
@@ -65,9 +92,7 @@ class OpenReviewReadOnlyClient:
             seen.add(cursor)
             params["after"] = cursor
 
-    def fetch(self, forum_id: str | None) -> ReviewData:
-        if not forum_id:
-            raise invalid("openreview.forum_id", "Configure the forum before fetching")
+    def _client(self) -> Any:
         if any(
             os.environ.get(k)
             for k in ("OPENREVIEW_USERNAME", "OPENREVIEW_PASSWORD", "OPENREVIEW_TOKEN")
@@ -87,15 +112,26 @@ class OpenReviewReadOnlyClient:
                 "Optional OpenReview adapter is not installed",
                 "Install the openreview extra or use --local.",
             ) from exc
+        return factory(baseurl=self.base_url)
+
+    @contextmanager
+    def _session(self) -> Iterator[Any]:
+        with self._client().session as session:
+            session.trust_env = False  # never load .netrc authentication
+            yield session
+
+    def fetch(self, forum_id: str | None) -> ReviewData:
+        if not forum_id:
+            raise invalid("openreview.forum_id", "Configure the forum before fetching")
         try:
-            client = factory(baseurl=self.base_url)
-            with client.session as session:
-                session.trust_env = False  # never load .netrc authentication
+            with self._session() as session:
                 [forum] = self._records(session, "notes", id=forum_id)
                 if forum["id"] != forum_id:
                     raise ValueError("unexpected forum")
                 invitations = self._records(session, "invitations", replyForum=forum_id)
                 notes = self._records(session, "notes", forum=forum_id)
+        except StateError:
+            raise
         except Exception as exc:
             raise StateError(
                 "fetch_failed",
@@ -132,14 +168,34 @@ def fetch(
     project: Project,
     source: ReviewSource,
     *,
+    forum_id: str | None = None,
     flag: bool = False,
     dry_run: bool = False,
     actor: str = "controller",
     reason: str = "Fetch complete forum",
 ) -> dict[str, Any]:
     with project.session(dry_run=dry_run) as state:
-        head = state.outer.reviews[-1].snapshot_id if state.outer.reviews else None
-        forum = project.validate_config().openreview.forum_id
+        last = state.outer.reviews[-1] if state.outer.reviews else None
+        head = last.snapshot_id if last else None
+        configured = project.validate_config().openreview.forum_id
+        if forum_id and (
+            (configured and configured != forum_id)
+            or (last and last.forum_id != forum_id)
+        ):
+            raise invalid("forum.id", "Cannot mix forums in one workspace")
+        forum = forum_id or configured or (last.forum_id if last else None)
+        if (
+            last
+            and last.source == "openreview-author-v2"
+            and source.name == "openreview-v2"
+        ):
+            raise StateError(
+                "author_view_required",
+                "review.fetch",
+                "Anonymous polling could hide author-only notes",
+                "Refresh this workspace with rebuttal review sync FORUM_URL.",
+                5,
+            )
     if dry_run and source.network:
         return {
             "dry_run": True,
@@ -147,8 +203,9 @@ def fetch(
             "forum_id": forum,
             "network_accessed": False,
         }
-    return Reviews(project).ingest(
-        source.fetch(forum),
+    data = source.fetch(forum)
+    result = Reviews(project).ingest(
+        data,
         source.name,
         head,
         flag=flag,
@@ -156,3 +213,8 @@ def fetch(
         actor=actor,
         reason=reason,
     )
+    return {
+        **result,
+        "official_reviews": len(data.reviews),
+        "discussion_notes": len(data.discussion),
+    }

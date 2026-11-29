@@ -88,42 +88,53 @@ class WorkflowRunner:
                     local_reviews=str(local.resolve()) if local else None,
                     next_action="Ingest reviews",
                 )
-            if wf.stage == "ingestion":
-                if wf.local_reviews:
-                    fetch(
-                        self.p,
-                        LocalJsonReviewSource(Path(wf.local_reviews)),
-                        actor=self.intent.actor,
-                        reason=self.intent.reason,
-                    )
-                elif not self.ctrl.view().outer.reviews:
-                    cfg = self.p.validate_config()
-                    if not cfg.openreview.forum_id:
-                        self.pause(
-                            "ingestion",
-                            "Fetch local reviews with review fetch --local FILE or configure openreview.forum_id.",
-                        )
-                    fetch(
-                        self.p,
-                        OpenReviewReadOnlyClient(str(cfg.openreview.api_base)),
-                        actor=self.intent.actor,
-                        reason=self.intent.reason,
-                    )
-                self.ctrl.checkpoint(
-                    stage="triage",
-                    status="running",
-                    next_action="Check current review anchors",
-                )
             try:
+                if wf.stage == "ingestion":
+                    self.ingest(wf)
                 return self.advance()
             except StateError as exc:
                 w = self.ctrl.view().research.workflow
-                if w.status not in {"blocked", "paused"} or w.next_action != exc.reason:
-                    self.ctrl.checkpoint(
-                        status="paused" if exc.exit_code == 5 else "blocked",
-                        next_action=exc.reason,
-                    )
+                action = (
+                    f"{exc.reason}. {exc.suggestion}"
+                    if w.stage == "ingestion" and exc.path != "workflow"
+                    else exc.reason
+                )
+                self.ctrl.checkpoint(
+                    status="paused" if exc.exit_code == 5 else "blocked",
+                    next_action=action,
+                )
                 raise
+
+    def ingest(self, wf: Workflow) -> None:
+        if wf.local_reviews:
+            fetch(
+                self.p,
+                LocalJsonReviewSource(Path(wf.local_reviews)),
+                actor=self.intent.actor,
+                reason=self.intent.reason,
+            )
+        elif not self.ctrl.view().outer.reviews:
+            cfg = self.p.validate_config()
+            if not cfg.openreview.forum_id:
+                self.pause(
+                    "ingestion",
+                    "Run review sync FORUM_URL or configure openreview.forum_id.",
+                )
+            fetch(
+                self.p,
+                OpenReviewReadOnlyClient(str(cfg.openreview.api_base)),
+                actor=self.intent.actor,
+                reason=self.intent.reason,
+            )
+        if not self.ctrl.view().outer.reviews[-1].reviewers:
+            self.pause(
+                "ingestion",
+                "No official reviews in the current snapshot. Check author visibility "
+                "and the review invitation, refresh the source, then resume.",
+            )
+        self.ctrl.checkpoint(
+            stage="triage", status="running", next_action="Check current review anchors"
+        )
 
     def advance(self) -> dict[str, Any]:
         s = self.ctrl.view()

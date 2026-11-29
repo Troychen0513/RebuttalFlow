@@ -11,11 +11,65 @@ from rebuttalflow.controller.task_ctrl import Intent
 from rebuttalflow.models.issue import TriageProposal
 from rebuttalflow.models.response import DraftInput
 from rebuttalflow.orchestrator.workflow import WorkflowRunner
-from rebuttalflow.outer_loop.ingestion import LocalJsonReviewSource, fetch
+from rebuttalflow.outer_loop.ingestion import (
+    LocalJsonReviewSource,
+    OpenReviewReadOnlyClient,
+    fetch,
+)
 from rebuttalflow.outer_loop.linters import audit, preview
 from rebuttalflow.outer_loop.paper import compile_paper
 
 FIX = Path(__file__).parents[1] / "fixtures/golden_rebuttal"
+
+
+@pytest.mark.parametrize(("code", "status"), [(5, "paused"), (1, "blocked")])
+def test_ingestion_checkpoint_and_recovery_from_author_export(
+    project, monkeypatch, code, status
+):
+    cfg = project.validate_config()
+    cfg.openreview.forum_id = "paper01"
+    (project.workspace.root / "config.yaml").write_text(
+        yaml.safe_dump(cfg.model_dump(mode="json"))
+    )
+
+    def unavailable(self, forum):
+        raise StateError(
+            "example", "openreview", "Fetch interrupted", "Import a local export.", code
+        )
+
+    monkeypatch.setattr(OpenReviewReadOnlyClient, "fetch", unavailable)
+    flow = WorkflowRunner(project, Intent("controller", "offline recovery"))
+    with pytest.raises(StateError, match="Fetch interrupted"):
+        flow.execute()
+    state = flow.ctrl.view()
+    wf = state.research.workflow
+    assert (wf.stage, wf.status) == ("ingestion", status)
+    assert "Import a local export" in wf.next_action
+    assert not state.outer.reviews and not state.dispatches.items
+    with pytest.raises(StateError, match="Fetch interrupted"):
+        flow.execute(resume=True)
+    assert flow.ctrl.view().research.workflow.version == wf.version
+    fetch(project, LocalJsonReviewSource(FIX / "reviews.json"))
+    with pytest.raises(StateError, match="Write the triage proposal"):
+        flow.execute(resume=True)
+
+
+def test_submission_without_visible_official_reviews_never_dispatches(
+    project, tmp_path
+):
+    path = tmp_path / "forum.json"
+    data = json.loads((FIX / "reviews.json").read_text())
+    data["reviews"] = []
+    path.write_text(json.dumps(data))
+    flow = WorkflowRunner(project, Intent("controller", "no reviews visible"))
+    with pytest.raises(StateError, match="No official reviews") as caught:
+        flow.execute(local=path)
+    s = flow.ctrl.view()
+    assert caught.value.exit_code == 5 and s.research.workflow.stage == "ingestion"
+    assert s.outer.reviews and not s.dispatches.items
+    path.write_bytes((FIX / "reviews.json").read_bytes())
+    with pytest.raises(StateError, match="Write the triage proposal"):
+        flow.execute(resume=True)
 
 
 def test_manual_handoff_and_resume_from_files(golden):

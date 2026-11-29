@@ -235,7 +235,16 @@ class Reviews:
                 data.invitations, key=lambda i: str(i.get("id"))
             )
             rules_hash = digest([data.forum, ordered_invitations])
-            if old and old.note_hashes == hashes and old.rules_hash == rules_hash:
+            # Even identical notes need an author-view head before future polling.
+            entering_author_view = source == "openreview-author-v2" and (
+                not old or old.source != source
+            )
+            if (
+                old
+                and not entering_author_view
+                and old.note_hashes == hashes
+                and old.rules_hash == rules_hash
+            ):
                 read_raw(self.project.workspace, old)
                 result = diff(old, old, state.issues.items)
                 if flag:

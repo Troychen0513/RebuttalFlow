@@ -10,8 +10,30 @@ from rebuttalflow.outer_loop.ingestion import (
     OpenReviewReadOnlyClient,
     fetch,
 )
+from rebuttalflow.outer_loop.ingestion.author import AuthorReviewSource, forum_id
 
-app = typer.Typer(help="Import complete public or local review snapshots.")
+app = typer.Typer(help="Sync author-visible, public or local review snapshots.")
+
+
+@app.command()
+def sync(
+    ctx: typer.Context,
+    forum: str,
+    review_invitation: str | None = None,
+    flag_affected: bool = False,
+) -> None:
+    """Fetch a forum URL directly using your author login in a personal terminal."""
+    opts: Options = ctx.obj
+    opts.emit(
+        fetch(
+            opts.project,
+            AuthorReviewSource(review_invitation),
+            forum_id=forum_id(forum),
+            flag=flag_affected,
+            dry_run=opts.dry_run,
+            reason="Sync author-visible forum",
+        )
+    )
 
 
 @app.command("fetch")

@@ -9,6 +9,7 @@
 
 ### 1.1 适配器边界（`outer_loop/ingestion/`）
 - 定义统一抽象协议 `ReviewSource`，v1 提供 `OpenReviewReadOnlyClient`（封装官方 OpenReview Python Client）与 `LocalJsonReviewSource`（用于离线开发与测试）。
+- 对作者可见的评审，作者在独立终端用 `rebuttal review sync FORUM_URL` 登录官方 API；程序按该账号的可见性自动分页归档，不要求导出或粘贴。此入口只允许认证与只读检索，不接收配置文件、命令行或 Agent 环境中的凭证，不缓存登录令牌，不调用 Publisher 或外部 Worker。匿名轮询不得以较窄视图覆盖作者快照。
 - **不硬编码会议规则**：不同会议（ICLR/NeurIPS/ICML 等）的 Invitation 路径、Note 字段结构各异，必须先通过 `inspect_invitations(forum_id)` 探测实际结构，再生成 `.rebuttal/config.yaml` 中的会议规则草稿，且标记 `verified_by_human: false`，待人工核验后生效。
 
 ### 1.2 核心只读接口
