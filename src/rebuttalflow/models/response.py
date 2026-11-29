@@ -1,0 +1,19 @@
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, Field
+
+Text = Annotated[str, Field(pattern=r"\S")]
+
+
+class ResponseBlock(BaseModel, extra="forbid"):
+    schema_version: Literal["1.0"] = "1.0"
+    block_id: Text
+    target_reviewer: Text
+    issue_ids: list[Text] = Field(min_length=1)
+    draft_path: Text
+    version: int = Field(ge=1)
+    evidence_ids: list[Text] = Field(default_factory=list)
+    paper_edit_locations: list[Text] = Field(default_factory=list)
+    critic_report_path: Text | None = None
+    audit_passed: bool = False
+    approval_id: Text | None = None

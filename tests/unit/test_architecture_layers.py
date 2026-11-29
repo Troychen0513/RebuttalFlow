@@ -1,0 +1,107 @@
+"""Check actual imports, including local, relative and 'from package import module'."""
+
+import ast
+from graphlib import TopologicalSorter
+from importlib.util import resolve_name
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2] / "src/rebuttalflow"
+ALLOWED = {
+    "models": set(),
+    "state": {"state", "models"},
+    "controller": {"controller", "state", "models"},
+    "outer_loop": {"outer_loop", "controller", "models"},
+    "inner_loop": {"inner_loop", "controller", "models"},
+    "publisher": {"publisher", "controller", "models"},
+    "cli": {"cli", "controller", "outer_loop", "inner_loop", "publisher"},
+    "mcp": {"mcp", "controller", "outer_loop", "inner_loop"},
+}
+
+
+def imports(node, package):
+    if isinstance(node, ast.Import):
+        return [a.name for a in node.names]
+    if isinstance(node, ast.ImportFrom):
+        base = resolve_name("." * node.level + (node.module or ""), package)
+        return [f"{base}.{a.name}" for a in node.names]
+    return []
+
+
+def violations(source, package):
+    layer = package.split(".")[1]
+    tree = ast.parse(source)
+    for node in ast.walk(tree):
+        if (
+            layer == "models"
+            and isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id in {"open", "exec", "eval", "__import__"}
+        ):
+            yield f"line {node.lineno}: forbidden {node.func.id}"
+        for name in imports(node, package):
+            parts = name.split(".")
+            if parts[0] == "rebuttalflow":
+                if len(parts) < 2 or parts[1] not in ALLOWED[layer]:
+                    yield f"line {node.lineno}: {layer} -> {name}"
+            elif layer == "models" and parts[0] not in {
+                "__future__",
+                "enum",
+                "typing",
+                "datetime",
+                "pydantic",
+            }:
+                yield f"line {node.lineno}: impure model dependency {name}"
+
+
+def test_layer_dag():
+    errors = []
+    for path in sorted(ROOT.rglob("*.py")):
+        if path == ROOT / "__init__.py":
+            assert not any(
+                isinstance(n, (ast.Import, ast.ImportFrom))
+                for n in ast.walk(ast.parse(path.read_text()))
+            )
+            continue
+        package = ".".join(path.relative_to(ROOT.parent).parent.parts)
+        errors.extend(f"{path}: {msg}" for msg in violations(path.read_text(), package))
+    assert not errors, "\n".join(errors)
+
+
+def test_internal_modules_are_acyclic():
+    modules = {}
+    for path in ROOT.rglob("*.py"):
+        parts = path.relative_to(ROOT.parent).with_suffix("").parts
+        module = ".".join(parts[:-1] if parts[-1] == "__init__" else parts)
+        modules[module] = path
+    graph = TopologicalSorter()
+    for module, path in modules.items():
+        package = ".".join(path.relative_to(ROOT.parent).parent.parts)
+        for node in ast.walk(ast.parse(path.read_text())):
+            for imported in imports(node, package):
+                # Imported names may be modules themselves or members of a module.
+                dependency = (
+                    imported if imported in modules else imported.rpartition(".")[0]
+                )
+                if dependency in modules:
+                    graph.add(module, dependency)
+    tuple(graph.static_order())  # raises CycleError with the offending import chain
+
+
+@pytest.mark.parametrize(
+    "package,source",
+    [
+        ("models", "from .issue import Issue"),
+        ("models", "import subprocess"),
+        ("models", "open('snap')"),
+        ("state", "from .. import controller"),
+        ("controller", "import rebuttalflow.cli.main as cli"),
+        ("outer_loop.triage", "from ...inner_loop import runner"),
+        ("inner_loop", "from rebuttalflow import publisher"),
+        ("cli", "from ..state.snapshot import write"),
+        ("mcp", "from rebuttalflow.publisher import submit"),
+    ],
+)
+def test_checker_rejects_forbidden_imports(package, source):
+    assert list(violations(source, "rebuttalflow." + package))

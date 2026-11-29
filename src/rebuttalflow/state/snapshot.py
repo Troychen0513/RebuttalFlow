@@ -1,0 +1,191 @@
+"""Deterministic Phase 0 event reducer; snapshots are replaceable projections."""
+
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Generic, Literal, TypeVar
+
+from pydantic import BaseModel, Field, ValidationError
+
+from rebuttalflow.models.approval import ApprovalRecord
+from rebuttalflow.models.events import StateEvent
+from rebuttalflow.models.issue import Issue, IssueStatus
+from rebuttalflow.models.run import RunManifest
+from rebuttalflow.models.task import TaskSpec
+from rebuttalflow.state.atomic_io import atomic_write
+from rebuttalflow.state.errors import StateError
+from rebuttalflow.state.event_log import corrupt, read_events
+from rebuttalflow.state.machines import PAUSED, check_issue
+
+T = TypeVar("T", bound=BaseModel)
+
+
+class VersionedIssue(Issue):
+    version: int = Field(ge=1)
+    resume_from: IssueStatus | None = None
+
+
+class Snapshot(BaseModel, Generic[T], extra="forbid"):
+    schema_version: Literal["1.0"] = "1.0"
+    last_event_id: str | None = None
+    items: dict[str, T] = Field(default_factory=dict)
+
+
+@dataclass
+class Projection:
+    issues: Snapshot[VersionedIssue] = field(default_factory=Snapshot[VersionedIssue])
+    tasks: Snapshot[TaskSpec] = field(default_factory=Snapshot[TaskSpec])
+    runs: Snapshot[RunManifest] = field(default_factory=Snapshot[RunManifest])
+    approvals: Snapshot[ApprovalRecord] = field(
+        default_factory=Snapshot[ApprovalRecord]
+    )
+    event_count: int = 0
+
+    def snapshots(self) -> dict[str, BaseModel]:
+        return {
+            "issues.json": self.issues,
+            "tasks.json": self.tasks,
+            "runs.json": self.runs,
+            "approvals.json": self.approvals,
+        }
+
+    def get_issue(self, issue_id: str) -> VersionedIssue:
+        try:
+            return self.issues.items[issue_id]
+        except KeyError as exc:
+            raise StateError(
+                "not_found",
+                "issue.id",
+                f"Unknown issue: {issue_id}",
+                "Use issue list to find the identifier.",
+            ) from exc
+
+    def apply(self, event: StateEvent) -> VersionedIssue:
+        if event.entity_type != "issue" or event.action not in {
+            "create",
+            "state_transition",
+        }:
+            raise StateError(
+                "unsupported_event",
+                "event.action",
+                "Unknown Phase 0 event",
+                "Use a reader that supports this event.",
+            )
+        if event.action == "create":
+            issue = Issue.model_validate(event.payload)
+            if issue.id in self.issues.items:
+                raise StateError(
+                    "duplicate_id",
+                    "issue.id",
+                    f"Issue already exists: {issue.id}",
+                    "Choose a new identifier.",
+                    3,
+                )
+            if (
+                issue.id != event.entity_id
+                or issue.status != "new"
+                or event.old_state is not None
+                or event.new_state != "new"
+                or issue.human_confirmed
+                or issue.evidence_ids
+                or issue.task_ids
+                or issue.response_block_id is not None
+            ):
+                raise StateError(
+                    "invalid_create",
+                    "event.payload",
+                    "Create requires a matching, new, unconfirmed, unlinked issue",
+                    "Supply a new issue; use separate operations for lifecycle changes.",
+                    2,
+                )
+            result = VersionedIssue(**issue.model_dump(), version=1)
+        else:
+            old = self.get_issue(event.entity_id)
+            version = event.payload.get("expected_version")
+            if (
+                set(event.payload) != {"expected_version"}
+                or type(version) is not int
+                or version < 1
+            ):
+                raise StateError(
+                    "invalid_version",
+                    "expected_version",
+                    "Expected one positive integer version",
+                    "Supply the version reported by issue show.",
+                    2,
+                )
+            if version != old.version or old.status != event.old_state:
+                raise StateError(
+                    "version_conflict",
+                    "issue.version",
+                    f"Expected version {version} ({event.old_state}); current version is {old.version} ({old.status})",
+                    "Read issue show and re-evaluate the transition against the current version.",
+                    3,
+                )
+            try:
+                new = IssueStatus(event.new_state)
+            except ValueError as exc:
+                raise StateError(
+                    "invalid_status",
+                    "issue.status",
+                    f"Unknown status: {event.new_state}",
+                    "Choose one of: " + ", ".join(IssueStatus),
+                    2,
+                ) from exc
+            check_issue(old.status, new, resume_from=old.resume_from)
+            if new in {IssueStatus.APPROVED, IssueStatus.SUBMITTED}:
+                raise StateError(
+                    "approval_required",
+                    "issue.status",
+                    "Approval and publication are not enabled in Phase 0",
+                    "Do not mark approved or submitted through a manual state transition.",
+                    5,
+                )
+            resume = (
+                (old.resume_from if old.status in PAUSED else old.status)
+                if new in PAUSED
+                else None
+            )
+            result = old.model_copy(
+                update={"version": version + 1, "status": new, "resume_from": resume}
+            )
+        self.issues.items[result.id] = result
+        self.issues.last_event_id = event.event_id
+        self.event_count += 1
+        return result
+
+
+def replay(log: Path) -> Projection:
+    state = Projection()
+    for line, event in enumerate(read_events(log), 1):
+        try:
+            state.apply(event)
+        except (StateError, ValidationError) as exc:
+            raise corrupt(log, line, str(exc)) from exc
+    return state
+
+
+def stale_snapshots(directory: Path, state: Projection) -> list[str]:
+    stale = []
+    for name, expected in state.snapshots().items():
+        try:
+            actual = type(expected).model_validate_json(
+                (directory / name).read_bytes(), strict=True
+            )
+            if (
+                actual == expected
+                and actual.model_fields_set == type(expected).model_fields.keys()
+            ):
+                continue
+        except (FileNotFoundError, ValidationError):
+            pass
+        stale.append(name)
+    return stale
+
+
+def write_snapshot(path: Path, snapshot: BaseModel) -> None:
+    atomic_write(path, snapshot.model_dump_json(indent=2) + "\n")
+
+
+def clean_temp_files(directory: Path) -> None:
+    for path in directory.glob("*.tmp"):
+        path.unlink()

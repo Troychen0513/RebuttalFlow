@@ -1,0 +1,1 @@
+"""Pure, versioned domain schemas."""
