@@ -1,0 +1,60 @@
+# RebuttalFlow Harness 开发入口指南（AGENTS.md）
+
+> **用途：** 本文件是人类开发者与 Coding Agent 参与 RebuttalFlow（Python）开发的统一入口。它遵循 **Harness Engineering** 的渐进式披露原则：这里只保留全局不变量、架构红线、开发纪律与文档地图；详细设计请按需查阅 `docs/` 目录下的专题规范。
+
+---
+
+## 1. 项目定位与核心原则
+
+RebuttalFlow 是一个 **File-First、可审计、Human-in-the-Loop（HITL）的 Python Research Harness**，以学术论文 Rebuttal 为首个落地场景（阶段 A），逐步演进为主动科研诊断（阶段 B）与通用 Research Harness（阶段 C）。
+
+开发全过程必须遵守以下 **7 条不可违背的架构不变量（Golden Invariants）**：
+
+1. **File-First 事实源**：Markdown / JSON / JSONL / YAML / Git commit 与实验产物是一等公民，不引入不可读的中心数据库作为唯一事实源。
+2. **认知与控制分离**：Agent 负责理解、规划、写代码与起草文本；Python `Controller` 独占所有核心状态转移、文件锁、预算检查与原子写入。
+3. **只追加审计日志**：`.rebuttal/state/events.jsonl` 只允许追加（append-only），禁止原地修改；任何状态快照损坏都必须支持从事件日志重建。
+4. **实验记录不可变**：每个 `Run` 独立归档，严禁覆盖历史运行结果，严禁静默丢弃失败或负面实验结果。
+5. **Protocol Lock 不可静默绕过**：实验协议锁定后，任何影响实验语义的改动必须走新版本协议与人工审查流程。
+6. **三层判断严格解耦**：`Execution Validity`（跑通）≠ `Evidence Validity`（可信）≠ `Claim Support`（证实），模型和代码不得混为一谈。
+7. **最小权限与发布隔离**：Agent 环境严禁持有 OpenReview 写入凭证；正式发布只能通过独立 `Publisher` 在校验一次性内容 Hash 审批后执行。
+
+---
+
+## 2. 技术栈红线（v1 阶段）
+
+- **语言**：Python 3.11+
+- **CLI**：Typer（先 CLI，后 MCP Adapter，业务逻辑下沉到 Python Library）
+- **数据模型与校验**：Pydantic v2
+- **文件锁与并发**：`filelock` + 临时文件写入 + `fsync` + `os.replace` 原子替换
+- **隔离与执行**：Git Worktree + `subprocess` + `nvidia-smi` 本地监控
+- **论文构建**：LaTeX + Git + `latexmk` / `latexdiff`
+- **质量与测试**：`pytest`、`ruff`、`mypy`
+- **明确禁止（v1 不得过早引入）**：Redis、Kafka、Kubernetes、重型 ORM/数据库、复杂多 Agent 自主编排框架、自研 Web 前端。
+
+---
+
+## 3. 文档地图（按需阅读）
+
+| 文档 | 主题 | 何时必读 |
+| --- | --- | --- |
+| [rebuttal_research_harness_design.md](./rebuttal_research_harness_design.md) | 原始系统设计与愿景基线（v0.1） | 理解项目背景与长期演进路线（A → B → C） |
+| [docs/README.md](./docs/README.md) | 文档总览、阅读顺序与维护规范 | 首次加入项目或新增/变更设计文档前 |
+| [docs/01_architecture.md](./docs/01_architecture.md) | 总体架构、Python 包结构与依赖分层红线 | 搭建工程骨架、新增模块、定义接口边界前 |
+| [docs/02_data_models_and_state.md](./docs/02_data_models_and_state.md) | `.rebuttal/` 工作区、Pydantic Schema、状态机与存储协议 | 开发 Phase 0 状态内核、修改任何实体字段前 |
+| [docs/03_outer_loop_review_and_response.md](./docs/03_outer_loop_review_and_response.md) | 外环模块：Review 拉取、Triage、论文修改、回复与 Linter | 开发 Phase 1 / Phase 3 / Phase 4 外环功能前 |
+| [docs/04_inner_loop_experiment_and_evidence.md](./docs/04_inner_loop_experiment_and_evidence.md) | 内环模块：Task Spec、Protocol Lock、Worktree/GPU 调度、Evidence | 开发 Phase 2 / Phase 3 实验与证据模块前 |
+| [docs/05_security_hitl_and_interfaces.md](./docs/05_security_hitl_and_interfaces.md) | 安全威胁模型、HITL 审批、独立 Publisher、CLI 与 MCP 规范 | 开发 CLI、审批门、Publisher 或 MCP 适配层前 |
+| [docs/06_verification_and_testing.md](./docs/06_verification_and_testing.md) | Harness 开发纪律、测试金字塔、故障注入与质量门禁 | 编写测试、配置 CI、验收每个 Phase 前 |
+| [docs/07_implementation_roadmap.md](./docs/07_implementation_roadmap.md) | Phase 0–6 实施路线图、任务拆分与里程碑验收标准 | 规划迭代、领取开发任务、评估交付范围时 |
+
+---
+
+## 4. Harness 开发工作流（Spec-Driven Loop）
+
+在进入编码阶段后，每个功能模块的开发都遵循固定闭环：
+
+1. **先查规范**：阅读对应专题文档中的 Schema、状态转移和验收标准；如发现设计缺口，先更新文档再动代码。
+2. **严守分层**：遵循 `01_architecture.md` 定义的单向依赖 DAG，禁止跨层调用或循环导入。
+3. **契约先行**：先定义 Pydantic Schema、状态转移表与 CLI/Library 接口签名，再写实现逻辑。
+4. **验证驱动**：先写单元测试与故障注入测试（参考 `06_verification_and_testing.md`），再让实现通过所有质量门禁。
+5. **按阶段推进**：严格按 `07_implementation_roadmap.md` 从 Phase 0 逐阶段交付，不并行铺开所有高阶模块。

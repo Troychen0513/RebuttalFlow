@@ -1,0 +1,119 @@
+# 05. 安全模型、HITL 审批、独立 Publisher 与 CLI/MCP 接口规范
+
+> **对应原设计稿章节：** 第 9、11 章  
+> **对应代码包：** `rebuttalflow.controller.approval_ctrl`、`rebuttalflow.publisher`、`rebuttalflow.cli`、`rebuttalflow.mcp`
+
+---
+
+## 1. 安全威胁模型与防护边界
+
+RebuttalFlow 处理的审稿意见、第三方代码仓库、外部 PDF 与文档均为 **不可信输入（Untrusted Data）**。
+
+| 威胁场景 | 潜在后果 | 强制架构防护 |
+| --- | --- | --- |
+| 审稿意见内嵌 Prompt Injection | 诱导 Agent 泄露凭证、修改系统配置或执行危险命令 | 外部文本严格作为数据隔离；Agent 进程无写入凭证；工具调用实施 allowlist |
+| Agent 绕过流程直接发布 | 误发半成品、泄露匿名信息或违背作者意图 | 读写权限物理/环境分离；Publisher 仅接受绑定内容 Hash 的一次性人工审批 |
+| 审批后内容或 PDF 被二次篡改 | 实际提交内容与人类审阅内容不一致 | `ApprovalRecord` 强绑定 `content_hash` + `pdf_hash`，任意 1 字节变动即失效 |
+| 实验脚本越权删除或访问敏感文件 | 破坏主分支代码或泄露本机密钥 | Worktree 隔离、`allowed_edit_paths` 校验、禁止在 `.rebuttal/config.yaml` 中存密钥 |
+
+---
+
+## 2. 人工审批门（HITL Approval Gates）
+
+系统在 4 个高影响边界设置显式人工审批点（均写入 `events.jsonl`）：
+
+1. **Triage 确认门**：确认原子 Issue 拆解与三路路由（`human_confirmed: true`）。
+2. **Protocol Lock / 变更门**：锁定高成本实验协议或批准 `protocol_version` 升级。
+3. **关键 Evidence 采纳门**：确认核心实验结论及 Claim-Evidence 映射（特别是负面或边界结果）。
+4. **正式发布审批门（强约束）**：生成 `.rebuttal/approvals/approval_<id>.json`。
+
+### 发布审批校验规则（`approval_ctrl.py`）
+- 创建审批单前，必须检查最新 `audit_report` 中 **无任何 `FAIL` 项**。
+- 审批单必须固化：
+  - `target_forum` 与 `target_note_type`（如 Official Comment / Rebuttal）
+  - `content_hash`（待发布文本的规范化 `sha256`）
+  - `pdf_hash`（若涉及论文更新，当前编译 PDF 的 `sha256`）
+  - `approved_by`、`approved_at`、`expires_at`、`used: false`
+- 任何对 `drafts/` 或论文 PDF 的重新生成，若导致 Hash 变化，Controller 必须将对应审批标记为失效，相关 Issue 回退至 `drafted`。
+
+---
+
+## 3. 独立 Publisher Service（`rebuttalflow.publisher`）
+
+> **阶段策略**：Phase 1–3 **完全不启用自动发布**，仅提供 `rebuttal preview` 本地预览供人工复制提交；Phase 4 在完成权限隔离与故障测试后才单独启用 Publisher。
+
+### 3.1 凭证隔离
+- Agent 运行环境只允许读取只读配置（如公开 Forum 拉取）。
+- Publisher 所需的 OpenReview 写入凭证必须通过独立环境变量或本机密钥管理器在**人类触发的独立进程**中注入，严禁持久化在项目仓库、`.rebuttal/` 或 Agent 可读的配置文件中。
+
+### 3.2 发布前强校验清单（`verifier.py`）
+执行 `rebuttal submit --approval <id>` 时，Publisher 必须按顺序通过全部检查，任一失败立即中止且返回非零退出码：
+1. 审批单存在、`used == false`、未过期（`now < expires_at`）。
+2. 重新计算本地待发布草稿与 PDF 的 `sha256`，与审批单中的 `content_hash` / `pdf_hash` **逐位一致**。
+3. 目标 `forum_id`、`invitation` 与 `target_reviewer` 与会议配置匹配。
+4. 再次校验字符限制，防止边界截断。
+5. 默认支持 `--dry-run`，打印完整即将提交的 payload 而不发起写请求。
+
+### 3.3 幂等与提交回执
+- 写入前检查本地事件日志，防止重复提交同一审批单。
+- OpenReview API 返回成功后，立即将审批单标记为 `used: true`，保存平台返回的 `note_id`、提交时间戳与内容快照至 `approvals/` 与 `events.jsonl`。
+- 若网络超时或返回异常，**严禁乐观标记为 `submitted`**，应标记为 `needs_human_review` 并提示人工核对线上状态。
+
+---
+
+## 4. Python CLI 接口规范（`rebuttalflow.cli`）
+
+第一版以 **Typer CLI** 为唯一对外交互面，所有命令遵循以下统一契约：
+
+- **全局选项**：
+  - `--project-dir <path>`（默认当前目录）
+  - `--json`（机器可读的结构化 JSON 输出，方便 Coding Agent 解析）
+  - `--dry-run`（只读预览，不产生状态变更、资源消耗或外部写入）
+- **标准退出码**：
+  - `0`：成功
+  - `1`：一般运行错误
+  - `2`：参数或 Schema 校验失败
+  - `3`：状态转移非法或锁竞争超时
+  - `4`：Linter / Evidence 验证未通过
+  - `5`：需要人工审批（HITL Gate 阻断）
+
+### 命令树规范
+
+| 分组 | 命令 | 说明 | 支持 `--dry-run` |
+| --- | --- | --- | --- |
+| **项目** | `rebuttal init` | 初始化 `.rebuttal/` 工作区与默认 `config.yaml` | 是 |
+| | `rebuttal config validate` | 校验 `config.yaml` Schema 与路径有效性 | 只读 |
+| | `rebuttal status` | 展示 Issue/Task/Run/Evidence 全局进度 | 只读 |
+| | `rebuttal state rebuild` | 从 `events.jsonl` 重建 `state/*.json` 快照 | 是 |
+| **审稿** | `rebuttal review fetch` | 只读拉取 OpenReview 审稿与讨论并保存原始快照 | 是 |
+| | `rebuttal review diff` | 对比最新两次快照的新增/编辑/删除变化 | 只读 |
+| | `rebuttal review show` | 查看原始审稿文本（区分于 Agent 总结） | 只读 |
+| **Issue** | `rebuttal issue list` | 列出 Issue（支持按 status/type/cluster/reviewer 过滤） | 只读 |
+| | `rebuttal issue show <id>` | 展示单个 Issue 详情、原文、关联 Task 与 Evidence | 只读 |
+| | `rebuttal issue triage` | 导入/校验 Agent 产出的结构化 Triage 草案并落盘 | 是 |
+| | `rebuttal issue confirm <id>` | 人工确认 Issue 拆解与路由策略 | 是 |
+| **Task** | `rebuttal task create <issue_id>` | 基于 Issue 生成结构化 `task_spec.yaml` 草案 | 是 |
+| | `rebuttal task validate <task_id>` | 校验 `task_spec.yaml` Schema 与敏感路径规则 | 只读 |
+| | `rebuttal task approve <task_id>` | 人工批准并锁定协议（计算 `protocol_hash`） | 是 |
+| | `rebuttal task run <task_id>` | 将锁定后的 Task 提交至本地队列/调度器执行 | 是 |
+| | `rebuttal task stop <task_id>` | 安全中止运行中的进程组并释放 GPU 锁 | 是 |
+| **Evidence** | `rebuttal evidence list` | 列出所有 Evidence 及其验证状态 | 只读 |
+| | `rebuttal evidence validate <task_id>` | 聚合 Runs 执行确定性验证并生成表格 | 是 |
+| | `rebuttal evidence show <eid>` | 查看指标汇总、来源 Run 与验证报告 | 只读 |
+| **回复与审计** | `rebuttal paper compile` | 编译 LaTeX、提取 `.aux` 索引并计算 `pdf_hash` | 是 |
+| | `rebuttal draft generate` | 组装上下文或校验保存回复草稿 | 是 |
+| | `rebuttal draft audit` / `rebuttal audit` | 运行全部确定性 Linter 并输出 `audit_report.md` | 只读 |
+| | `rebuttal preview` | 生成人工审阅与复制提交用的完整预览包 | 只读 |
+| **发布** | `rebuttal approval create` | 校验 Audit 通过后生成绑定 Hash 的审批单 | 是 |
+| | `rebuttal submit --approval <aid>` | 通过独立 Publisher 执行 OpenReview 正式写入 | 是（Phase 4） |
+
+---
+
+## 5. 未来 MCP Adapter 边界（Phase 4+ 预留）
+
+当 CLI 与 Python Library 稳定后，可在 `rebuttalflow.mcp` 薄封装以下受控工具，直接复用 `controller/`：
+
+- **只读工具**：`get_project_status`、`list_issues`、`get_issue`、`get_run_status`、`get_evidence`、`run_audit`、`create_publish_preview`
+- **受控提议/执行工具**：`create_task_draft`、`validate_task`、`request_task_approval`、`run_approved_task`、`generate_response_draft`
+
+**安全红线**：MCP 工具严禁绕过 Controller，严禁暴露任意 Shell、无锁 GPU 访问或 OpenReview 写入接口。
