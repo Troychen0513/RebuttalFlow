@@ -5,23 +5,28 @@
 
 ---
 
-## 1. 内环端到端执行流
+## 1. 内环端到端编排流
 
-内环负责将「经验性实验任务（Empirical Task）」转化为可复现、可审计、不可篡改的科研证据（Evidence）：
+内环负责将「经验性实验任务（Empirical Task）」通过**外部 Coding Agent 编排 + 受控实验执行 + 确定性验证**转化为可复现、可审计、不可篡改的科研证据（Evidence）：
 
 ```text
 Empirical Issue
   → Task Spec Draft (YAML)
   → Schema Validation
   → Protocol Lock (sha256 + 可选人工审批)
-  → Local Task Queue
-  → Git Worktree & Env Isolation
-  → GPU Scheduler (资源发现 + 独占锁 + 预算校验)
-  → Subprocess Runner (监控 / 超时 / OOM / 有限重试)
+  → Create Isolated Git Worktree
+  → [Orchestrator] Dispatch External Coding Agent (Claude Code / Codex / Manual)
+      ↳ 受限上下文 + allowed_edit_paths + 超时/脱敏环境
+  → Sensitive Path & Allowed Edit Path Guard (Git diff 校验)
+  → Local Task Queue & GPU Scheduler (资源发现 + 独占锁 + 预算校验)
+  → Subprocess Runner (监控 / 超时 / OOM / 有界修复调度)
+      ↳ 允许的工程错误且未超 retry 上限 → 再次 Dispatch 外部 Coding Agent 修复 → 重跑 Guard
   → Immutable Run Archival (manifest + logs + metrics)
   → Evidence Validation (Execution ≠ Evidence ≠ Claim)
   → Table / Digest Generation & Update Issue
 ```
+
+> **编排定位**：RebuttalFlow 本身不编写实验代码，而是通过 `adapters/` 拉起用户配置的外部 Coding Agent CLI（如 `codex` 或 `claude`），在隔离的 Worktree 中完成实验代码编写或受控工程修复；外部 Agent 退出后，由 `orchestrator/` 与 `inner_loop/protocol/` 执行确定性 `git diff` 守卫校验，只有全部通过才放行进入 GPU 调度与运行。同时支持 `manual` 模式，允许人工或交互式会话在 Worktree 中修改代码后直接触发 `rebuttal task run`。
 
 ---
 

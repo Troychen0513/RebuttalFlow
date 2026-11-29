@@ -64,33 +64,37 @@ Phase 0: 项目骨架与状态内核 (P0)
 
 ---
 
-### Phase 2：Sleep-Mode 实验引擎内环（对应 Backlog P3）
+### Phase 2：External Agent Orchestration 基础与 Sleep-Mode 实验引擎内环（对应 Backlog P3）
 
-- **目标**：让 Agent 能在 Protocol Lock、Worktree 隔离和本地 GPU 预算约束下自动跑补充实验。
-- **交付模块**：`inner_loop/{protocol,isolation,scheduler,runner,digest}`、`controller/{task_ctrl,run_ctrl}.py`、`cli/task_cmd.py`。
+- **目标**：建立 RebuttalFlow 的**外部 Coding Agent 适配与调度底座**（可调度 Claude Code / Codex / Mock / Manual），并与内环实验引擎打通，让 RebuttalFlow 能在 Protocol Lock、Worktree 隔离、敏感路径守卫和本地 GPU 预算约束下，**编排外部 Coding Agent 实现/修复实验代码并自动运行补充实验**。
+- **交付模块**：`adapters/*`、`orchestrator/{dispatcher.py,task_flow.py}`、`inner_loop/{protocol,isolation,scheduler,runner,digest}`、`controller/{task_ctrl,run_ctrl}.py`、`cli/{task_cmd.py,agent_cmd.py}`。
 - **任务清单**：
+  - [ ] 实现 `AgentAdapter` 协议与核心适配器：`ClaudeCodeAdapter`、`CodexAdapter`、`MockAgentAdapter`、`ManualHandoffAdapter`（纯子进程 CLI 契约，零 LLM SDK），内置命令白名单、敏感环境变量脱敏与进程组超时清理。
+  - [ ] 实现 `orchestrator/dispatcher.py` 与不可变 `AgentDispatchRecord` 归档（`.rebuttal/dispatches/`），支持打包上下文、拉起外部 Agent 并记录审计事件。
   - [ ] 实现 `task_spec.yaml` 创建、校验、Canonical `protocol_hash` 计算与 Protocol Lock。
   - [ ] 实现敏感路径（`sensitive_paths`）与 `allowed_edit_paths` Git diff 守卫。
   - [ ] 实现 Git Worktree 创建/清理与 Run 独立输出目录、环境快照采集。
-  - [ ] 实现本地 Task Queue、`nvidia-smi` 探测、GPU 文件锁与僵尸锁回收。
+  - [ ] 实现 `orchestrator/task_flow.py`：编排「Worktree → 调度外部 Coding Agent 实现代码 → 后置 diff 守卫 → 排队运行 → 允许工程错误时的有界修复调度」。
+  - [ ] 实现本地 Task Queue、`nvidia-smi` 探测（可 Mock）、GPU 文件锁与僵尸锁回收。
   - [ ] 实现子进程监控、超时进程组清理（`os.killpg`）、CUDA OOM 识别与有限重试。
   - [ ] 实现 `RunManifest` 不可变归档与 `morning_digest.md` 生成。
-  - [ ] 编写 Toy Experiment 集成测试与故障注入用例 **FI-04、FI-06、FI-07**。
-- **验收标准**：能端到端跑通小型真实/Toy 实验；多 Task 不冲突；GPU 不重复分配；超时可清理残留进程；Agent 无法静默修改锁定协议；失败和负面结果完整保留。
-- **本阶段不做**：分布式集群调度、自动论文修改。
+  - [ ] 编写 Fake Agent CLI + Toy Experiment 集成测试与故障注入用例 **FI-04、FI-06、FI-07、FI-10**。
+- **验收标准**：能端到端编排 Mock/Fake Coding Agent 在独立 Worktree 中修改 Toy 实验代码并执行；敏感环境变量不会泄漏给外部 Agent；多 Task 不冲突；GPU 不重复分配；超时可清理进程组；Agent 无法静默修改锁定协议或敏感路径；失败和负面结果完整保留。
+- **本阶段不做**：跨全流程自动推进（`workflow run/resume` 放到 Phase 3）、分布式集群调度、自动论文修改、OpenReview 发布。
 
 ---
 
-### Phase 3：Evidence 管理与回复一致性（v1 交付节点）
+### Phase 3：Evidence 管理、回复一致性与端到端工作流编排（v1 交付节点）
 
-- **目标**：打通内环实验结果到外环回复论点的可信证据链，完成 **v1 可交付本地工具**。
-- **交付模块**：`inner_loop/evidence`、`outer_loop/paper`、`controller/evidence_ctrl.py`、`cli/evidence_cmd.py`。
+- **目标**：打通内环实验结果到外环回复论点的可信证据链，并补齐跨外环/内环的阶段编排器（`orchestrator/workflow.py`），完成 **v1 可交付外部编排框架**。
+- **交付模块**：`inner_loop/evidence`、`outer_loop/paper`、`orchestrator/workflow.py`、`controller/evidence_ctrl.py`、`cli/{evidence_cmd.py,workflow_cmd.py}`。
 - **任务清单**：
   - [ ] 实现 `Evidence` 登记与确定性完整性校验（`protocol_hash` 一致性、种子完整性、公平对照检查）。
   - [ ] 实现描述性统计汇总与 Markdown / LaTeX `booktabs` 表格生成。
   - [ ] 实现 `Claim` 轻量数据结构与 `Claim-Evidence` 人工确认映射。
   - [ ] 实现 `rebuttal paper compile`（`latexmk`、`.aux` 标签解析、`pdf_hash`、`latexdiff`）。
   - [ ] 补齐 `evidence_ref_linter`、`latex_ref_linter`、`version_sync_linter`。
+  - [ ] 实现 `orchestrator/workflow.py` 与 `rebuttal workflow run / resume`：将外环（Ingestion → Triage Dispatch → HITL Confirm → Draft Dispatch → Audit）与内环（Task Dispatch → Experiment Run → Evidence）串联为可断点恢复的编排流，遇人工审批门自动暂停。
   - [ ] 跑通 `06_verification_and_testing.md` 第 5 节的 **Golden E2E 验收用例** 与故障注入 **FI-01、FI-05**。
 - **v1 明确交付标准**：
   - 全部实验性回复 Claim 均绑定 `validated` Evidence 或显式标为无证据。

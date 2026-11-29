@@ -51,6 +51,7 @@
 ├── drafts/                          # 回复草稿（general_response.md / reviewer_*.md）
 ├── audits/                          # 确定性 Linter 与 Critic 审查报告
 ├── approvals/                       # 独立审批单 JSON 文件
+├── dispatches/                      # 外部 Coding Agent 调度审计记录（上下文包、命令、退出码、日志与 diff 引用）
 └── reports/                         # Morning Digest 等运行摘要
 ```
 
@@ -91,6 +92,7 @@ ApprovalRecord ──> 绑定 (target_forum, content_hash, pdf_hash, response_bl
 | `paths` | `PathsConfig` | `code_root`、`paper_root`、`main_tex`、`worktree_root` |
 | `sensitive_paths` | `list[str]` | glob 列表（如 `src/models/**`、`src/loss/**`、`configs/**`），触及即触发人工审查 |
 | `resources` | `ResourceConfig` | 默认最大 GPU 小时、单次最大 wall time、显存安全阈值、允许的 GPU ID 列表 |
+| `agents` | `AgentsConfig` | 外部 Coding Agent 编排配置：默认适配器（`claude_code \| codex \| manual \| mock`）、按角色路由映射（如 `triage` / `coding` / `author` / `critic`）、白名单可执行命令、单次调度超时、环境变量脱敏前缀列表（`OPENREVIEW_*` 等） |
 
 ### 3.2 `Issue`
 | 字段 | 类型 | 约束与说明 |
@@ -167,10 +169,11 @@ ApprovalRecord ──> 绑定 (target_forum, content_hash, pdf_hash, response_bl
 | `artifact_paths` | `list[str]` | Markdown/LaTeX 表格及图表路径 |
 | `human_verified` | `bool` | 关键证据的人工确认状态 |
 
-### 3.6 `Claim` & `ResponseBlock` & `ApprovalRecord`
+### 3.6 `Claim` & `ResponseBlock` & `ApprovalRecord` & `AgentDispatchRecord`
 - **`Claim`**（`claims/claims.json`）：`claim_id`、`statement`、`paper_location`（章节/表/公式）、`claim_type`（`empirical | theoretical | methodological`）、`supporting_evidence_ids`、`contradicting_evidence_ids`、`confidence_status`、`unverified_assumptions`。
 - **`ResponseBlock`**：`block_id`、`target_reviewer`、`issue_ids`、`draft_path`、`version`、`evidence_ids`、`paper_edit_locations`、`critic_report_path`、`audit_passed: bool`、`approval_id: str | None`。
 - **`ApprovalRecord`**（`approvals/<approval_id>.json`）：`approval_id`、`target_forum`、`target_note_type`、`content_hash`（`sha256:...`）、`pdf_hash`（`sha256:...`）、`approved_by`、`approved_at`、`expires_at`、`used: bool`、`used_at`、`published_note_id`。
+- **`AgentDispatchRecord`**（`dispatches/<dispatch_id>/manifest.json`）：`dispatch_id`、`role`（`triage | coding | repair | author | critic`）、`adapter`（`claude_code | codex | manual | mock`）、`target_entity_type`、`target_entity_id`、`working_dir`（如独立 Worktree 路径）、`context_bundle_path`、`expected_output_path`、`started_at`、`finished_at`、`exit_code`、`status`（`succeeded | failed | timed_out | rejected_by_guard`）、`diff_summary`、`guard_violations`。每次外部 Agent 调度不可变归档，并写入 `events.jsonl`。
 
 ---
 

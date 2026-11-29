@@ -11,10 +11,17 @@ RebuttalFlow 处理的审稿意见、第三方代码仓库、外部 PDF 与文�
 
 | 威胁场景 | 潜在后果 | 强制架构防护 |
 | --- | --- | --- |
-| 审稿意见内嵌 Prompt Injection | 诱导 Agent 泄露凭证、修改系统配置或执行危险命令 | 外部文本严格作为数据隔离；Agent 进程无写入凭证；工具调用实施 allowlist |
-| Agent 绕过流程直接发布 | 误发半成品、泄露匿名信息或违背作者意图 | 读写权限物理/环境分离；Publisher 仅接受绑定内容 Hash 的一次性人工审批 |
+| 审稿意见内嵌 Prompt Injection | 诱导 Agent 泄露凭证、修改系统配置或执行危险命令 | 外部文本严格作为数据隔离；调度外部 Agent 子进程前清洗敏感环境变量；工具调用实施 allowlist |
+| Agent 绕过流程直接发布 | 误发半成品、泄露匿名信息或违背作者意图 | 读写权限物理/环境分离；`orchestrator`/`adapters` 严禁导入 `publisher`；Publisher 仅接受绑定内容 Hash 的一次性人工审批 |
 | 审批后内容或 PDF 被二次篡改 | 实际提交内容与人类审阅内容不一致 | `ApprovalRecord` 强绑定 `content_hash` + `pdf_hash`，任意 1 字节变动即失效 |
-| 实验脚本越权删除或访问敏感文件 | 破坏主分支代码或泄露本机密钥 | Worktree 隔离、`allowed_edit_paths` 校验、禁止在 `.rebuttal/config.yaml` 中存密钥 |
+| 被调度的外部 Agent 越权改代码或失控挂起 | 破坏主分支、篡改实验协议或无限消耗算力 | 独立 Worktree CWD、`allowed_edit_paths` 与 `sensitive_paths` 后置 `git diff` 守卫、进程组超时强制终止（`os.killpg`） |
+
+### 1.1 外部 Coding Agent 调度安全规范（`adapters/`）
+RebuttalFlow 拉起 Claude Code / Codex 等外部 Agent 子进程时，必须强制执行以下边界：
+1. **可执行文件白名单**：只允许调用 `config.yaml` 中显式配置或内置适配器声明的命令，拒绝 shell 拼接注入（`shell=False`，参数数组传递）。
+2. **环境变量脱敏（Env Scrubbing）**：子进程启动前主动剥离 `OPENREVIEW_*`、`GITHUB_TOKEN` 等敏感凭证变量（可配置黑名单/白名单），确保外部 Agent 无法窃取发布权限。
+3. **目录与超时约束**：编码/修复角色强制在独立 Worktree 目录启动；只读角色（Triage / Critic）不授予主代码库写目录；超时立即 `SIGTERM → SIGKILL` 整个进程组。
+4. **不可信产出校验**：外部 Agent 退出后，其产生的文件与 `git diff` 必须经过 Pydantic Schema / Protocol Lock / Sensitive Path Guard 校验，校验失败记录为 `rejected_by_guard` 并转入 `needs_human_review`。
 
 ---
 
@@ -95,8 +102,12 @@ RebuttalFlow 处理的审稿意见、第三方代码仓库、外部 PDF 与文�
 | **Task** | `rebuttal task create <issue_id>` | 基于 Issue 生成结构化 `task_spec.yaml` 草案 | 是 |
 | | `rebuttal task validate <task_id>` | 校验 `task_spec.yaml` Schema 与敏感路径规则 | 只读 |
 | | `rebuttal task approve <task_id>` | 人工批准并锁定协议（计算 `protocol_hash`） | 是 |
-| | `rebuttal task run <task_id>` | 将锁定后的 Task 提交至本地队列/调度器执行 | 是 |
+| | `rebuttal task dispatch <task_id>` | 通过 `AgentAdapter` 调度外部 Coding Agent（如 Claude Code / Codex）在独立 Worktree 中实现或修复实验代码，并执行 diff 守卫 | 是 |
+| | `rebuttal task run <task_id>` | 将锁定后的 Task 提交至本地队列/调度器执行（可选 `--with-repair` 在允许工程错误时触发有界 Agent 修复） | 是 |
 | | `rebuttal task stop <task_id>` | 安全中止运行中的进程组并释放 GPU 锁 | 是 |
+| | `rebuttal digest` | 生成 `.rebuttal/reports/morning_digest.md` 运行摘要 | 只读 |
+| **编排** | `rebuttal agent list` | 查看已配置的外部 Agent 适配器与可用性探测 | 只读 |
+| | `rebuttal workflow run / resume` | （Phase 3+）按工作流阶段自动调度外环/内环与外部 Agent，遇 HITL 审批门暂停并支持断点恢复 | 是 |
 | **Evidence** | `rebuttal evidence list` | 列出所有 Evidence 及其验证状态 | 只读 |
 | | `rebuttal evidence validate <task_id>` | 聚合 Runs 执行确定性验证并生成表格 | 是 |
 | | `rebuttal evidence show <eid>` | 查看指标汇总、来源 Run 与验证报告 | 只读 |

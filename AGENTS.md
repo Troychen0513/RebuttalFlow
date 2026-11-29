@@ -6,17 +6,22 @@
 
 ## 1. 项目定位与核心原则
 
-RebuttalFlow 是一个 **File-First、可审计、Human-in-the-Loop（HITL）的 Python Research Harness**，以学术论文 Rebuttal 为首个落地场景（阶段 A），逐步演进为主动科研诊断（阶段 B）与通用 Research Harness（阶段 C）。
+**RebuttalFlow = An External Research Workflow Orchestration Framework** —— 一个独立于 Claude Code、Codex 等现有 Coding Agent 的 **File-First、可审计、Human-in-the-Loop（HITL）外部科研工作流编排框架**。
 
-开发全过程必须遵守以下 **7 条不可违背的架构不变量（Golden Invariants）**：
+- **它不是**一个新的 Coding Agent（严禁内嵌 LLM SDK 或重造对话/工具循环）。
+- **它也不是**一个松散的 Skill / Prompt 集合（不依赖 Agent 自觉遵守口头约束）。
+- **它是**一个能够组织、调度、约束和管理现有 Coding Agent（通过可插拔的外部 Agent Adapter）完成科研工作流的确定性外部编排系统：以学术论文 Rebuttal 为首个落地场景（阶段 A），逐步演进为主动科研诊断（阶段 B）与通用 Research Harness（阶段 C）。
+
+开发全过程必须遵守以下 **8 条不可违背的架构不变量（Golden Invariants）**：
 
 1. **File-First 事实源**：Markdown / JSON / JSONL / YAML / Git commit 与实验产物是一等公民，不引入不可读的中心数据库作为唯一事实源。
-2. **认知与控制分离**：Agent 负责理解、规划、写代码与起草文本；Python `Controller` 独占所有核心状态转移、文件锁、预算检查与原子写入。
-3. **只追加审计日志**：`.rebuttal/state/events.jsonl` 只允许追加（append-only），禁止原地修改；任何状态快照损坏都必须支持从事件日志重建。
-4. **实验记录不可变**：每个 `Run` 独立归档，严禁覆盖历史运行结果，严禁静默丢弃失败或负面实验结果。
-5. **Protocol Lock 不可静默绕过**：实验协议锁定后，任何影响实验语义的改动必须走新版本协议与人工审查流程。
-6. **三层判断严格解耦**：`Execution Validity`（跑通）≠ `Evidence Validity`（可信）≠ `Claim Support`（证实），模型和代码不得混为一谈。
-7. **最小权限与发布隔离**：Agent 环境严禁持有 OpenReview 写入凭证；正式发布只能通过独立 `Publisher` 在校验一次性内容 Hash 审批后执行。
+2. **编排与认知分离（Agent-Agnostic Orchestration）**：RebuttalFlow 负责工作流编排、上下文打包、拉起并管理外部 Coding Agent（Claude Code / Codex 等）、以及对产出做确定性校验；Python `Controller` 独占所有核心状态转移、文件锁、预算检查与原子写入。
+3. **不内嵌 Agent 运行时**：禁止在 `rebuttalflow` 中引入 `openai` / `anthropic` / `langchain` / `crewai` 等 LLM SDK；外部 Agent 一律视为可替换、不可信的子进程 Worker。
+4. **只追加审计日志**：`.rebuttal/state/events.jsonl` 只允许追加（append-only），禁止原地修改；任何状态快照损坏都必须支持从事件日志重建。
+5. **实验记录不可变**：每个 `Run` 独立归档，严禁覆盖历史运行结果，严禁静默丢弃失败或负面实验结果。
+6. **Protocol Lock 不可静默绕过**：实验协议锁定后，任何影响实验语义的改动必须走新版本协议与人工审查流程。
+7. **三层判断严格解耦**：`Execution Validity`（跑通）≠ `Evidence Validity`（可信）≠ `Claim Support`（证实），模型和代码不得混为一谈。
+8. **最小权限与发布隔离**：外部 Coding Agent 子进程环境严禁持有 OpenReview 写入凭证或宿主敏感环境变量；正式发布只能通过独立 `Publisher` 在校验一次性内容 Hash 审批后执行。
 
 ---
 

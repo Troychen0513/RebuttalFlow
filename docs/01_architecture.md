@@ -7,19 +7,25 @@
 
 ## 1. 系统边界与定位
 
-RebuttalFlow 是一个本地运行、可由 Coding Agent（如 Claude Code / Cursor 等）或人类通过 CLI 驱动的 **Python Research Harness**。
+**RebuttalFlow = An External Research Workflow Orchestration Framework**。它是一个独立于 Claude Code、Codex 等现有 Coding Agent 的**外部科研工作流编排框架**：
 
-### 1.1 明确边界
+- **不是新的 Coding Agent**：不内嵌 `openai` / `anthropic` 等 LLM SDK，不重造文件编辑、终端工具循环或聊天界面。
+- **不是松散的 Skill / Prompt 集合**：不寄希望于 Agent 自觉遵守长篇提示词，而是用确定性 Python 代码强制执行状态机、协议锁、路径守卫、GPU 预算、证据校验和审批门。
+- **是外部编排与管理框架**：由 RebuttalFlow 组织科研工作流阶段，通过可插拔的 **External Agent Adapter** 在隔离工作区与受限环境下拉起（dispatch）、监控并回收现有的 Coding Agent（如 Claude Code CLI、Codex CLI 等），对其产出做确定性校验后再推进工作流；同时，被调度的外部 Agent（或交互式会话中的 Agent）也可通过 CLI 与未来的 MCP 适配层读取只读上下文或提交结构化提案。
 
-- **Harness 负责（确定性基础设施）**：工作区初始化、文件锁与原子写入、事件日志与状态机校验、审稿数据快照、实验协议锁定（Protocol Lock）、Git Worktree 隔离、本地 GPU 调度与资源回收、Evidence 完整性校验、确定性 Linter、人工审批门与独立 Publisher。
-- **Agent 负责（认知与提议层）**：阅读审稿意见并提议原子 Issue 拆解、聚类与响应策略；编写实验脚本与工程修复；解释实验结果；起草 Rebuttal 与论文修改；扮演 Critic 提出审查建议。
-- **人类负责（高影响决策与最终授权）**：确认 Triage 结果、审批实验协议或协议变更、确认关键 Evidence 与 Claim 映射、审阅论文 diff 与最终 PDF、签发绑定内容 Hash 的发布审批。
+### 1.1 四方职责边界
+
+- **Orchestration & Deterministic Control Plane（RebuttalFlow 负责）**：工作流编排与暂停/恢复、外部 Agent 调度与环境隔离、工作区初始化、文件锁与原子写入、事件日志与状态机校验、审稿数据快照、实验协议锁定（Protocol Lock）、Git Worktree 隔离、本地 GPU 调度与资源回收、Evidence 完整性校验、确定性 Linter、人工审批门与独立 Publisher。
+- **External Agent Adapters（可插拔适配层）**：将标准化的任务指令、只读上下文包与输出 Schema 契约翻译为具体 Coding Agent CLI 的子进程调用（`ClaudeCodeAdapter`、`CodexAdapter`、`MockAgentAdapter`、`ManualHandoffAdapter`），并在超时或越界时终止整个进程组。
+- **External Coding Agents（被调度的认知 Worker）**：Claude Code / Codex 等现有 Agent 负责阅读审稿意见并提议原子 Issue 拆解与聚类、在指定 Worktree 中编写实验代码与工程修复、解释实验结果、起草 Rebuttal 与论文修改、扮演 Critic 提出审查建议。
+- **人类（高影响决策与最终授权）**：确认 Triage 结果、审批实验协议或协议变更、确认关键 Evidence 与 Claim 映射、审阅论文 diff 与最终 PDF、签发绑定内容 Hash 的发布审批。
 
 ### 1.2 v1 非目标（开发红线）
 
 开发期间不得为以下需求增加复杂度：
+- 在 RebuttalFlow 内嵌 LLM SDK 或自研新的 Coding Agent 运行时。
 - 自主决定研究方向或自动修改评价指标/方法定义。
-- 复杂多 Agent 自由协商框架（v1 允许同一个 Coding Agent 在不同 Prompt 与权限下扮演不同角色）。
+- 多个 Agent 无约束自由协商的复杂 MAS 框架（v1 通过确定性工作流编排器按阶段调度不同角色的外部 Coding Agent，例如用 Claude Code 做 Triage/Critic、Codex 做实验编码，或统一使用同一个 Agent CLI）。
 - 分布式 GPU 集群调度、Redis/Kafka/K8s 或中心数据库。
 - 自研 Web 前端或复杂 TUI。
 - 绕过人工审批自动发布到 OpenReview。
@@ -34,19 +40,22 @@ RebuttalFlow 是一个本地运行、可由 Coding Agent（如 Claude Code / Cur
 +-------------------------------------------------------------------+
 |  L6: HITL Approval Gate & Isolated Publisher  (独立权限边界)        |
 +-------------------------------------------------------------------+
-|  Interface Layer: Python CLI (Typer)  -->  [Future: MCP Adapter]  |
+|  Interface Layer (Layer 5): Python CLI (Typer) | [MCP Adapter]    |
 +-------------------------------------------------------------------+
-|  Orchestration / Controller Layer (唯一状态写入者、锁、预算、事件)    |
-+-------------------------------+-----------------------------------+
-|  Outer Loop (L1, L2, L5)      |  Inner Loop (L3, L4)              |
-|  - L1 Review Ingestion        |  - L3 Task Spec & Protocol Lock   |
-|  - L2 Triage & Planning       |  - L3 Worktree & Local GPU Sched  |
-|  - L5 Paper Rev / Synthesis   |  - L3 Experiment Runner           |
-|  - L5 Deterministic Linters   |  - L4 Evidence Validator & Store  |
-+-------------------------------+-----------------------------------+
-|  Storage & State Kernel (File-First: events.jsonl / JSON / YAML)  |
+|  Orchestrator Layer (Layer 4): Workflow Engine & Agent Dispatch   |
+|  - Stage Scheduling / Pause-at-HITL / Resume / Bounded Repair     |
++-----------------------+-----------------------+-------------------+
+|  Outer Loop (L1,2,5)  |  Inner Loop (L3,L4)   |  Agent Adapters   |
+|  - Review Ingestion   |  - Protocol Lock      |  (Layer 3D)       |
+|  - Triage & Planning  |  - Worktree & GPU     |  - ClaudeCode CLI |
+|  - Paper / Drafting   |  - Experiment Runner  |  - Codex CLI      |
+|  - Det. Linters       |  - Evidence Validator |  - Mock / Manual  |
++-----------------------+-----------------------+-------------------+
+|  Controller Layer (Layer 2): 唯一状态写入者、锁、预算、审计事件       |
 +-------------------------------------------------------------------+
-|  Domain Models & Schemas (Pydantic v2: Issue/Task/Run/Evidence..) |
+|  State Kernel (Layer 1): File-First (events.jsonl / JSON / YAML)  |
++-------------------------------------------------------------------+
+|  Domain Models (Layer 0): Pure Pydantic v2 Schemas (无 IO)        |
 +-------------------------------------------------------------------+
 ```
 
@@ -131,21 +140,31 @@ RebuttalFlow/
 │       ├── publisher/              # [Layer 3C] 独立发布服务（物理/进程权限隔离）
 │       │   ├── verifier.py         # 审批单、Hash、字数、目标 Forum 预检
 │       │   └── openreview_pub.py   # 仅在独立凭证环境下执行的写入客户端
-│       ├── cli/                    # [Layer 4] Typer CLI 入口（薄壳，不含业务逻辑）
+│       ├── adapters/               # [Layer 3D] 外部 Coding Agent 适配层（纯子进程契约，无 LLM SDK）
+│       │   ├── base.py             # AgentAdapter Protocol、环境清洗、超时进程组控制
+│       │   ├── claude_code.py      # Claude Code CLI 适配器
+│       │   ├── codex.py            # Codex CLI 适配器
+│       │   └── mock_manual.py      # 离线测试用 MockAgentAdapter 与人工交接 ManualAdapter
+│       ├── orchestrator/           # [Layer 4] 科研工作流编排引擎（调度外部 Agent、暂停/恢复、受控修复）
+│       │   ├── dispatcher.py       # 打包上下文 -> 调用 AgentAdapter -> 归档 DispatchRecord -> 确定性校验
+│       │   ├── task_flow.py        # 内环编排：Worktree -> Coding Agent -> Guard -> Run -> 有界修复
+│       │   └── workflow.py         # 端到端阶段编排、HITL 暂停门与断点恢复（Phase 3+）
+│       ├── cli/                    # [Layer 5] Typer CLI 入口（薄壳，不含业务逻辑）
 │       │   ├── main.py
 │       │   ├── review_cmd.py
 │       │   ├── issue_cmd.py
 │       │   ├── task_cmd.py
 │       │   ├── evidence_cmd.py
 │       │   ├── draft_cmd.py
+│       │   ├── workflow_cmd.py     # 编排与外部 Agent 调度命令
 │       │   └── publish_cmd.py
-│       └── mcp/                    # [Layer 4 - Phase 4+ 预留] MCP 只读/受控工具适配层
+│       └── mcp/                    # [Layer 5 - Phase 4+ 预留] MCP 只读/受控工具适配层
 │           └── __init__.py
 └── tests/
     ├── unit/                       # 按子包镜像的单元测试
-    ├── integration/                # Mock OpenReview / Toy Experiment / LaTeX 集成测试
-    ├── fault_injection/            # 崩溃、并发锁、断电、篡改协议、过期审批测试
-    └── fixtures/                   # 脱敏审稿样本、Toy 实验脚本、Mock LaTeX 项目
+    ├── integration/                # Mock OpenReview / Mock Agent CLI / Toy Experiment / LaTeX 集成测试
+    ├── fault_injection/            # 崩溃、并发锁、断电、篡改协议、Agent 超时/越权、过期审批测试
+    └── fixtures/                   # 脱敏审稿样本、Toy 实验脚本、Fake Agent 脚本、Mock LaTeX 项目
 ```
 
 ---
@@ -155,10 +174,13 @@ RebuttalFlow/
 为保证系统可测试、可演进，所有 Python import 必须严格服从单向依赖（可在 CI 中通过静态检查强制执行）：
 
 ```text
-Layer 4 (cli, mcp)
+Layer 5 (cli, mcp)
    │
    ▼
-Layer 3 (outer_loop, inner_loop, publisher)
+Layer 4 (orchestrator)
+   │
+   ▼
+Layer 3 (outer_loop, inner_loop, publisher, adapters)
    │
    ▼
 Layer 2 (controller)
@@ -175,9 +197,11 @@ Layer 0 (models)
 1. `models/` **禁止** 依赖任何其他内部包，且 **禁止** 执行磁盘 IO、网络请求或子进程调用。
 2. `state/` 只能依赖 `models/`，负责通用持久化、锁和状态机，不包含特定会议或实验业务逻辑。
 3. `controller/` 依赖 `state/` 和 `models/`，是唯一允许调用 `event_log` 和 `snapshot` 写接口的层。
-4. `outer_loop/` 与 `inner_loop/` 彼此之间 **禁止直接相互导入**，二者只能通过 `controller/` 和 `models/` 交互。
-5. `publisher/` **禁止** 被 `outer_loop/` 或 `inner_loop/` 导入；CLI 的 `submit` 命令仅作为独立入口调用 `publisher/`。
-6. `cli/` 与未来的 `mcp/` 只能做参数解析、调用 `controller/` 或服务层、格式化输出（支持 `--json` 与 `--dry-run`），**禁止**在 CLI 层编写业务判断或直接写文件。
+4. `adapters/` 只能依赖 `models/`（及标准库 `subprocess`），负责外部 Coding Agent CLI 的安全拉起与回收，**禁止**导入 `state/`、`controller/`、`publisher/` 或任何 LLM SDK。
+5. `outer_loop/` 与 `inner_loop/` 彼此之间 **禁止直接相互导入**，二者只能依赖 `controller/` 和 `models/`。
+6. `orchestrator/` 依赖 `controller/`、`models/`、`adapters/`、`outer_loop/`、`inner_loop/`，负责跨阶段工作流组织、外部 Agent 派发与受控循环，**严禁导入 `publisher/`**。
+7. `publisher/` **禁止** 被 `outer_loop/`、`inner_loop/`、`adapters/`、`orchestrator/` 或 `mcp/` 导入；仅 `cli/` 的 `submit` 命令可调用 `publisher/`。
+8. `cli/` 与未来的 `mcp/` 只能做参数解析、调用 `orchestrator/`、`controller/` 或服务层、格式化输出（支持 `--json` 与 `--dry-run`），**禁止**在 CLI 层编写业务判断或直接写文件。
 
 ---
 

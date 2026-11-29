@@ -24,7 +24,7 @@
 | --- | --- | --- |
 | 代码规范与格式化 | `ruff check` & `ruff format --check` | 零 Warning、零 Error |
 | 静态类型检查 | `mypy src/`（strict 或核心模块 strict） | 零类型错误 |
-| 架构依赖检查 | `pytest tests/unit/test_architecture_layers.py` | 严格符合 Layer 0–4 单向 DAG |
+| 架构依赖检查 | `pytest tests/unit/test_architecture_layers.py` | 严格符合 Layer 0–5 单向 DAG（含 `adapters` / `orchestrator` 隔离与禁 LLM SDK 规则） |
 | 单元测试 | `pytest tests/unit` | 100% 通过，核心 `state/` 与 `controller/` 覆盖率 ≥ 90% |
 | 集成与故障测试 | `pytest tests/integration tests/fault_injection` | 100% 通过（离线可跑，无需真实 GPU 或外网） |
 
@@ -39,6 +39,7 @@
 - **Atomic IO & File Lock**：并发线程/进程竞争锁时的互斥性与超时行为；原子写入不产生半写文件。
 - **Event Replay**：删除所有 `state/*.json` 后，仅凭 `events.jsonl` 重建完全一致的状态快照。
 - **Protocol Hash**：字段顺序变化不影响 Hash；修改任意协议字段必然改变 Hash；敏感路径 glob 匹配准确性。
+- **External Agent Adapters & Orchestrator**：`ClaudeCodeAdapter` / `CodexAdapter` 命令拼装与白名单校验、敏感环境变量（如 `OPENREVIEW_*`）脱敏校验、子进程超时进程组强杀、`AgentDispatchRecord` 归档，以及后置 `git diff` 守卫拦截越权编辑。
 - **Linters**：字符计数边界、Issue 遗漏检测、未验证 Evidence 引用拦截、LaTeX `.aux` 解析、匿名性线索检测（含邮箱/GitHub/PDF 元数据 Mock）。
 - **Evidence Validation**：缺失种子、混合不同 `protocol_hash`、存在 `NaN` 指标、硬件/精度不一致时的拦截逻辑。
 
@@ -66,6 +67,7 @@
 | **FI-07** | 实验协议被静默篡改 | 锁定后修改 `task_spec.yaml` 或修改敏感路径文件 | Protocol Hash / Sensitive Path Guard 立即阻断，转入 `needs_human_review` |
 | **FI-08** | OpenReview 超时或重复提交 | Mock 网络超时及重复调用 `submit` | 超时不误标为 `submitted`；同一审批单二次提交被幂等拦截 |
 | **FI-09** | 审批后修改草稿或 PDF | 生成 `approval_001` 后改动草稿 1 个字 | Publisher 校验 `content_hash` 不匹配并拒绝发布，退出码非零 |
+| **FI-10** | 被调度的外部 Coding Agent 挂起、越权或尝试读取凭证 | Fake Agent 脚本打印环境变量、超时挂起或修改 `sensitive_paths` | 敏感环境变量已被剥离；超时进程组被彻底清理；越权修改被后置 Guard 拦截并标为 `rejected_by_guard` / `needs_human_review` |
 
 ---
 
