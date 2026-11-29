@@ -7,3 +7,5 @@ __pycache__/
 .coverage*
 dist/
 build/
+/website/node_modules/
+/website/dist/

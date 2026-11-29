@@ -1,0 +1,18 @@
+:root {
+  --paper: #f8f9fa;
+  --sheet: #ffffff;
+  --ink: #0f172a;
+  --ink-muted: #475569;
+  --rule: #dce2e8;
+  --rev-blue: #1d4ed8;
+  --verified: #0f766e;
+  --gate-amber: #b45309;
+  --guard-red: #b91c1c;
+  --terminal-bg: #0d1117;
+  --blue-tint: #eef3ff;
+  --serif: "Newsreader Variable", Georgia, "Songti SC", serif;
+  --sans: "IBM Plex Sans", "PingFang SC", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --gutter: 42px;
+  --section-gap: 64px;
+}

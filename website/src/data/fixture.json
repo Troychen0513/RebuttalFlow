@@ -1,0 +1,387 @@
+{
+  "issues": [
+    {
+      "key": "R1-Q01",
+      "block": "R1",
+      "quote": "Would offsets binned into ranges beat continuous offsets even if order were irrelevant?",
+      "run": {
+        "plan": "relation",
+        "task": "T96de533510b1",
+        "issues": [
+          "R1-Q01"
+        ],
+        "evidence": "E001",
+        "run": "run_20261129_151116_6c2b09fa7761",
+        "metrics_sha256": "sha256:254f9ad7187a953306ea176e5a9710d5a5dbfdfdcdb0e0cdcb64c186962713a6",
+        "protocol_hash": "sha256:7aff72978acd5a02f2443a79144e5e0b5abcc3393822f51b6b0461180388d4d8",
+        "observations": 18
+      },
+      "hypothesis": "Buckets should help on ordered pairs, but not necessarily on unordered pairs.",
+      "arms": [
+        "no_bias",
+        "continuous",
+        "bucket"
+      ],
+      "conditions": [
+        "ordered",
+        "unordered"
+      ],
+      "metric": "accuracy_pct",
+      "values": [
+        [
+          68.5,
+          74.9,
+          82.3
+        ],
+        [
+          72.0,
+          78.0,
+          73.7
+        ]
+      ],
+      "seeds": [
+        17,
+        31,
+        53
+      ],
+      "paths": [
+        "relation.py"
+      ],
+      "gpu": 0,
+      "excerpts": [
+        "With matched draws on ordered pairs, bucket accuracy was 82.3% versus 74.9% for a continuous offset. [E001, C001]",
+        "With matched draws on ordered pairs, bucket accuracy was 82.3% versus 74.9% for a continuous offset. On unordered pairs the bucket and continuous scores were 73.7% and 78.0%, respectively. The ordered-pair advantage did not carry over. [E001, C001]"
+      ],
+      "critiques": [
+        {
+          "block_id": "R1",
+          "version": 1,
+          "content_hash": "sha256:6cbebbea0de12e6ebf3c2e93ccae8c9b86d9f389d29720ae45398c04a0cf2e16",
+          "verdict": "revise",
+          "coverage": "Each anchored question has an answer.",
+          "evidence": "Report the unordered control too; the favorable ordered slice alone cannot answer the question.",
+          "tone_and_limits": "Simulation and manuscript boundaries explicit.",
+          "feedback": "Report the unordered control too; the favorable ordered slice alone cannot answer the question."
+        },
+        {
+          "block_id": "R1",
+          "version": 2,
+          "content_hash": "sha256:5a9403a0f4acea2527f70133c304b767c0008124d3d33d1cd7883d187b7e84c1",
+          "verdict": "accept",
+          "coverage": "Each anchored question has an answer.",
+          "evidence": "Control measurements and citations match the evidence.",
+          "tone_and_limits": "Simulation and manuscript boundaries explicit.",
+          "feedback": "The requested comparison is supported and scoped to this simulation."
+        }
+      ],
+      "dry": {
+        "approval": "approval_a3084a3ddf394d83ab4cf93a0c08a7fa",
+        "content_hash": "sha256:5a9403a0f4acea2527f70133c304b767c0008124d3d33d1cd7883d187b7e84c1",
+        "pdf_hash": null,
+        "target_note_type": "Rebuttal",
+        "payload": {
+          "invitation": "OfflineDemo/R1/-/Reply",
+          "signatures": [
+            "Demo/Authors"
+          ],
+          "note": {
+            "forum": "OFFLINE-DEMO-NOT-A-SUBMISSION",
+            "replyto": "DEMO-R1",
+            "readers": [
+              "Demo/Reviewers"
+            ],
+            "writers": [
+              "Demo/Authors"
+            ],
+            "signatures": [
+              "Demo/Authors"
+            ],
+            "content": {
+              "rebuttal": {
+                "value": "Thank you, Reviewer 1. These are simulated observations, not paper results. We used the same 256 draws per condition within each of three seeds. No manuscript changes were made.\n\n**R1-Q01. Would offsets binned into ranges beat continuous offsets even if order were irrelevant?**\n\nWith matched draws on ordered pairs, bucket accuracy was 82.3% versus 74.9% for a continuous offset. On unordered pairs the bucket and continuous scores were 73.7% and 78.0%, respectively. The ordered-pair advantage did not carry over. [E001, C001]\n\n**R1-Q02. Which input tells a blue square apart from a square beside something blue?**\n\nThe binding arm pairs a property with one object. A global color cue only says that blue occurs somewhere; it cannot distinguish those two scenes.\n\n**R1-Q03. Could a mislabeled property erase the effect of binding?**\n\nBinding scored 83.9% clean, 76.0% with object noise and 71.5% with attribute noise. The input channel matters. [E002, C002]\n\n**R1-Q04. Please distinguish the motivation for a discrete code from a mathematical guarantee.**\n\nOur intuition assumes that categories align with the relation being queried. We propose describing this as an inductive bias, not a proof of optimality."
+              }
+            }
+          }
+        },
+        "dry_run": true
+      }
+    },
+    {
+      "key": "R2-Q02",
+      "block": "R2",
+      "quote": "How does a composition gain compare with retrieval under matched tuning?",
+      "run": {
+        "plan": "transfer",
+        "task": "T9289cdc62019",
+        "issues": [
+          "R2-Q02",
+          "R2-Q11"
+        ],
+        "evidence": "E004",
+        "run": "run_20261129_151118_91b1d718fd52",
+        "metrics_sha256": "sha256:eb40598d52e5e57caf31d17ad20f30cae468d50bbbb6be827632151036ba0433",
+        "protocol_hash": "sha256:cf0de988354d1a147e27808a4421f5064c651d13df58a053615ba2071bf0749c",
+        "observations": 45
+      },
+      "hypothesis": "Gains on composition need not transfer to classification.",
+      "arms": [
+        "pretrained",
+        "matched_ft",
+        "frozen_adapter",
+        "augmented_ft",
+        "structured"
+      ],
+      "conditions": [
+        "classification",
+        "retrieval",
+        "composition"
+      ],
+      "metric": "score_pct",
+      "values": [
+        [
+          79.9,
+          68.5,
+          76.0,
+          70.4,
+          71.5
+        ],
+        [
+          52.6,
+          66.4,
+          63.9,
+          65.6,
+          69.4
+        ],
+        [
+          58.1,
+          66.4,
+          69.4,
+          72.0,
+          78.8
+        ]
+      ],
+      "seeds": [
+        17,
+        31,
+        53
+      ],
+      "paths": [
+        "transfer.py"
+      ],
+      "gpu": 0,
+      "excerpts": [
+        "Under the matched setting, composition scored 78.8% for structured versus 66.4% for ordinary tuning. Retrieval scored 69.4% versus 66.4%. [E004, C004]",
+        "Under the matched setting, composition scored 78.8% for structured versus 66.4% for ordinary tuning. Retrieval scored 69.4% versus 66.4%. The frozen-adapter and augmented-tuning controls scored 69.4% and 72.0% on composition. We restrict this comparison to that task. [E004, C004]"
+      ],
+      "critiques": [
+        {
+          "block_id": "R2",
+          "version": 1,
+          "content_hash": "sha256:29671e20f0fcfb38b9db35d26235050df4720a90b0e4da405dc8920dba8120a3",
+          "verdict": "revise",
+          "coverage": "Each anchored question has an answer.",
+          "evidence": "Show the two alternative tuning controls for composition; a comparison with ordinary tuning alone is incomplete.",
+          "tone_and_limits": "Simulation and manuscript boundaries explicit.",
+          "feedback": "Show the two alternative tuning controls for composition; a comparison with ordinary tuning alone is incomplete."
+        },
+        {
+          "block_id": "R2",
+          "version": 2,
+          "content_hash": "sha256:650bd95aa950e028c2284b80d5592688440bd86795b91b413b4845aca75de4ac",
+          "verdict": "accept",
+          "coverage": "Each anchored question has an answer.",
+          "evidence": "Control measurements and citations match the evidence.",
+          "tone_and_limits": "Simulation and manuscript boundaries explicit.",
+          "feedback": "The requested comparison is supported and scoped to this simulation."
+        }
+      ],
+      "dry": {
+        "approval": "approval_032caa75ffd348b4987670b8107658a9",
+        "content_hash": "sha256:650bd95aa950e028c2284b80d5592688440bd86795b91b413b4845aca75de4ac",
+        "pdf_hash": null,
+        "target_note_type": "Rebuttal",
+        "payload": {
+          "invitation": "OfflineDemo/R2/-/Reply",
+          "signatures": [
+            "Demo/Authors"
+          ],
+          "note": {
+            "forum": "OFFLINE-DEMO-NOT-A-SUBMISSION",
+            "replyto": "DEMO-R2",
+            "readers": [
+              "Demo/Reviewers"
+            ],
+            "writers": [
+              "Demo/Authors"
+            ],
+            "signatures": [
+              "Demo/Authors"
+            ],
+            "content": {
+              "rebuttal": {
+                "value": "Thank you, Reviewer 2. These are simulated observations, not paper results. We used the same 256 draws per condition within each of three seeds. No manuscript changes were made.\n\n**R2-Q01. Can the paired-input test be solved by reading the words alone?**\n\nStructured and text-only scores were 74.9% and 52.1% with images; on text pairs they were 68.5% and 68.5%. The latter is not a visual grounding test. [E003, C003]\n\n**R2-Q02. How does a composition gain compare with retrieval under matched tuning?**\n\nUnder the matched setting, composition scored 78.8% for structured versus 66.4% for ordinary tuning. Retrieval scored 69.4% versus 66.4%. The frozen-adapter and augmented-tuning controls scored 69.4% and 72.0% on composition. We restrict this comparison to that task. [E004, C004]\n\n**R2-Q03. What makes a swapped description a negative example?**\n\nA swap exchanges two object roles while keeping the words fixed. It is a useful negative only when the exchange actually changes the scene's meaning.\n\n**R2-Q04. Would changing the source of training examples alter your conclusion?**\n\nSwitching sources moved structured accuracy from 80.7% to 68.5%, versus 70.4% to 62.1% for matched tuning. This tests a source shift, not deduplication. [E005, C005]\n\n**R2-Q05. Does the comparison survive a change of encoder family?**\n\nStructured versus matched tuning scored 78.0% versus 64.3% on the small encoder, but 71.5% versus 72.8% on the alternate family. We would not claim encoder independence. [E006, C006]\n\n**R2-Q06. Please explain whether a reported mean weights seeds or individual examples.**\n\nWe first compute each condition's score within a seed, then average the three seed scores equally. A mean across different tasks is not our endpoint.\n\n**R2-Q07. Can positive and negative pairs switch order inside a difficult subset?**\n\nFor structured scoring the mean cosine gap was 0.044 on all pairs and -0.012 on hard pairs. A positive aggregate does not establish separation on the hard subset. [E007, C007]\n\n**R2-Q08. Could you illustrate an order error in words?**\n\nIn a toy scene with a disk above a box, a prediction of box above disk finds both objects but reverses the relation. This example is illustrative, not a sampled error.\n\n**R2-Q09. What would have to be held fixed to make the tuning comparison fair?**\n\nA real training comparison must match the split, update count, negative pool and seeds. Here only the synthetic draws are paired; we did not train either model.\n\n**R2-Q10. Can this test tell a missed object from a bad association?**\n\nNot by the binary score alone. We would separately annotate object presence and assignment before attributing failures to either mechanism.\n\n**R2-Q11. Is the tuned system also better than the untuned one at classification?**\n\nUsing the same transfer run rather than a new sample, the structured classification score was 71.5% versus 79.9% for the untuned arm. [E004, C004]"
+              }
+            }
+          }
+        },
+        "dry_run": true
+      }
+    },
+    {
+      "key": "R3-Q02",
+      "block": "R3",
+      "quote": "Could frequent combinations conceal a failure on unseen combinations?",
+      "run": {
+        "plan": "rarity",
+        "task": "Te0ee3d8056f0",
+        "issues": [
+          "R3-Q02"
+        ],
+        "evidence": "E008",
+        "run": "run_20261129_151122_aecdede8001c",
+        "metrics_sha256": "sha256:93a969175f3eefcea4c24d0fc287d0cf6b8047de7d4a0f740d31885e400a7d7f",
+        "protocol_hash": "sha256:b6d161630e7ac5c9514898f5950cebe05f3bd729645e1b00901b5882ba99201d",
+        "observations": 18
+      },
+      "hypothesis": "Frequency can moderate or reverse the ranking.",
+      "arms": [
+        "matched_ft",
+        "structured"
+      ],
+      "conditions": [
+        "common",
+        "rare",
+        "unseen"
+      ],
+      "metric": "accuracy_pct",
+      "values": [
+        [
+          72.8,
+          83.9
+        ],
+        [
+          62.6,
+          67.4
+        ],
+        [
+          57.0,
+          53.4
+        ]
+      ],
+      "seeds": [
+        17,
+        31,
+        53
+      ],
+      "paths": [
+        "rarity.py"
+      ],
+      "gpu": 0,
+      "excerpts": [
+        "Structured accuracy fell from 83.9% for common pairs to 67.4% for rare pairs. Frequency slices are more informative than a pooled mean. [E008, C008]",
+        "Structured accuracy fell from 83.9% for common pairs to 67.4% for rare pairs. Frequency slices are more informative than a pooled mean. On unseen pairs, structured and matched tuning scored 53.4% and 57.0%, respectively. The common-pair result is not evidence of unseen-pair generalization. [E008, C008]"
+      ],
+      "critiques": [
+        {
+          "block_id": "R3",
+          "version": 1,
+          "content_hash": "sha256:9e018d54154784b0c8d98e9916f4ab14060530a252fd19518853178512c15554",
+          "verdict": "revise",
+          "coverage": "Each anchored question has an answer.",
+          "evidence": "Separate unseen from merely rare pairs and give both arms before discussing generalization.",
+          "tone_and_limits": "Simulation and manuscript boundaries explicit.",
+          "feedback": "Separate unseen from merely rare pairs and give both arms before discussing generalization."
+        },
+        {
+          "block_id": "R3",
+          "version": 2,
+          "content_hash": "sha256:f56ca622ccea0daa728263cfeef926630b3d1c3260ab10b6b5ba9b7391cf7819",
+          "verdict": "accept",
+          "coverage": "Each anchored question has an answer.",
+          "evidence": "Control measurements and citations match the evidence.",
+          "tone_and_limits": "Simulation and manuscript boundaries explicit.",
+          "feedback": "The requested comparison is supported and scoped to this simulation."
+        }
+      ],
+      "dry": {
+        "approval": "approval_f5915af679fa4ab0b209aef644ed9767",
+        "content_hash": "sha256:f56ca622ccea0daa728263cfeef926630b3d1c3260ab10b6b5ba9b7391cf7819",
+        "pdf_hash": null,
+        "target_note_type": "Rebuttal",
+        "payload": {
+          "invitation": "OfflineDemo/R3/-/Reply",
+          "signatures": [
+            "Demo/Authors"
+          ],
+          "note": {
+            "forum": "OFFLINE-DEMO-NOT-A-SUBMISSION",
+            "replyto": "DEMO-R3",
+            "readers": [
+              "Demo/Reviewers"
+            ],
+            "writers": [
+              "Demo/Authors"
+            ],
+            "signatures": [
+              "Demo/Authors"
+            ],
+            "content": {
+              "rebuttal": {
+                "value": "Thank you, Reviewer 3. These are simulated observations, not paper results. We used the same 256 draws per condition within each of three seeds. No manuscript changes were made.\n\n**R3-Q01. Does the pairing step grow with the number of objects?**\n\nEnumerating every ordered pair of distinct objects takes n(n-1) comparisons. Our toy scores do not measure how an implementation scales with n.\n\n**R3-Q02. Could frequent combinations conceal a failure on unseen combinations?**\n\nStructured accuracy fell from 83.9% for common pairs to 67.4% for rare pairs. Frequency slices are more informative than a pooled mean. On unseen pairs, structured and matched tuning scored 53.4% and 57.0%, respectively. The common-pair result is not evidence of unseen-pair generalization. [E008, C008]\n\n**R3-Q03. How would you avoid treating a synonym as a contradictory caption?**\n\nWe would screen replacements for equivalence and exclude ambiguous cases before scoring. This is a proposed safeguard, not a result from annotated captions.\n\n**R3-Q04. Which negative-generation rule is least brittle with noisy captions?**\n\nSwaps scored 79.9% clean versus 72.8% for semantic replacements; under caption noise the scores were 58.1% and 62.6%. The clean-data ranking did not persist. [E009, C009]\n\n**R3-Q05. What do the extra operations cost per training update?**\n\nThe cost model gives 58.5 versus 48.0 ms per training step. These are formula outputs, not measured hardware timings or throughput. [E010, C010]\n\n**R3-Q06. Please narrow the claims for relations that the caption only implies.**\n\nWe would restrict the claim to explicitly named relations. An implied relation may have several valid readings.\n\n**R3-Q07. How should the account change when one of the objects is occluded?**\n\nWe would mark an occluded endpoint as uncertain rather than score an invisible relation as a confirmed error.\n\n**R3-Q08. Do broad relation labels cover fine distinctions such as touching versus nearly touching?**\n\nNo. Broad labels do not resolve contact at that granularity; we would state that limit rather than suggest the distinction was tested."
+              }
+            }
+          }
+        },
+        "dry_run": true
+      }
+    }
+  ],
+  "audit": [
+    {
+      "schema_version": "1.0",
+      "rule": "char_limit_linter",
+      "level": "PASS",
+      "target": "workspace",
+      "message": "No violations detected."
+    },
+    {
+      "schema_version": "1.0",
+      "rule": "coverage_linter",
+      "level": "PASS",
+      "target": "workspace",
+      "message": "No violations detected."
+    },
+    {
+      "schema_version": "1.0",
+      "rule": "evidence_ref_linter",
+      "level": "PASS",
+      "target": "workspace",
+      "message": "No violations detected."
+    },
+    {
+      "schema_version": "1.0",
+      "rule": "basic_ref_linter",
+      "level": "PASS",
+      "target": "workspace",
+      "message": "No violations detected."
+    },
+    {
+      "schema_version": "1.0",
+      "rule": "anonymity_linter",
+      "level": "PASS",
+      "target": "workspace",
+      "message": "No violations detected."
+    },
+    {
+      "schema_version": "1.0",
+      "rule": "anonymity_linter",
+      "level": "WARN",
+      "target": "workspace",
+      "message": "Automated anonymity scanning does not replace human review."
+    }
+  ],
+  "issueCount": 23,
+  "runCount": 10,
+  "observations": 183,
+  "published": 0
+}
