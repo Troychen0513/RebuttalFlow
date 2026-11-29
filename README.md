@@ -51,6 +51,8 @@ The tests in `tests/integration/test_experiment_cli.py` exercise the full CLI us
 
 ## Advance a rebuttal to local preview
 
+For a reply letter without a revised manuscript, start with `rebuttal workflow run --response-only` (optionally `--local forum.json`). Resume normally. No LaTeX or placeholder PDF is needed. Describe proposed changes as future work rather than registered paper edits. Experiment, evidence, critique and approval checks still apply. A previously registered build is never ignored.
+
 From an initialized project, run `rebuttal --json workflow run --local forum.json`. Each invocation advances to a human gate (exit 5), a failed check (exit 4), or the local preview (exit 0). Inspect `workflow status`, perform the indicated action with the reported version, then use `workflow resume`. A single workflow owns one project. Repair dispatches require opting in with `--with-repair` when starting it.
 
 Triage and author workers receive a bounded context and an output schema in a scratch directory, not the paper repository. In manual mode place `proposal.json` at the indicated path. Each coding task still uses its own Git worktree. Empirical issues in the same cluster share a task draft; edit its scientific protocol before human approval. A resumed workflow reconciles committed records rather than restarting a run or reimporting its proposal. If an external worker's outcome is unknown, the harness asks for inspection rather than silently relaunching it.

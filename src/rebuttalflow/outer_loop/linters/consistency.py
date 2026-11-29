@@ -28,7 +28,7 @@ def consistency(b: AuditInput) -> list[Finding]:
         result.append(Finding(rule=rule, level="FAIL", target=target, message=msg))
 
     build = b.build
-    if b.strict_research and (
+    if b.requires_build and (
         not build or not build.succeeded or not b.pdf_intact or build.diagnostics
     ):
         fail(
@@ -39,7 +39,13 @@ def consistency(b: AuditInput) -> list[Finding]:
     index = build.aux_labels_index if build else {}
     numbers = {(x.kind, x.number) for x in index.values()}
     for d in b.drafts:
-        if b.strict_research and (
+        if b.response_only and not build and (d.pdf_hash or d.paper_edit_locations):
+            fail(
+                "version_sync_linter",
+                d.block_id,
+                "A text-only response without a build cannot bind a PDF or report completed paper edits.",
+            )
+        if b.requires_build and (
             not build or not build.pdf_sha256 or d.pdf_hash != build.pdf_sha256
         ):
             fail(

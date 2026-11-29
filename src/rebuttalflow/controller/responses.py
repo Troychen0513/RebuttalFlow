@@ -40,6 +40,13 @@ class AuditInput:
     pdf_intact: bool = False
     claims: dict[str, ClaimRecord] = field(default_factory=dict)
     require_claim_checks: bool = False
+    response_only: bool = False
+
+    @property
+    def requires_build(self) -> bool:
+        return self.strict_research and (
+            not self.response_only or self.build is not None
+        )
 
 
 def review_basis(s: Projection, block: str) -> str:
@@ -276,6 +283,7 @@ class Responses:
             build,
             bool(build and intact(self.project.workspace, build)),
             state.research.claims,
+            response_only=state.research.workflow.response_only,
         )
 
     def critique(self, record: CriticRecord, actor: str, reason: str) -> None:

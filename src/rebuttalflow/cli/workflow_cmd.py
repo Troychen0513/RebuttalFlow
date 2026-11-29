@@ -21,6 +21,9 @@ def run(
     ctx: typer.Context,
     local: Path | None = None,
     with_repair: bool = False,
+    response_only: bool = typer.Option(
+        False, "--response-only", help="Draft a reply without compiling a manuscript."
+    ),
     expected_version: int | None = None,
     actor: str = "controller",
     reason: str = "Start local workflow",
@@ -28,7 +31,10 @@ def run(
     o: Options = ctx.obj
     o.emit(
         WorkflowRunner(o.project, Intent(actor, reason, o.dry_run)).execute(
-            local=local, expected_version=expected_version, with_repair=with_repair
+            local=local,
+            expected_version=expected_version,
+            with_repair=with_repair,
+            response_only=response_only,
         )
     )
 

@@ -146,7 +146,7 @@ def check(bundle: AuditInput) -> AuditReport:
         *RULES,
         *(
             ("latex_ref_linter", "latex_build_linter", "version_sync_linter")
-            if bundle.strict_research
+            if bundle.requires_build
             else ()
         ),
     ):

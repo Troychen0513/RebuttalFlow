@@ -107,3 +107,29 @@ def test_unrelated_claim_mapping_cannot_clear_empirical_assertion(ready_draft):
     assert not check(bundle).passed
     bundle.evidence["E001"].issue_ids = [draft.issue_ids[0]]
     assert check(bundle).passed
+
+
+def test_response_only_does_not_waive_science_or_bind_a_phantom_pdf(ready_draft):
+    from rebuttalflow.controller.responses import Responses
+
+    with ready_draft.session() as state:
+        bundle = Responses(ready_draft).inputs(state)
+    bundle.response_only = True
+    bundle.build = None
+    draft = bundle.drafts[0]
+    draft.text = "Our method outperforms the baseline."
+    bundle.files[draft.block_id] = draft.text
+    failures = {f.rule for f in check(bundle).findings if f.level == "FAIL"}
+    assert failures == {
+        "evidence_ref_linter",
+        "version_sync_linter",
+        "latex_ref_linter",
+    }
+    draft.pdf_hash = None
+    draft.paper_edit_locations = ["Reworded the assumptions paragraph"]
+    assert not check(bundle).passed
+    draft.text = draft.no_evidence_reason
+    bundle.files[draft.block_id] = draft.text
+    assert not check(bundle).passed
+    draft.paper_edit_locations = []
+    assert check(bundle).passed

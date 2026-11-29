@@ -58,6 +58,7 @@ def context(project: Project, *, dry_run: bool = False) -> dict[str, Any]:
     with project.session(dry_run=dry_run) as state:
         paper = state.research.builds[-1] if state.research.builds else None
         claims = state.research.claims
+        response_only = state.research.workflow.response_only
     return {
         "snapshot_id": entry.snapshot_id,
         "reviews": [
@@ -72,5 +73,6 @@ def context(project: Project, *, dry_run: bool = False) -> dict[str, Any]:
         "validated_evidence": evidence,
         "block_versions": versions,
         "paper": paper.model_dump(mode="json") if paper else None,
+        "response_only": response_only,
         "claims": {k: c.model_dump(mode="json") for k, c in claims.items()},
     }

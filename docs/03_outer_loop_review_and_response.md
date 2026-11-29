@@ -55,6 +55,8 @@ Triage 过程由强推理 Agent 执行认知分析，但输出必须经过 Pydan
 
 ## 3. L5A：论文修改与构建管理（`outer_loop/paper/`）
 
+回复信与改稿是两种交付物。`workflow run --response-only` 显式选择只交回复信，选择随工作流持久化。未登记论文构建时跳过编译，不声称已修改论文、不绑定虚构 PDF；仍执行实验协议、证据与 Claim 校验、审校、文本哈希审批和发布隔离。已有构建仍须验证，默认改稿工作流不变。
+
 论文源码（LaTeX / BibTeX）由 Git 管理，Harness 提供受控构建与追踪能力：
 
 1. **分支隔离**：论文修改默认在独立 Git 分支或 Worktree（如 `rebuttal/paper-rev`）中进行，所有改动必须产生可审阅的 Git diff。

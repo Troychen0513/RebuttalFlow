@@ -3,13 +3,32 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
 import yaml
 
 FIX = Path(__file__).parents[1] / "fixtures/golden_rebuttal"
 
 
-def test_golden_five_issues(golden, tmp_path):
+@pytest.mark.parametrize("response_only", [False, True])
+def test_golden_five_issues(golden, tmp_path, response_only):
     root = golden.workspace.root
+    if response_only:
+        cfg = golden.validate_config().model_dump(mode="json")
+        cfg["venue"].update(character_limit=600, verified_by_human=True)
+        cfg["openreview"].update(
+            forum_id="paper01",
+            targets={
+                "general": {
+                    "note_type": "Rebuttal",
+                    "invitation": "Example/2026/-/Rebuttal",
+                    "content_field": "rebuttal",
+                    "signatures": ["Example/Authors"],
+                    "readers": ["Example"],
+                    "writers": ["Example/Authors"],
+                }
+            },
+        )
+        (root / "config.yaml").write_text(yaml.safe_dump(cfg))
 
     def cli(*args, exit_code=0):
         cmd = [
@@ -33,7 +52,10 @@ def test_golden_five_issues(golden, tmp_path):
     assert cli("--dry-run", "workflow", "run", "--local", FIX / "reviews.json")[
         "dry_run"
     ]
-    cli("workflow", "run", "--local", FIX / "reviews.json", exit_code=5)
+    opts = ["--response-only"] if response_only else []
+    cli("workflow", "run", "--local", FIX / "reviews.json", *opts, exit_code=5)
+    if not response_only:
+        cli("workflow", "run", "--response-only", exit_code=3)
     assert cli("workflow", "status")["stage"] == "confirm"
     issues = cli("issue", "list")
     assert len(issues) == 5
@@ -106,9 +128,17 @@ def test_golden_five_issues(golden, tmp_path):
     )
     data.update(
         text=data["text"].replace("Table 99", "Table 1"),
-        pdf_hash=bundle["paper"]["pdf_sha256"],
+        pdf_hash=None if response_only else bundle["paper"]["pdf_sha256"],
         issue_versions={i["id"]: i["version"] for i in bundle["issues"]},
     )
+    if response_only:
+        assert bundle["response_only"] and bundle["paper"] is None
+        assert cli("workflow", "status")["response_only"]
+        assert not (root / "paper").exists()
+        data.update(
+            text="Across three toy seeds, gains were not always positive [E001, C001].",
+            paper_edit_locations=[],
+        )
     corrected = tmp_path / "corrected.json"
     corrected.write_text(json.dumps(data))
     cli("draft", "generate", "--file", corrected, "--expected-version", 1, *flags)
@@ -132,3 +162,15 @@ def test_golden_five_issues(golden, tmp_path):
     cli("state", "rebuild")
     assert all(p.read_bytes() == raw for p, raw in {**snapshots, **derived}.items())
     assert resume() == preview and (root / "state/events.jsonl").read_bytes() == log
+    if response_only:
+        review = cli("draft", "review", "general", "--start-version", "2")
+        assert (
+            review["passed"] and review["verdict"] == "accept" and review["rounds"] == 2
+        )
+        final = cli("preview")["responses"][0]["text"]
+        ticket = cli("approval", "create", "--block", "general", *flags)
+        before = (root / "state/events.jsonl").read_bytes()
+        edit = cli("submit", "--approval", ticket["approval_id"], "--dry-run")
+        assert edit["dry_run"] and edit["pdf_hash"] is None
+        assert edit["payload"]["note"]["content"]["rebuttal"]["value"] == final
+        assert (root / "state/events.jsonl").read_bytes() == before

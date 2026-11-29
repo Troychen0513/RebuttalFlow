@@ -23,4 +23,5 @@ class Workflow(BaseModel, extra="forbid"):
     next_action: str = ""
     local_reviews: str | None = None
     with_repair: bool = False
+    response_only: bool = False
     handoffs: dict[str, str] = Field(default_factory=dict)

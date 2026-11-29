@@ -24,7 +24,13 @@ elif ctx["role"] == "critic":
     assert "UNTRUSTED_REVIEW_DATA" in str(bundle["reviews"])
     proposal = {
         **bundle["binding"],
-        "verdict": "revise" if bundle["binding"]["version"] == 1 else "accept",
+        "verdict": "revise"
+        if bundle["binding"]["version"] == 1
+        or (
+            bundle["response_only"]
+            and "scope limitation" not in bundle["draft"]["text"]
+        )
+        else "accept",
         "coverage": "All five issues addressed",
         "evidence": "No unsupported scaling claim",
         "tone_and_limits": "Neutral",
@@ -40,6 +46,9 @@ elif ctx["role"] == "author" and "critique" in ctx["context"]:
         pdf_hash=bundle["binding"]["pdf_hash"],
         issue_versions={i["id"]: i["version"] for i in bundle["issues"]},
     )
+    if bundle["response_only"]:
+        for key in ("evidence_ids", "claim_ids", "paper_edit_locations"):
+            draft[key] = bundle["draft"][key]
     Path("proposal.json").write_text(json.dumps(draft))
 elif ctx["role"] == "author":
     bundle = ctx["context"]

@@ -53,12 +53,19 @@ class WorkflowRunner:
         resume: bool = False,
         expected_version: int | None = None,
         with_repair: bool = False,
+        response_only: bool = False,
     ) -> dict[str, Any]:
         def check_request(wf: Workflow) -> None:
             if expected_version is not None:
                 check_version(wf.version, expected_version, "workflow")
             if resume and wf.status == "new":
                 raise problem("workflow", "Start the workflow with workflow run", 3)
+            if wf.status != "new" and response_only and not wf.response_only:
+                raise problem(
+                    "workflow",
+                    "Cannot change the paper mode of an existing workflow",
+                    3,
+                )
             if (
                 wf.status != "new"
                 and local
@@ -73,6 +80,9 @@ class WorkflowRunner:
             check_request(w)
             return {
                 "dry_run": True,
+                "response_only": response_only
+                if w.status == "new"
+                else w.response_only,
                 "checkpoint": w.model_dump(),
                 "next_action": w.next_action
                 or "Ingest reviews; no subprocess or network access",
@@ -85,6 +95,7 @@ class WorkflowRunner:
                 wf = self.ctrl.checkpoint(
                     status="running",
                     with_repair=with_repair,
+                    response_only=response_only,
                     local_reviews=str(local.resolve()) if local else None,
                     next_action="Ingest reviews",
                 )
@@ -193,7 +204,7 @@ class WorkflowRunner:
         for key in dict.fromkeys(task_ids):
             self.experiment(key)
         s = self.ctrl.view()
-        if not s.research.builds:
+        if not s.research.builds and not s.research.workflow.response_only:
             if not self.p.validate_config().paths.main_tex:
                 self.pause(
                     "paper",
@@ -206,8 +217,8 @@ class WorkflowRunner:
             )
             compile_paper(self.p, self.intent, compiler=self.compiler)
         s = self.ctrl.view()
-        build = s.research.builds[-1]
-        if not build.succeeded or build.diagnostics:
+        build = s.research.builds[-1] if s.research.builds else None
+        if build and (not build.succeeded or build.diagnostics):
             self.pause("paper", "Fix compile.log diagnostics and run paper compile.", 4)
         remaining = [i.id for i in issues if not s.issues.items[i.id].response_block_id]
         while remaining:
@@ -219,7 +230,7 @@ class WorkflowRunner:
                 "author:"
                 + entry.snapshot_id
                 + ":"
-                + build.build_id
+                + (build.build_id if build else "response-only")
                 + ":"
                 + sha256("\0".join(sorted(remaining)).encode()).hexdigest()[:16],
                 bundle,
