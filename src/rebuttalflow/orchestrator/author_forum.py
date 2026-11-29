@@ -64,7 +64,24 @@ def run_author_forum(
     if not wf.author_snapshot and (
         not s.outer.reviews or not s.outer.reviews[-1].reviewers
     ):
-        sync()  # In-process, read-only author session closes before any Codex call.
+        try:
+            sync()  # The read-only author session closes before any Codex call.
+        except StateError as exc:
+            # These reader diagnostics contain only fixed labels and HTTP status.
+            # Do not persist arbitrary SDK exceptions, URLs or response bodies.
+            if exc.code in {
+                "author_login_http",
+                "author_login_network",
+                "author_login_cancelled",
+                "author_login_failed",
+                "openreview_challenge",
+                "openreview_access_denied",
+                "fetch_failed",
+            }:
+                flow.ctrl.checkpoint(
+                    stage="ingestion", next_action=f"{exc.code}: {exc.reason}"
+                )
+            raise
     bundle = official_context(p)
     snap = bundle["snapshot_id"]
     with flow.ctrl.exclusive():

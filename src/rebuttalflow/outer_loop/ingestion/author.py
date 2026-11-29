@@ -76,11 +76,37 @@ class _LoginSession:
     def post(self, url: str, **kwargs: Any) -> Any:
         if url not in {API + "/login", API + "/mfa/challenge", API + "/mfa/verify"}:
             raise ValueError("Unexpected authentication endpoint")
-        response = self.session.post(
-            url, allow_redirects=False, timeout=(5, 30), **kwargs
-        )
-        if 300 <= response.status_code < 400:
-            raise ValueError("Redirect during authentication")
+        # The SDK's HTTP exception may contain the response body or an MFA token.
+        # Report only the allowlisted operation and status, never the remote message.
+        step = url.removeprefix(API + "/")
+        try:
+            response = self.session.post(
+                url, allow_redirects=False, timeout=(5, 30), **kwargs
+            )
+        except OSError:
+            raise StateError(
+                "author_login_network",
+                "openreview",
+                f"No usable HTTP response during {step}",
+                "Check the connection to api2.openreview.net in your personal terminal before retrying.",
+                5,
+            ) from None
+        status = response.status_code
+        if not 200 <= status < 300:
+            hint = "Check the sign-in flow on the official OpenReview website before retrying."
+            if status == 401:
+                hint = "Verify your account sign-in or current MFA code on the official website."
+            elif status == 403:
+                hint = "Check access in your own browser. The harness will not bypass an access challenge."
+            elif status == 429:
+                hint = "Stop login attempts and wait for the service's rate limit to clear."
+            raise StateError(
+                "author_login_http",
+                "openreview",
+                f"OpenReview rejected {step} (HTTP {status})",
+                hint,
+                5,
+            )
         return response
 
 
@@ -103,6 +129,8 @@ class AuthorReviewSource(OpenReviewReadOnlyClient):
                 if not client.token:
                     raise ValueError("No author session")
                 session.headers.update(client.headers)
+            except StateError:
+                raise
             except Exception:  # noqa: BLE001 - SDK errors may echo private login responses.
                 raise StateError(
                     "author_login_failed",

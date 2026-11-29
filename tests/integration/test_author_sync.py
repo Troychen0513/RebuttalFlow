@@ -47,7 +47,20 @@ def test_author_sync_requires_a_personal_terminal(project):
     assert result.exit_code == 5 and "author_terminal_required" in result.output
 
 
-@pytest.mark.parametrize("failure", [None, "login", "redirect", "denied", "mfa"])
+@pytest.mark.parametrize(
+    "failure",
+    [
+        None,
+        "login",
+        "redirect",
+        "denied",
+        "mfa",
+        "bad_mfa",
+        "network",
+        "throttle",
+        "forbidden",
+    ],
+)
 def test_author_login_and_direct_private_snapshot(project, monkeypatch, failure):
     pytest.importorskip("openreview.api")
     import requests
@@ -61,7 +74,7 @@ def test_author_login_and_direct_private_snapshot(project, monkeypatch, failure)
         author, "credentials", lambda: ("author@test", "private-password")
     )
     calls = []
-    if failure == "mfa":
+    if failure in {"mfa", "bad_mfa"}:
         from openreview import mfa
 
         monkeypatch.setattr(mfa, "_is_interactive", lambda: True)
@@ -80,7 +93,15 @@ def test_author_login_and_direct_private_snapshot(project, monkeypatch, failure)
             if u.path == "/login":
                 assert json.loads(request.body)["password"] == "private-password"
             else:
-                assert failure == "mfa" and u.path == "/mfa/verify"
+                assert failure in {"mfa", "bad_mfa"} and u.path == "/mfa/verify"
+            if failure == "network":
+                raise requests.ConnectionError("private-password")
+            if failure == "throttle":
+                r.status_code = 429
+            if failure == "forbidden":
+                r.status_code = 403
+            if failure == "bad_mfa" and u.path == "/mfa/verify":
+                r.status_code = 401
             if failure in {"login", "redirect"}:
                 r.status_code = 307 if failure == "redirect" else 401
                 r.headers["Location"] = "https://untrusted.example/"
@@ -88,7 +109,7 @@ def test_author_login_and_direct_private_snapshot(project, monkeypatch, failure)
                 "token": "private-bearer",
                 "user": {"profile": {"id": "~Human1"}},
             }
-            if failure == "mfa" and u.path == "/login":
+            if failure in {"mfa", "bad_mfa"} and u.path == "/login":
                 payload = {
                     "mfaPending": True,
                     "mfaPendingToken": "pending-secret",
@@ -125,13 +146,27 @@ def test_author_login_and_direct_private_snapshot(project, monkeypatch, failure)
 
     monkeypatch.setattr(requests.Session, "send", send)
     result = run(project, "review", "sync", FORUM)
-    failed = failure in {"login", "redirect", "denied"}
+    failed = failure not in {None, "mfa"}
     assert result.exit_code == (5 if failed else 0), result.output
     assert calls[0] == ("POST", "/login")
     if failed:
         assert not list((project.workspace.root / "raw_reviews").glob("snapshot_*"))
-        if failure in {"login", "redirect"}:
+        if failure not in {"denied", "bad_mfa"}:
             assert len(calls) == 1
+        if failure != "denied":
+            error = json.loads(result.output)["error"]
+            if failure == "network":
+                assert error["code"] == "author_login_network"
+            else:
+                assert error["code"] == "author_login_http"
+                expected = {
+                    "login": "login (HTTP 401)",
+                    "bad_mfa": "mfa/verify (HTTP 401)",
+                    "redirect": "login (HTTP 307)",
+                    "throttle": "login (HTTP 429)",
+                    "forbidden": "login (HTTP 403)",
+                }
+                assert expected[failure] in error["reason"]
     else:
         assert json.loads(result.output)["official_reviews"] == 1
         entry, data = Reviews(project).raw()

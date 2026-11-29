@@ -229,6 +229,34 @@ def test_no_consent_no_external_call(service, monkeypatch):
     assert not list((path / ".rebuttal/dispatches").iterdir())
 
 
+def test_failed_author_login_records_only_safe_progress_then_resumes(
+    service, monkeypatch
+):
+    path, roles, _, _ = service
+    with monkeypatch.context() as patch:
+
+        def denied(*args):
+            raise StateError(
+                "author_login_http",
+                "openreview",
+                "OpenReview rejected login (HTTP 403)",
+                "Private operator guidance",
+                5,
+            )
+
+        patch.setattr(review_cmd.AuthorReviewSource, "fetch", denied)
+        assert command(path).exit_code == 5 and not roles
+    with Project(path).session() as s:
+        wf = s.research.workflow
+        assert wf.stage == "ingestion" and not wf.author_snapshot
+        assert (
+            wf.next_action == "author_login_http: OpenReview rejected login (HTTP 403)"
+        )
+    assert (
+        command(path).exit_code == 5 and roles
+    )  # Resumed; stopped only at the venue gate.
+
+
 def test_expired_preview_asks_again_without_new_model_calls(service, monkeypatch):
     path, roles, _, gates = service
     assert command(path).exit_code == 5
