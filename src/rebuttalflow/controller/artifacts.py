@@ -111,6 +111,15 @@ def materialize(ws: Workspace, state: OuterState, change: Change | None = None) 
                 "Inspect the event log manually.",
             )
         atomic_write(workspace_file(ws, draft.draft_path), draft.text)
+    for review in (
+        state.critiques
+        if change is None
+        else ([change.critique] if change.critique else [])
+    ):
+        atomic_write(
+            workspace_file(ws, f"audits/{review.dispatch_id}.json"),
+            review.model_dump_json(indent=2) + "\n",
+        )
     report = state.audit
     for suffix in ("json", "md"):
         path = workspace_file(ws, "audits/audit_report." + suffix)
@@ -127,6 +136,15 @@ def materialize(ws: Workspace, state: OuterState, change: Change | None = None) 
                 f"- **{f.level}** {f.rule} ({f.target}): {f.message}"
                 for f in report.findings
             ]
+            if report.critic_reviews:
+                lines += [
+                    "",
+                    "## Author / Critic history (advisory)",
+                    *(
+                        f"- {r.block_id} v{r.version}: {r.verdict}. {r.feedback} ({r.dispatch_id})"
+                        for r in report.critic_reviews
+                    ),
+                ]
             atomic_write(
                 path,
                 "# Rebuttal audit: "

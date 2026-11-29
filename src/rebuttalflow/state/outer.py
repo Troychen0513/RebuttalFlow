@@ -4,7 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from rebuttalflow.models.audit import AuditReport
+from rebuttalflow.models.audit import AuditReport, CriticRecord
 from rebuttalflow.models.issue import Issue, IssueStatus, Route
 from rebuttalflow.models.response import RegisteredDraft
 from rebuttalflow.models.review import ArchiveEntry
@@ -24,16 +24,20 @@ class OuterState(BaseModel, extra="forbid"):
     last_event_id: str | None = None
     reviews: list[ArchiveEntry] = Field(default_factory=list)
     drafts: dict[str, RegisteredDraft] = Field(default_factory=dict)
+    critiques: list[CriticRecord] = Field(default_factory=list)
     audit: AuditReport | None = None
 
 
 class Change(BaseModel, extra="forbid"):
     schema_version: Literal["1.0"] = "1.0"
-    operation: Literal["fetch", "flag", "triage", "confirm", "register", "audit"]
+    operation: Literal[
+        "fetch", "flag", "triage", "confirm", "register", "audit", "critique"
+    ]
     review: ArchiveEntry | None = None
     issues: list[VersionedIssue] = Field(default_factory=list)
     draft: RegisteredDraft | None = None
     audit: AuditReport | None = None
+    critique: CriticRecord | None = None
 
     def apply(
         self, state: OuterState, issues: dict[str, VersionedIssue], actor: str
@@ -42,6 +46,7 @@ class Change(BaseModel, extra="forbid"):
             (self.review is not None) != (self.operation == "fetch")
             or (self.draft is not None) != (self.operation == "register")
             or (self.audit is not None) != (self.operation == "audit")
+            or (self.critique is not None) != (self.operation == "critique")
         ):
             raise ValueError("outer operation does not match its payload")
         if self.operation == "confirm" and not (
@@ -63,6 +68,20 @@ class Change(BaseModel, extra="forbid"):
             if self.draft.version != (prev.version if prev else 0) + 1:
                 raise ValueError("nonconsecutive response version")
             state.drafts[self.draft.block_id] = self.draft
+        if self.critique:
+            review = self.critique
+            draft = state.drafts[review.block_id]
+            if (
+                draft.version != review.version
+                or review.pdf_hash != draft.pdf_hash
+                or state.reviews[-1].snapshot_id != review.snapshot_id
+                or any(r.dispatch_id == review.dispatch_id for r in state.critiques)
+            ):
+                raise ValueError("stale or duplicate critic record")
+            state.critiques.append(review)
+            state.drafts[draft.block_id] = draft.model_copy(
+                update={"critic_report_path": f"audits/{review.dispatch_id}.json"}
+            )
         for issue in self.issues:
             old = issues.get(issue.id)
             if issue.version != (old.version if old else 0) + 1:

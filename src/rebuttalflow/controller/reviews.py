@@ -98,11 +98,22 @@ def diff(
     edited = sorted(i for i in before.keys() & after.keys() if before[i] != after[i])
     deleted = sorted(before.keys() - after.keys())
     changed = set(edited + deleted)
+    discussion = ((before.keys() - old.reviewers.keys()) if old else set()) | (
+        after.keys() - new.reviewers.keys()
+    )
     return {
         "previous": old.snapshot_id if old else None,
         "snapshot_id": new.snapshot_id,
         "added": sorted(after.keys() - before.keys()),
         "edited": edited,
+        "discussion_notifications": {
+            action: sorted(keys & discussion)
+            for action, keys in (
+                ("added", after.keys() - before.keys()),
+                ("edited", set(edited)),
+                ("deleted", before.keys() - after.keys()),
+            )
+        },
         "deleted": deleted,
         "affected_issue_ids": sorted(
             i.id for i in issues.values() if i.source_note_id in changed

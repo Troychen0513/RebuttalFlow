@@ -20,7 +20,7 @@ EMPIRICAL = re.compile(
 
 
 def consistency(b: AuditInput) -> list[Finding]:
-    if not b.strict_research:
+    if not (b.strict_research or b.require_claim_checks):
         return []
     result = []
 
@@ -28,7 +28,9 @@ def consistency(b: AuditInput) -> list[Finding]:
         result.append(Finding(rule=rule, level="FAIL", target=target, message=msg))
 
     build = b.build
-    if not build or not build.succeeded or not b.pdf_intact or build.diagnostics:
+    if b.strict_research and (
+        not build or not build.succeeded or not b.pdf_intact or build.diagnostics
+    ):
         fail(
             "latex_build_linter",
             "paper",
@@ -37,7 +39,9 @@ def consistency(b: AuditInput) -> list[Finding]:
     index = build.aux_labels_index if build else {}
     numbers = {(x.kind, x.number) for x in index.values()}
     for d in b.drafts:
-        if not build or not build.pdf_sha256 or d.pdf_hash != build.pdf_sha256:
+        if b.strict_research and (
+            not build or not build.pdf_sha256 or d.pdf_hash != build.pdf_sha256
+        ):
             fail(
                 "version_sync_linter",
                 d.block_id,

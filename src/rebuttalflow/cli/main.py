@@ -16,6 +16,7 @@ from rebuttalflow.cli.evidence_cmd import app as evidence_app
 from rebuttalflow.cli.evidence_cmd import claims
 from rebuttalflow.cli.issue_cmd import app as issue_app
 from rebuttalflow.cli.paper_cmd import app as paper_app
+from rebuttalflow.cli.publish_cmd import approvals, submit_cmd
 from rebuttalflow.cli.review_cmd import app as review_app
 from rebuttalflow.cli.task_cmd import agents, digest_cmd
 from rebuttalflow.cli.task_cmd import app as task_app
@@ -103,6 +104,8 @@ app.add_typer(agents, name="agent")
 app.command("digest")(digest_cmd)
 app.command("audit")(audit_cmd)
 app.command("preview")(preview_cmd)
+app.add_typer(approvals, name="approval")
+app.command("submit")(submit_cmd)
 
 
 @app.callback()

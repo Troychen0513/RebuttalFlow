@@ -234,7 +234,7 @@ class WorkflowRunner:
         self.ctrl.checkpoint(
             stage="preview",
             status="complete",
-            next_action="Human review of local preview; no publishing path.",
+            next_action="Review the local preview. Editorial review and human publication approval are separate commands.",
         )
         return result
 

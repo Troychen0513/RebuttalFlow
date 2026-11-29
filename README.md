@@ -54,3 +54,38 @@ Triage and author workers receive a bounded context and an output schema in a sc
 **Paper and response.** Configure `paths.paper_root` and `paths.main_tex`. `paper compile` builds the committed Git revision in scratch space using `latexmk` with shell escape disabled; `--diff-base REV` also archives a `latexdiff` PDF. The build directory contains the final PDF, AUX and log. Register each response with its actual `pdf_hash`, explicit `claim_ids` and `evidence_ids` (including contrary evidence). For an unanswered empirical question, include the literal `no_evidence_reason` in the response instead of asserting a result. The audit checks the registered mappings, compiled labels and PDF hash; it does not extract or scientifically adjudicate arbitrary natural-language claims. `workflow resume` ends at human preview, never publication.
 
 Run `pytest tests/integration/test_golden_workflow.py tests/fault_injection/test_phase3_recovery.py` for the offline five-issue acceptance and crash/invalid-metrics scenarios. No real model, GPU, TeX installation or network access is required for these tests.
+
+## Review and approve one response
+
+Run `rebuttal draft review BLOCK --start-version N --max-rounds 3` from local preview.
+The external Critic checks the registered text against the original reviews, issue mappings, evidence and paper; the external Author revises when requested. Re-run the same command after a manual handoff. Each reviewed version has its own dispatch and structured report under `audits/`; the final audit includes the history. A Critic verdict is advice, not permission to publish or a substitute for deterministic checks.
+
+Before approval, a human verifies the venue character limit and configures the exact note route per reviewer in `.rebuttal/config.yaml`. Use the invitation in the current forum archive and the venue's actual visibility groups. Example for the **offline fixture only**:
+
+```yaml
+openreview:
+  forum_id: paper01
+  targets:
+    general:
+      note_type: Rebuttal
+      invitation: Example/2026/-/Rebuttal
+      content_field: rebuttal
+      signatures: [Example/Authors]
+      readers: [Example]
+      writers: [Example/Authors]
+```
+
+```sh
+rebuttal approval create --block general --actor human:NAME --reason "Reviewed text, PDF and audience"
+rebuttal --json submit --approval APPROVAL_ID --dry-run
+```
+
+One approval binds one note edit, its exact UTF-8 text (including whitespace), routing, and the SHA-256 of the compiled PDF if present. The PDF identifies the reviewed paper; the operation posts a note, **not a paper upload**. Dry-run is the default, reads no secret, consumes no approval and never opens a connection. Approval lifetime defaults to 60 minutes. Re-registering a draft, updating research inputs or fetching a changed snapshot conservatively invalidates outstanding approvals.
+
+**Deployment boundary.** Use a trusted Publisher installation outside the agent-writable workspace, a separate OS identity or container, and protect the event log from untrusted writers. A named local actor and a file lock do not authenticate an OS user. Never export a write token in an agent shell or put it in project files.
+
+Only `submit --live` starts the separate writer. It discards inherited secrets, displays the sealed material on a terminal, and requires the human to type the full approval ID. On macOS the process can retrieve the bearer token from the dedicated user's Keychain item (service `org.rebuttalflow.publisher`). Alternatively, run `python -I -m rebuttalflow.cli.publish_cmd PROJECT_DIR APPROVAL_ID` in an independently provisioned human-only environment with `OPENREVIEW_PUBLISHER_TOKEN`. **That module is a live entry point, not a preview.** The workflow never invokes it.
+
+A confirmed request reserves the approval in the log **before** the single HTTPS POST. A timeout, unusable receipt or crash after reservation blocks further sends for the block; inspect `approvals/` and reconcile with the platform manually. There is no automatic retry. `rebuttal review poll --local forum.json` (or an anonymous public poll) reports new, edited and deleted discussion note IDs since the last snapshot; it does not start a daemon.
+
+Offline acceptance: `pytest tests/integration/test_phase4.py tests/fault_injection/test_publication_recovery.py tests/unit/test_publisher.py`. No production posting is part of the test suite.

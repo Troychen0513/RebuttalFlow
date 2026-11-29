@@ -5,12 +5,17 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from rebuttalflow.controller.artifacts import draft_name, read_raw, workspace_file
+from rebuttalflow.controller.artifacts import (
+    digest,
+    draft_name,
+    read_raw,
+    workspace_file,
+)
 from rebuttalflow.controller.evidence_ctrl import current
 from rebuttalflow.controller.paper_ctrl import intact
 from rebuttalflow.controller.project import Project, StateError
 from rebuttalflow.controller.reviews import check_version, invalid, latest
-from rebuttalflow.models.audit import AuditReport
+from rebuttalflow.models.audit import AuditReport, CriticRecord
 from rebuttalflow.models.claim import ClaimRecord
 from rebuttalflow.models.config import VenueConfig
 from rebuttalflow.models.evidence import Evidence
@@ -34,6 +39,27 @@ class AuditInput:
     build: PaperBuild | None = None
     pdf_intact: bool = False
     claims: dict[str, ClaimRecord] = field(default_factory=dict)
+    require_claim_checks: bool = False
+
+
+def review_basis(s: Projection, block: str) -> str:
+    draft = s.outer.drafts[block]
+    # Lifecycle counters change during audit/approval without changing the science.
+    return "sha256:" + digest(
+        [
+            latest(s).snapshot_id,
+            draft.version,
+            s.research.builds[-1].build_id if s.research.builds else None,
+            [
+                s.get_issue(k).model_dump(
+                    mode="json", exclude={"version", "status", "resume_from"}
+                )
+                for k in draft.issue_ids
+            ],
+            {k: c.model_dump(mode="json") for k, c in s.research.claims.items()},
+            {k: e.model_dump(mode="json") for k, e in s.research.evidence.items()},
+        ]
+    )
 
 
 class Responses:
@@ -42,7 +68,10 @@ class Responses:
 
     def _strict(self, s: Projection) -> bool:
         return bool(
-            s.research.last_event_id
+            s.research.builds
+            or s.research.workflow.status != "new"
+            or s.research.evidence
+            or s.research.claims
             or self.project.validate_config().paths.main_tex
             or s.tasks.items
         )
@@ -123,6 +152,14 @@ class Responses:
         with self.project.session(write=True, dry_run=dry_run) as state:
             entry = latest(state)
             old = state.outer.drafts.get(data.block_id)
+            if (
+                old
+                and old.approval_id
+                and state.approvals.items[old.approval_id].status != "ready"
+            ):
+                raise invalid(
+                    "approval", "Cannot revise a reserved or published response"
+                )
             check_version(old.version if old else 0, version, data.block_id)
             path = draft_name(data.target_reviewer)
             if (old and path != old.draft_path) or any(
@@ -157,6 +194,7 @@ class Responses:
                         "evidence_ready",
                         "drafted",
                         "audited",
+                        "approved",
                     }
                 ):
                     raise StateError(
@@ -189,7 +227,9 @@ class Responses:
                         i.model_copy(
                             update={
                                 "version": i.version + 1,
-                                "status": IssueStatus.IN_PROGRESS
+                                "status": IssueStatus.DRAFTED
+                                if i.status == "approved"
+                                else IssueStatus.IN_PROGRESS
                                 if i.status in {"drafted", "audited"}
                                 else i.status,
                                 "response_block_id": None,
@@ -212,7 +252,7 @@ class Responses:
             )
             return draft
 
-    def _inputs(self, state: Projection) -> AuditInput:
+    def inputs(self, state: Projection) -> AuditInput:
         entry = latest(state)
         read_raw(self.project.workspace, entry)
         files = {}
@@ -238,6 +278,28 @@ class Responses:
             state.research.claims,
         )
 
+    def critique(self, record: CriticRecord, actor: str, reason: str) -> None:
+        with self.project.session(write=True) as s:
+            draft = s.outer.drafts[record.block_id]
+            check_version(draft.version, record.version, draft.block_id)
+            dispatch = s.dispatches.items.get(record.dispatch_id)
+            if (
+                not dispatch
+                or dispatch.role != "critic"
+                or dispatch.status != "succeeded"
+                or latest(s).snapshot_id != record.snapshot_id
+                or record.context_hash != review_basis(s, draft.block_id)
+                or draft.approval_id
+            ):
+                raise invalid("critique", "Critic dispatch or target is not current")
+            self.project.commit_outer(
+                s,
+                Change(operation="critique", critique=record),
+                actor,
+                reason,
+                dry_run=False,
+            )
+
     def audit(
         self,
         checker: Callable[[AuditInput], AuditReport],
@@ -248,7 +310,8 @@ class Responses:
         reuse: bool = False,
     ) -> AuditReport:
         with self.project.session(write=True, dry_run=dry_run) as state:
-            report = checker(self._inputs(state))
+            report = checker(self.inputs(state))
+            report.critic_reviews = list(state.outer.critiques)
             if reuse and state.outer.audit == report:
                 return report
             changes = []
@@ -279,7 +342,7 @@ class Responses:
         self, checker: Callable[[AuditInput], AuditReport], *, dry_run: bool = False
     ) -> dict[str, Any]:
         with self.project.session(dry_run=dry_run) as state:
-            report = checker(self._inputs(state))
+            report = checker(self.inputs(state))
             if (
                 not report.passed
                 or not state.outer.audit

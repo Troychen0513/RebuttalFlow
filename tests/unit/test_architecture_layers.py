@@ -108,12 +108,8 @@ def test_internal_modules_are_acyclic():
     tuple(graph.static_order())  # raises CycleError with the offending import chain
 
 
-def test_phase3_has_no_publish_or_embedded_agent_entrypoint():
-    for package in (
-        "publisher",
-        "mcp",
-    ):
-        assert not (ROOT / package).exists()
+def test_publisher_isolation_and_no_embedded_agent_entrypoint():
+    assert not (ROOT / "mcp").exists()
     prohibited = {
         "post_note",
         "post_note_edit",
@@ -122,7 +118,20 @@ def test_phase3_has_no_publish_or_embedded_agent_entrypoint():
         "login_user",
     }
     for path in ROOT.rglob("*.py"):
+        relative = path.relative_to(ROOT).as_posix()
+        package = ".".join(path.relative_to(ROOT.parent).parent.parts)
         for node in ast.walk(ast.parse(path.read_text())):
+            if relative.startswith("cli/") and relative != "cli/publish_cmd.py":
+                assert not any(
+                    n.startswith("rebuttalflow.publisher")
+                    for n in imports(node, package)
+                )
+            if isinstance(node, ast.Constant) and node.value in (
+                "OPENREVIEW_PUBLISHER_TOKEN",
+                "/notes/edits",
+                "POST",
+            ):
+                assert relative == "publisher/transport.py"
             if isinstance(node, ast.Attribute):
                 assert node.attr not in prohibited, (path, node.attr)
             if isinstance(node, ast.Import | ast.ImportFrom):

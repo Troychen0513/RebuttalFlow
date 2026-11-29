@@ -6,7 +6,7 @@ from typing import Generic, Literal, TypeVar
 
 from pydantic import BaseModel, Field, ValidationError
 
-from rebuttalflow.models.approval import ApprovalRecord
+from rebuttalflow.models.approval import Ticket
 from rebuttalflow.models.dispatch import AgentDispatchRecord
 from rebuttalflow.models.events import StateEvent
 from rebuttalflow.models.issue import Issue, IssueStatus
@@ -37,9 +37,7 @@ class Projection:
         default_factory=Snapshot[AgentDispatchRecord]
     )
     runs: Snapshot[RunManifest] = field(default_factory=Snapshot[RunManifest])
-    approvals: Snapshot[ApprovalRecord] = field(
-        default_factory=Snapshot[ApprovalRecord]
-    )
+    approvals: Snapshot[Ticket] = field(default_factory=Snapshot[Ticket])
     event_count: int = 0
     outer: OuterState = field(default_factory=OuterState)
 
@@ -154,8 +152,8 @@ class Projection:
                 raise StateError(
                     "approval_required",
                     "issue.status",
-                    "Approval and publication are not enabled",
-                    "Do not mark approved or submitted through a manual state transition.",
+                    "A manual issue transition cannot approve or publish a response",
+                    "Use approval create for the audited response, then submit with its approval ID.",
                     5,
                 )
             resume = (
@@ -188,13 +186,15 @@ def replay(log: Path) -> Projection:
                 apply_experiment(state, event)
             elif event.entity_type == "research":
                 apply_research(state, event)
+            elif event.entity_type == "approval":
+                apply_approval(state, event)
             else:
                 state.apply(event)
         except ValidationError as exc:
             raise corrupt(
                 log, line, invalid_schema(exc, "event.payload").reason
             ) from exc
-        except (StateError, ValueError) as exc:
+        except (StateError, ValueError, KeyError, IndexError) as exc:
             raise corrupt(log, line, str(exc)) from exc
     return state
 
@@ -226,6 +226,7 @@ def apply_research(s: Projection, event: StateEvent) -> ResearchChange:
             )
         s.issues.last_event_id = event.event_id
     if (change.evidence or change.claim or change.build) and s.outer.audit:
+        revoke_pending(s, event.event_id)
         s.outer.audit = None
         s.outer.last_event_id = event.event_id
         for key, draft in s.outer.drafts.items():
@@ -280,11 +281,118 @@ def apply_outer(state: Projection, event: StateEvent) -> Change:
     ):
         raise ValueError("inconsistent outer transaction envelope")
     change.apply(state.outer, state.issues.items, event.actor)
+    if not (change.audit and change.audit.passed):
+        revoke_pending(state, event.event_id)
+        state.outer.audit = change.audit  # retain failed findings after revocation
     state.outer.last_event_id = event.event_id
     if change.issues:
         state.issues.last_event_id = event.event_id
     state.event_count += 1
     return change
+
+
+def project_ticket(s: Projection, record: Ticket, eid: str) -> None:
+    """Change the approval and its issue links in the same event projection."""
+    s.approvals.items[record.approval_id] = record
+    s.approvals.last_event_id = eid
+    [key] = record.response_block_ids
+    draft = s.outer.drafts[key]
+    active = record.status != "invalidated"
+    s.outer.drafts[key] = draft.model_copy(
+        update={
+            "approval_id": record.approval_id if active else None,
+            "audit_passed": active and draft.audit_passed,
+        }
+    )
+    s.outer.last_event_id = eid
+    if not active:
+        s.outer.audit = None
+    for issue in list(s.issues.items.values()):
+        if issue.response_block_id != key:
+            continue
+        status = {
+            "ready": IssueStatus.APPROVED,
+            "invalidated": IssueStatus.DRAFTED,
+            "reserved": IssueStatus.NEEDS_HUMAN_REVIEW,
+            "uncertain": IssueStatus.NEEDS_HUMAN_REVIEW,
+            "submitted": IssueStatus.SUBMITTED,
+        }[record.status]
+        if status == issue.status or (not active and issue.status != "approved"):
+            continue
+        if record.status == "submitted":
+            # A durable reservation parks the issue even if the writer crashes.
+            check_issue(
+                issue.status, IssueStatus.APPROVED, resume_from=issue.resume_from
+            )
+            check_issue(IssueStatus.APPROVED, status)
+        else:
+            check_issue(issue.status, status)
+        s.issues.items[issue.id] = issue.model_copy(
+            update={
+                "status": status,
+                "version": issue.version + 1,
+                "resume_from": issue.status
+                if status == IssueStatus.NEEDS_HUMAN_REVIEW
+                else None,
+            }
+        )
+        s.issues.last_event_id = eid
+
+
+def revoke_pending(s: Projection, eid: str) -> None:
+    for record in list(s.approvals.items.values()):
+        if record.status == "ready":
+            project_ticket(s, record.model_copy(update={"status": "invalidated"}), eid)
+
+
+def apply_approval(s: Projection, e: StateEvent) -> None:
+    t = Ticket.model_validate(e.payload)
+    prev = s.approvals.items.get(t.approval_id)
+    prior = prev.status if prev else None
+    edges = {
+        None: {"ready"},
+        "ready": {"reserved", "invalidated"},
+        "reserved": {"submitted", "uncertain"},
+    }
+    if (
+        prior != e.old_state
+        or e.entity_id != t.approval_id
+        or t.status != e.new_state
+        or e.action != ("update" if prev else "approve")
+        or t.status not in edges.get(prior, set())
+    ):
+        raise ValueError("invalid approval lifecycle")
+    if prev:
+        mutable = {
+            "status",
+            "used",
+            "used_at",
+            "published_note_id",
+            "reserved_at",
+            "submitted_at",
+        }
+        if prev.model_dump(exclude=mutable) != t.model_dump(exclude=mutable) or (
+            prev.reserved_at and t.reserved_at != prev.reserved_at
+        ):
+            raise ValueError("approval binding changed")
+    else:
+        draft = s.outer.drafts[t.response_block_ids[0]]
+        if (
+            e.actor != t.approved_by
+            or not s.outer.audit
+            or not s.outer.audit.passed
+            or draft.version != t.draft_version
+            or not draft.audit_passed
+            or any(s.get_issue(k).status != "audited" for k in draft.issue_ids)
+            or any(
+                r.response_block_ids == t.response_block_ids
+                and r.status != "invalidated"
+                for r in s.approvals.items.values()
+            )
+        ):
+            raise ValueError("approval requires a current audited and unreserved draft")
+    project_ticket(s, t, e.event_id)
+    s.event_count += 1
 
 
 def stale_snapshots(directory: Path, state: Projection) -> list[str]:

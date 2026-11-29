@@ -32,3 +32,51 @@ class ApprovalRecord(BaseModel, extra="forbid"):
         if self.used_at and not self.approved_at <= self.used_at < self.expires_at:
             raise ValueError("used_at must fall inside the approval window")
         return self
+
+
+class Note(BaseModel, extra="forbid"):
+    forum: Text
+    replyto: Text
+    readers: list[Text]
+    writers: list[Text]
+    signatures: list[Text]
+    content: dict[str, dict[Literal["value"], str]]
+
+
+class NoteEdit(BaseModel, extra="forbid"):
+    invitation: Text
+    signatures: list[Text]
+    note: Note
+
+
+class Ticket(ApprovalRecord):
+    approval_id: str = Field(pattern=r"^approval_[0-9a-f]{32}$")
+    target_reviewer: Text
+    draft_version: int = Field(ge=1)
+    payload: NoteEdit
+    status: Literal["ready", "invalidated", "reserved", "uncertain", "submitted"] = (
+        "ready"
+    )
+    reserved_at: Timestamp | None = None
+    submitted_at: Timestamp | None = None
+
+    @model_validator(mode="after")
+    def consistent(self) -> Self:
+        if (
+            len(self.response_block_ids) != 1
+            or not self.approved_by.startswith("human:")
+            or not self.approved_by[6:].strip()
+            or self.used != (self.status == "submitted")
+            or self.used != bool(self.published_note_id)
+            or self.used != bool(self.submitted_at)
+            or self.target_forum != self.payload.note.forum
+            or (
+                self.reserved_at is not None
+                and not self.approved_at <= self.reserved_at < self.expires_at
+            )
+            or (self.used and self.used_at != self.reserved_at)
+            or bool(self.reserved_at)
+            != (self.status in {"reserved", "uncertain", "submitted"})
+        ):
+            raise ValueError("inconsistent approval identity, reservation or receipt")
+        return self

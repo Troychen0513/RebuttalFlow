@@ -11,6 +11,7 @@ from pydantic import ValidationError
 from rebuttalflow.controller.artifacts import materialize
 from rebuttalflow.controller.experiment_files import project_files, write
 from rebuttalflow.controller.research_files import research_files
+from rebuttalflow.models.approval import Ticket
 from rebuttalflow.models.config import ProjectConfig
 from rebuttalflow.models.events import StateEvent
 from rebuttalflow.state.errors import StateError, invalid_schema
@@ -21,6 +22,7 @@ from rebuttalflow.state.outer import Change
 from rebuttalflow.state.research import ResearchChange
 from rebuttalflow.state.snapshot import (
     Projection,
+    apply_approval,
     apply_experiment,
     apply_outer,
     apply_research,
@@ -106,6 +108,7 @@ class Project:
             yield state
 
     def _write_all(self, state: Projection) -> None:
+        self._approval_files(state)
         research_files(self.workspace, state.research)
         project_files(self.workspace, state)
         if state.outer.last_event_id:
@@ -113,6 +116,41 @@ class Project:
         for name, snapshot in state.snapshots().items():
             write_snapshot(self.workspace.state / name, snapshot)
         clean_temp_files(self.workspace.state)
+
+    def _approval_files(self, state: Projection) -> None:
+        for ticket in state.approvals.items.values():
+            write(
+                self.workspace,
+                f"approvals/{ticket.approval_id}.json",
+                ticket.model_dump_json(indent=2) + "\n",
+            )
+
+    def _changed_snapshots(self, s: Projection, eid: str) -> None:
+        if s.approvals.last_event_id == eid:
+            self._approval_files(s)
+        for name, snapshot in s.snapshots().items():
+            if getattr(snapshot, "last_event_id", None) == eid:
+                write_snapshot(self.workspace.state / name, snapshot)
+
+    def approval(self, s: Projection, ticket: Ticket, actor: str, reason: str) -> None:
+        old = s.approvals.items.get(ticket.approval_id)
+        event = StateEvent(
+            event_id="evt_" + uuid4().hex,
+            timestamp=datetime.now(UTC),
+            actor=actor,
+            reason=reason,
+            entity_type="approval",
+            entity_id=ticket.approval_id,
+            action="update" if old else "approve",
+            old_state=old.status if old else None,
+            new_state=ticket.status,
+            payload=ticket.model_dump(mode="json"),
+        )
+        apply_approval(s, event)
+        append_event(self.workspace.log, event)
+        if ticket.status == "invalidated":
+            materialize(self.workspace, s.outer, Change(operation="audit"))
+        self._changed_snapshots(s, event.event_id)
 
     def commit_outer(
         self,
@@ -144,9 +182,7 @@ class Project:
             ws = self.workspace
             append_event(ws.log, event)
             materialize(ws, state.outer, change)
-            if change.issues:
-                write_snapshot(ws.state / "issues.json", state.issues)
-            write_snapshot(ws.state / "outer.json", state.outer)
+            self._changed_snapshots(state, event.event_id)
 
     def experiment(
         self,
@@ -222,9 +258,7 @@ class Project:
                 )
             if s.outer.last_event_id == event.event_id:
                 materialize(self.workspace, s.outer, Change(operation="audit"))
-            for name, snapshot in s.snapshots().items():
-                if getattr(snapshot, "last_event_id", None) == event.event_id:
-                    write_snapshot(self.workspace.state / name, snapshot)
+            self._changed_snapshots(s, event.event_id)
 
     def rebuild(self, *, dry_run: bool = False) -> dict[str, object]:
         with self._locked(dry_run=dry_run):

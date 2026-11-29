@@ -15,6 +15,10 @@ app = typer.Typer(help="Import complete public or local review snapshots.")
 
 
 @app.command("fetch")
+@app.command(
+    "poll",
+    help="Poll once for changed discussion notes; unchanged snapshots emit no notifications.",
+)
 def fetch_cmd(
     ctx: typer.Context,
     local: Path | None = None,

@@ -5,6 +5,8 @@ import typer
 from rebuttalflow.cli.common import Options
 from rebuttalflow.controller.project import StateError
 from rebuttalflow.controller.responses import Responses
+from rebuttalflow.controller.task_ctrl import Intent
+from rebuttalflow.orchestrator.review_flow import review_block
 from rebuttalflow.outer_loop.drafting import context, load_draft
 from rebuttalflow.outer_loop.linters import audit, preview
 
@@ -65,3 +67,25 @@ def audit_cmd(
 def preview_cmd(ctx: typer.Context) -> None:
     opts: Options = ctx.obj
     opts.emit(preview(opts.project, dry_run=opts.dry_run))
+
+
+@app.command()
+def review(
+    ctx: typer.Context,
+    block: str,
+    start_version: int = typer.Option(..., min=1),
+    max_rounds: int = typer.Option(3, min=1, max=3),
+    actor: str = "controller",
+    reason: str = "Review response",
+) -> None:
+    opts: Options = ctx.obj
+    result = review_block(
+        opts.project,
+        block,
+        start_version,
+        max_rounds,
+        Intent(actor, reason, opts.dry_run),
+    )
+    opts.emit(result)
+    if result.get("passed") is False:
+        raise typer.Exit(4)

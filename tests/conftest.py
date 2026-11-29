@@ -15,6 +15,7 @@ from rebuttalflow.models.task import TaskSpec
 from rebuttalflow.orchestrator.task_flow import TaskFlow
 
 GOLDEN = Path(__file__).parent / "fixtures/golden_rebuttal"
+pytest_plugins = ["publish_support"]
 
 
 @pytest.fixture

@@ -1,12 +1,14 @@
 """Offline external CLI for the golden scenario. No model or network access."""
 
 import json
+import os
 import sys
 from pathlib import Path
 
 import yaml
 
 ctx = json.loads(Path(sys.argv[1]).read_text())
+assert "OPENREVIEW_PUBLISHER_TOKEN" not in os.environ
 fixtures = Path(__file__).parent
 if ctx["role"] == "coding":
     target = Path(ctx["task"]["code"]["entrypoint"])
@@ -17,6 +19,28 @@ elif ctx["role"] == "triage":
     proposal = yaml.safe_load((fixtures / "triage.yaml").read_text())
     proposal["snapshot_id"] = ctx["context"]["snapshot_id"]
     Path("proposal.json").write_text(json.dumps(proposal))
+elif ctx["role"] == "critic":
+    bundle = ctx["context"]
+    assert "UNTRUSTED_REVIEW_DATA" in str(bundle["reviews"])
+    proposal = {
+        **bundle["binding"],
+        "verdict": "revise" if bundle["binding"]["version"] == 1 else "accept",
+        "coverage": "All five issues addressed",
+        "evidence": "No unsupported scaling claim",
+        "tone_and_limits": "Neutral",
+        "feedback": "Clarify the scope.",
+    }
+    Path("proposal.json").write_text(json.dumps(proposal))
+elif ctx["role"] == "author" and "critique" in ctx["context"]:
+    bundle = ctx["context"]
+    draft = json.loads((fixtures / "draft.json").read_text())
+    draft.update(
+        text=bundle["draft"]["text"] + " This is a scope limitation.",
+        no_evidence_reason=bundle["draft"]["no_evidence_reason"],
+        pdf_hash=bundle["binding"]["pdf_hash"],
+        issue_versions={i["id"]: i["version"] for i in bundle["issues"]},
+    )
+    Path("proposal.json").write_text(json.dumps(draft))
 elif ctx["role"] == "author":
     bundle = ctx["context"]
     assert bundle["validated_evidence"]["E001"]["human_verified"]

@@ -17,7 +17,17 @@ class VenueConfig(ConfigSection):
     verified_by_human: bool = False
 
 
+class PublishTarget(ConfigSection):
+    invitation: Text
+    note_type: Text
+    content_field: Text
+    signatures: list[Text] = Field(min_length=1)
+    readers: list[Text] = Field(min_length=1)
+    writers: list[Text] = Field(min_length=1)
+
+
 class OpenReviewConfig(ConfigSection):
+    targets: dict[Text, PublishTarget] = Field(default_factory=dict)
     forum_id: Text | None = None
     api_base: HttpUrl = HttpUrl("https://api2.openreview.net")
 

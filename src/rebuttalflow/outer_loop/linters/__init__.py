@@ -72,7 +72,8 @@ def check(bundle: AuditInput) -> AuditReport:
                 issue is None
                 or not issue.human_confirmed
                 or issue.response_block_id != d.block_id
-                or issue.status not in {"drafted", "audited"}
+                or issue.status
+                not in {"drafted", "audited", "approved", "submitted", "closed"}
                 or not issue.source_hash
                 or issue.source_hash
                 != bundle.archive.note_hashes.get(issue.source_note_id)
