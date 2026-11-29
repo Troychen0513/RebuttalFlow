@@ -72,3 +72,38 @@ def test_linter_boundaries(lint):
         assert "basic_ref_linter" in lint(text)
     assert "evidence_ref_linter" in lint("Based on [E123].")
     assert "coverage_linter" in lint("No mapped issue exists.")
+
+
+def test_unrelated_claim_mapping_cannot_clear_empirical_assertion(ready_draft):
+    from rebuttalflow.controller.responses import Responses
+    from rebuttalflow.models.claim import ClaimRecord
+    from rebuttalflow.models.evidence import Evidence
+
+    with ready_draft.session() as state:
+        bundle = Responses(ready_draft).inputs(state)
+    [draft] = bundle.drafts
+    draft.text += " Our method outperforms the baseline [C001, E001]."
+    bundle.files[draft.block_id] = draft.text
+    bundle.evidence["E001"] = Evidence(
+        evidence_id="E001",
+        source_run_ids=["run1"],
+        task_id="T1",
+        protocol_hash="sha256:" + "a" * 64,
+        issue_ids=["different-issue"],
+        metrics={},
+        human_verified=True,
+        validation_status="validated",
+    )
+    bundle.claims["C001"] = ClaimRecord(
+        claim_id="C001",
+        statement="A separate comparison",
+        paper_location="Table 1",
+        claim_type="empirical",
+        supporting_evidence_ids=["E001"],
+        confidence_status="confirmed",
+        version=1,
+        confirmed_by="human:test",
+    )
+    assert not check(bundle).passed
+    bundle.evidence["E001"].issue_ids = [draft.issue_ids[0]]
+    assert check(bundle).passed

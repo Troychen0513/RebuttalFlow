@@ -10,6 +10,7 @@ from pydantic import ValidationError
 from rebuttalflow.controller.artifacts import read_raw, workspace_file
 from rebuttalflow.controller.project import Project, StateError
 from rebuttalflow.controller.responses import AuditInput, Responses, review_basis
+from rebuttalflow.controller.reviews import invitation_text_limit
 from rebuttalflow.models.approval import Note, NoteEdit, Ticket
 from rebuttalflow.models.audit import AuditReport
 from rebuttalflow.state.snapshot import Projection
@@ -79,11 +80,8 @@ class Approvals:
             raise gate(
                 "Configured text field is not declared by the current invitation"
             )
-        spec = fields[route.content_field]
-        value = spec.get("value") if isinstance(spec, dict) else None
-        param = value.get("param") if isinstance(value, dict) else None
-        limit = param.get("maxLength") if isinstance(param, dict) else None
-        if type(limit) is int and len(text) > limit:
+        limit = invitation_text_limit(fields[route.content_field])
+        if limit is not None and len(text) > limit:
             raise gate("Response exceeds the current invitation's character limit")
         replyto = entry.forum_id
         if d.target_reviewer != "general":

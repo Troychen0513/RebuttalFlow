@@ -103,7 +103,7 @@ def consistency(b: AuditInput) -> list[Finding]:
             d.no_evidence_reason and d.no_evidence_reason.casefold() in text.casefold()
         )
         if (empirical - covered and not disclosed) or (
-            EMPIRICAL.search(text) and not covered
+            EMPIRICAL.search(text) and covered.isdisjoint(d.issue_ids)
         ):
             fail(
                 "evidence_ref_linter",

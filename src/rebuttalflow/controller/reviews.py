@@ -121,6 +121,17 @@ def diff(
     }
 
 
+def invitation_text_limit(spec: object) -> int | None:
+    value = spec.get("value") if isinstance(spec, dict) else None
+    param = value.get("param") if isinstance(value, dict) else None
+    if not isinstance(param, dict):
+        return None
+    limits = [
+        v for key in ("maxLength", "maxlength") if type(v := param.get(key)) is int
+    ]
+    return min(limits, default=None)
+
+
 def suggested_limit(invitations: list[dict[str, Any]]) -> int | None:
     limits = set[int]()
     for inv in invitations:
@@ -134,18 +145,17 @@ def suggested_limit(invitations: list[dict[str, Any]]) -> int | None:
                 "response",
                 "comment",
                 "reply",
-            } and isinstance(spec, dict):
-                value = spec.get("value", {})
-                if isinstance(value, dict) and isinstance(
-                    param := value.get("param"), dict
-                ):
-                    limit = param.get("maxLength") or param.get("maxlength")
-                    if type(limit) is int and limit > 0:
-                        limits.add(limit)
+            }:
+                limit = invitation_text_limit(spec)
+                if limit is not None and limit > 0:
+                    limits.add(limit)
     return limits.pop() if len(limits) == 1 else None
 
 
-def flag_changes(state: Projection, keys: list[str]) -> list[VersionedIssue]:
+def flag_changes(
+    state: Projection, entry: ArchiveEntry, affected: list[str]
+) -> list[VersionedIssue]:
+    # A later discussion-only fetch need not repeat the diff that made an issue stale.
     return [
         i.model_copy(
             update={
@@ -155,15 +165,39 @@ def flag_changes(state: Projection, keys: list[str]) -> list[VersionedIssue]:
                 "version": i.version + 1,
             }
         )
-        for key in keys
-        if (i := state.get_issue(key)).status
-        not in {"rejected", "closed", "needs_human_review"}
+        for i in sorted(state.issues.items.values(), key=lambda item: item.id)
+        if i.status not in {"rejected", "closed", "needs_human_review"}
+        and (
+            i.source_hash != entry.note_hashes.get(i.source_note_id)
+            if i.source_hash
+            else i.id in affected
+        )
     ]
 
 
 class Reviews:
     def __init__(self, project: Project):
         self.project = project
+
+    def _flag_existing(
+        self,
+        state: Projection,
+        entry: ArchiveEntry,
+        result: dict[str, Any],
+        actor: str,
+        reason: str,
+        dry_run: bool,
+    ) -> None:
+        changes = flag_changes(state, entry, result["affected_issue_ids"])
+        if changes:
+            self.project.commit_outer(
+                state,
+                Change(operation="flag", issues=changes),
+                actor,
+                reason,
+                dry_run=dry_run,
+            )
+        result["flagged"] = [i.id for i in changes]
 
     def ingest(
         self,
@@ -203,7 +237,10 @@ class Reviews:
             rules_hash = digest([data.forum, ordered_invitations])
             if old and old.note_hashes == hashes and old.rules_hash == rules_hash:
                 read_raw(self.project.workspace, old)
-                return {**diff(old, old, state.issues.items), "deduplicated": True}
+                result = diff(old, old, state.issues.items)
+                if flag:
+                    self._flag_existing(state, old, result, actor, reason, dry_run)
+                return {**result, "deduplicated": True}
             now = datetime.now(UTC)
             name = now.strftime("snapshot_%Y%m%d_%H%M%S")
             ws = self.project.workspace
@@ -221,7 +258,11 @@ class Reviews:
                 suggested_limit=suggested_limit(data.invitations),
             )
             result = diff(old, entry, state.issues.items)
-            changes = flag_changes(state, result["affected_issue_ids"]) if flag else []
+            changes = (
+                flag_changes(state, entry, result["affected_issue_ids"]) if flag else []
+            )
+            if flag:
+                result["flagged"] = [i.id for i in changes]
             if not dry_run:
                 # Only the event publishes this directory. A crash may leave an unreferenced archive, never overwrite it.
                 path = workspace_file(ws, "raw_reviews/" + name)
@@ -255,25 +296,7 @@ class Reviews:
                 entries[-2] if len(entries) > 1 else None, entry, state.issues.items
             )
             if flag:
-                changes = flag_changes(
-                    state,
-                    [
-                        k
-                        for k in result["affected_issue_ids"]
-                        if (i := state.get_issue(k)).source_hash
-                        != entry.note_hashes.get(i.source_note_id)
-                        or not i.source_hash
-                    ],
-                )
-                if changes:
-                    self.project.commit_outer(
-                        state,
-                        Change(operation="flag", issues=changes),
-                        actor,
-                        reason,
-                        dry_run=dry_run,
-                    )
-                result["flagged"] = [i.id for i in changes]
+                self._flag_existing(state, entry, result, actor, reason, dry_run)
             return result
 
     def raw(self, *, dry_run: bool = False) -> tuple[ArchiveEntry, ReviewData]:
@@ -323,6 +346,9 @@ class Reviews:
                     )
                 changes[item.id] = VersionedIssue(
                     **item.model_dump(exclude={"expected_version"}),
+                    # Triage replaces the interpretation, not its historical research links.
+                    task_ids=old.task_ids if old else [],
+                    evidence_ids=old.evidence_ids if old else [],
                     version=item.expected_version + 1,
                     status=IssueStatus.TRIAGED,
                     source_hash=entry.note_hashes[item.source_note_id],

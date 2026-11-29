@@ -51,6 +51,15 @@ def samples(ws: Workspace, s: Projection, t: TaskRecord) -> list[Sample]:
                 or r.metrics_sha256 != "sha256:" + hashlib.sha256(metrics).hexdigest()
             ):
                 error = "manifest, metrics path or metrics checksum differs from archived run event"
+            if r.code_patch_sha256:
+                with workspace_file(ws, folder + "/code.patch").open("rb") as patch:
+                    if (
+                        "sha256:" + hashlib.file_digest(patch, "sha256").hexdigest()
+                        != r.code_patch_sha256
+                    ):
+                        error = "code patch checksum differs from archived run event"
+            elif r.worktree_dirty:
+                error = "dirty worktree has no committed code patch checksum"
         except (OSError, ValidationError, StateError) as exc:
             error = f"missing or invalid run archive ({type(exc).__name__})"
         result.append(Sample(r, metrics, error))

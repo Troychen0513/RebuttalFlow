@@ -55,7 +55,7 @@ def test_phase4_cli_and_receipt(reviewed, monkeypatch):
 
     def post(payload):
         sent.append(payload)
-        return {"id": "edit1", "note": {"id": "note1"}}
+        return {**payload, "id": "edit1", "note": {**payload["note"], "id": "note1"}}
 
     ctrl = Approvals(p, check)
     submit(ctrl, aid, post)
@@ -146,6 +146,42 @@ def test_review_bound_and_approval_gates(ready_draft):
         ctrl.create("general", "agent:critic", "not human", 10)
     ticket = ctrl.create("general", "human:test", "advisory reviewed", 10, dry_run=True)
     assert ticket.status == "ready" and before == p.workspace.log.read_bytes()
+
+
+def test_editorial_handoff_is_not_a_started_workflow(reviewed):
+    p = reviewed
+    with p.session() as s:
+        wf = s.research.workflow
+        assert wf.handoffs and wf.status == "new"
+    assert (
+        "Start the workflow"
+        in cli(p, "--dry-run", "workflow", "resume", code=3)["error"]["reason"]
+    )
+    assert (
+        "Start the workflow" in cli(p, "workflow", "resume", code=3)["error"]["reason"]
+    )
+    result = cli(p, "workflow", "run", "--local", str(FIX / "reviews.json"), code=5)
+    assert "task approve" in result["error"]["reason"]
+    with p.session() as s:
+        assert s.research.workflow.local_reviews == str(FIX / "reviews.json")
+        assert wf.handoffs.items() <= s.research.workflow.handoffs.items()
+
+
+def test_publication_honors_the_detected_lowercase_invitation_limit(ready_draft):
+    p = ready_draft
+    data = json.loads((FIX / "reviews.json").read_text())
+    param = data["invitations"][0]["edit"]["note"]["content"]["rebuttal"]["value"][
+        "param"
+    ]
+    param.pop("maxLength")
+    param["maxlength"] = 10
+    src = p.workspace.project_dir / "updated.json"
+    src.write_text(json.dumps(data))
+    fetch(p, LocalJsonReviewSource(src))
+    assert p.validate_config().venue_suggestion.character_limit == 10
+    assert cli(p, "draft", "review", "general", "--start-version", "1")["passed"]
+    with pytest.raises(StateError, match="invitation's character limit"):
+        Approvals(p, check).create("general", "human:test", "checked", 60)
 
 
 def test_poll_discussion_deduplicates_and_reports_changes(ready_draft):

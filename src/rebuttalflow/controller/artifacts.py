@@ -78,6 +78,23 @@ def read_raw(ws: Workspace, entry: ArchiveEntry) -> ReviewData:
     return data
 
 
+def _venue_hint(ws: Workspace, entry: ArchiveEntry, *, rebuilding: bool) -> None:
+    try:
+        cfg = ws.config()
+    except (StateError, FileNotFoundError):
+        if not rebuilding:
+            raise
+        # A missing or invalid human-owned config cannot be reconstructed from events.
+        return
+    hint = VenueConfig(character_limit=entry.suggested_limit, verified_by_human=False)
+    if cfg.venue_suggestion != hint:
+        cfg.venue_suggestion = hint
+        atomic_write(
+            ws.root / "config.yaml",
+            yaml.safe_dump(cfg.model_dump(mode="json"), sort_keys=False),
+        )
+
+
 def materialize(ws: Workspace, state: OuterState, change: Change | None = None) -> None:
     if state.reviews and (change is None or change.review):
         atomic_write(
@@ -85,18 +102,7 @@ def materialize(ws: Workspace, state: OuterState, change: Change | None = None) 
             json.dumps([r.model_dump(mode="json") for r in state.reviews], indent=2)
             + "\n",
         )
-    if change and change.review:
-        latest = change.review
-        cfg = ws.config()
-        hint = VenueConfig(
-            character_limit=latest.suggested_limit, verified_by_human=False
-        )
-        if cfg.venue_suggestion != hint:
-            cfg.venue_suggestion = hint
-            atomic_write(
-                ws.root / "config.yaml",
-                yaml.safe_dump(cfg.model_dump(mode="json"), sort_keys=False),
-            )
+        _venue_hint(ws, state.reviews[-1], rebuilding=change is None)
     drafts = (
         state.drafts.values()
         if change is None

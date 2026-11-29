@@ -10,7 +10,10 @@ from rebuttalflow.outer_loop.linters import check
 from rebuttalflow.publisher.verifier import submit
 
 
-@pytest.mark.parametrize("fault", ["timeout", "missing_note", "existing_note"])
+@pytest.mark.parametrize(
+    "fault",
+    ["timeout", "missing_note", "existing_note", "different_text", "different_readers"],
+)
 def test_fi08_uncertain_never_resends(reviewed, fault):
     p = reviewed
     aid = approve(p)
@@ -22,6 +25,16 @@ def test_fi08_uncertain_never_resends(reviewed, fault):
             raise TimeoutError("ambiguous")
         if fault == "existing_note":
             return {"note": {"id": "comment1"}}
+        if fault == "different_text":
+            return {
+                "note": {
+                    **payload["note"],
+                    "id": "new",
+                    "content": {"rebuttal": {"value": "Different text"}},
+                }
+            }
+        if fault == "different_readers":
+            return {"note": {**payload["note"], "id": "new", "readers": ["everyone"]}}
         return {"id": "edit-only"}
 
     for _ in range(2):

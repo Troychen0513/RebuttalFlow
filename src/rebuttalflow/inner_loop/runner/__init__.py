@@ -59,6 +59,8 @@ def prepare(
         protocol_hash=task.protocol_hash or "",
         git_commit=git(tree.path, "rev-parse", "HEAD").strip(),
         worktree_dirty=bool(diff.paths),
+        code_patch_sha256="sha256:"
+        + hashlib.sha256(diff.patch.encode("utf-8")).hexdigest(),
         command=command,
         environment=EnvInfo(
             python=platform.python_version(), cuda=cuda, dependencies=deps
@@ -73,7 +75,7 @@ def prepare(
 
 def setup(root: Path, run: RunManifest, delta: Diff) -> dict[str, str]:
     (root / "artifacts").mkdir()
-    (root / "code.patch").write_text(delta.patch)
+    (root / "code.patch").write_bytes(delta.patch.encode("utf-8"))
     (root / "command.txt").write_text(shlex.join(run.command) + "\n")
     return {
         "CUDA_VISIBLE_DEVICES": ",".join(str(g["id"]) for g in run.gpu_allocation),

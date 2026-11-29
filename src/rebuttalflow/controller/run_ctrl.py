@@ -94,6 +94,8 @@ class Runs:
     ) -> RunManifest:
         tasks = self.tasks
         with tasks.project.session(write=True) as s:
+            # A queued request can retain stricter limits, never supersede current policy.
+            policy = tasks.project.validate_config().resources
             queued = sorted(
                 (x for x in s.tasks.items.values() if x.status == TaskStatus.QUEUED),
                 key=lambda x: x.queue_position or 0,
@@ -102,7 +104,10 @@ class Runs:
                 raise problem("queue", "Task is not at the head of the local FIFO")
             available = []
             for gpu in sorted({g.id: g for g in devices}.values(), key=lambda g: g.id):
-                if gpu.id not in limits.allowed_gpu_ids:
+                if (
+                    gpu.id not in limits.allowed_gpu_ids
+                    or gpu.id not in policy.allowed_gpu_ids
+                ):
                     continue
                 path = tasks.path(f"state/gpu_{gpu.id}.lock")
                 if path.exists():
@@ -116,14 +121,18 @@ class Runs:
                     for r in s.runs.items.values()
                 ):
                     continue  # Missing metadata is not evidence that a device is idle.
-                if (
-                    gpu.free_gb
-                    >= t.budget.max_gpu_memory_gb + limits.gpu_memory_margin_gb
+                if gpu.free_gb >= t.budget.max_gpu_memory_gb + max(
+                    limits.gpu_memory_margin_gb, policy.gpu_memory_margin_gb
                 ):
                     available.append(gpu)
             count = t.budget.gpu_count
             seconds = (
-                min(t.budget.max_wall_time_minutes, limits.max_wall_time_minutes) * 60
+                min(
+                    t.budget.max_wall_time_minutes,
+                    limits.max_wall_time_minutes,
+                    policy.max_wall_time_minutes,
+                )
+                * 60
             )
             if count:
                 spent = {
@@ -135,7 +144,8 @@ class Runs:
                     for r in s.runs.items.values()
                 }
                 remaining = min(
-                    limits.max_gpu_hours - sum(spent.values()),
+                    min(limits.max_gpu_hours, policy.max_gpu_hours)
+                    - sum(spent.values()),
                     t.budget.max_gpu_hours
                     - sum(
                         spent[r.run_id]
@@ -165,6 +175,7 @@ class Runs:
             )
             lease = Lease(run_id=run.run_id, pid=os.getpid(), acquired_at=now)
             acquired = []
+            log_size = tasks.ws.log.stat().st_size
             try:
                 for g in allocated:
                     acquired.append(
@@ -182,8 +193,16 @@ class Runs:
                     queue_position=None,
                 )
             except BaseException:
-                for path in acquired:
-                    path.unlink(missing_ok=True)
+                # The project lock excludes other appenders. Release only if it is
+                # certain that no start event reached the log; otherwise preserve
+                # the lease for orphan reconciliation after the owner exits.
+                try:
+                    untouched = tasks.ws.log.stat().st_size == log_size
+                except OSError:
+                    untouched = False
+                if untouched:
+                    for path in acquired:
+                        path.unlink(missing_ok=True)
                 raise
             return run
 

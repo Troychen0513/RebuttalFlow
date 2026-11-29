@@ -130,6 +130,47 @@ def test_recover_an_interrupted_reservation_without_overbooking(lab):
     )
 
 
+def test_current_resource_budget_applies_to_existing_controller(lab):
+    flow, u = lab.flow, lab.user
+    flow.dispatch(lab.approve(), u)
+    lab.cfg.resources.max_gpu_hours = 0
+    lab.config()
+    with pytest.raises(StateError, match="GPU-hours"):
+        flow.run(flow.tasks.get("T1"), u)
+    assert flow.tasks.get("T1").status == "queued"
+    with lab.project.session() as s:
+        assert not s.runs.items
+
+
+def test_start_snapshot_failure_retains_recoverable_gpu_reservation(lab, monkeypatch):
+    from rebuttalflow.controller import project as project_module
+
+    flow, u = lab.flow, lab.user
+    for key in ("T1", "T2"):
+        flow.dispatch(lab.approve(key), u)
+    t = flow.tasks.get("T1")
+    tree = flow.tree(t)
+    run = prepare(t, flow.cfg, tree, inspect(tree, t, []), None)
+    t = flow.tasks.queue(t, u)
+    with monkeypatch.context() as m:
+
+        def crash(*args):
+            raise OSError("post-append snapshot failure")
+
+        m.setattr(project_module, "write_snapshot", crash)
+        with pytest.raises(OSError, match="post-append"):
+            flow.runs.start(t, run, flow.probe.devices(), flow.cfg.resources, u)
+    lab.project.rebuild()
+    lease = lab.path / "state/gpu_0.lock"
+    assert json.loads(lease.read_bytes())["run_id"] == run.run_id
+    # Simulate the owner exiting, without launching another experiment for T1.
+    from rebuttalflow.controller.run_ctrl import Lease
+
+    monkeypatch.setattr(Lease, "live", lambda self: False)
+    assert flow.run(flow.tasks.get("T2"), u).status == "succeeded"
+    assert flow.tasks.get("T1").status == "needs_human_review"
+
+
 def test_controller_validation_and_dry_run(lab):
     flow, user = lab.flow, lab.user
     tasks = flow.tasks

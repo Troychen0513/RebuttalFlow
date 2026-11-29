@@ -126,3 +126,34 @@ def test_evidence_claims_versions_artifacts_and_replay(lab, attempt):
     path.unlink()
     lab.project.rebuild()
     assert path.read_bytes() == raw
+
+
+def test_dirty_run_requires_the_archived_code_that_produced_its_metrics(lab, attempt):
+    run = attempt("T1")
+    assert run.worktree_dirty
+    ctrl = EvidenceController(lab.project)
+    ev = ctrl.validate("T1", assess, lab.user)
+    assert ev.validation_status == "validated"
+    patch = lab.path / "runs" / run.run_id / "code.patch"
+    patch.write_bytes(patch.read_bytes() + b"\n")
+    with pytest.raises(StateError, match="stale"):
+        ctrl.verify(ev.evidence_id, ev.version, lab.user)
+    rejected = ctrl.validate("T1", assess, lab.user)
+    assert (
+        rejected.validation_status == "rejected"
+        and not rejected.validation_report["archives"]
+    )
+
+
+@pytest.mark.parametrize("dirty", [True, False])
+def test_legacy_run_does_not_gain_provenance_from_a_present_day_patch(
+    lab, attempt, dirty
+):
+    run = attempt("T1")
+    legacy = run.model_copy(update={"code_patch_sha256": None, "worktree_dirty": dirty})
+    manifest = lab.path / "runs" / run.run_id / "manifest.json"
+    manifest.write_text(legacy.model_dump_json(exclude={"code_patch_sha256"}))
+    with lab.project.session() as s:
+        s.runs.items[run.run_id] = legacy
+        [sample] = samples(lab.project.workspace, s, s.tasks.items["T1"])
+    assert bool(sample.error) == dirty

@@ -14,6 +14,7 @@ from rebuttalflow.controller.workflow_ctrl import WorkflowControl
 from rebuttalflow.inner_loop.evidence import assess
 from rebuttalflow.models.issue import TriageProposal
 from rebuttalflow.models.response import DraftInput
+from rebuttalflow.models.workflow import Workflow
 from rebuttalflow.orchestrator.proposals import pending, proposal
 from rebuttalflow.orchestrator.task_flow import TaskFlow
 from rebuttalflow.outer_loop.drafting import context, show_review
@@ -53,10 +54,23 @@ class WorkflowRunner:
         expected_version: int | None = None,
         with_repair: bool = False,
     ) -> dict[str, Any]:
+        def check_request(wf: Workflow) -> None:
+            if expected_version is not None:
+                check_version(wf.version, expected_version, "workflow")
+            if resume and wf.status == "new":
+                raise problem("workflow", "Start the workflow with workflow run", 3)
+            if (
+                wf.status != "new"
+                and local
+                and str(local.resolve()) != wf.local_reviews
+            ):
+                raise problem(
+                    "workflow", "Cannot change the source of an existing workflow", 3
+                )
+
         if self.intent.dry:
             w = self.ctrl.view().research.workflow
-            if expected_version is not None:
-                check_version(w.version, expected_version, "workflow")
+            check_request(w)
             return {
                 "dry_run": True,
                 "checkpoint": w.model_dump(),
@@ -66,20 +80,13 @@ class WorkflowRunner:
         self.ctrl.view()  # Do not create a workflow lock in an uninitialized project.
         with self.ctrl.exclusive():
             wf = self.ctrl.view().research.workflow
-            if expected_version is not None:
-                check_version(wf.version, expected_version, "workflow")
-            if resume and not wf.version:
-                raise problem("workflow", "Start the workflow with workflow run", 3)
-            if not wf.version:
+            check_request(wf)
+            if wf.status == "new":
                 wf = self.ctrl.checkpoint(
                     status="running",
                     with_repair=with_repair,
                     local_reviews=str(local.resolve()) if local else None,
                     next_action="Ingest reviews",
-                )
-            elif local and str(local.resolve()) != wf.local_reviews:
-                raise problem(
-                    "workflow", "Cannot change the source of an existing workflow", 3
                 )
             if wf.stage == "ingestion":
                 if wf.local_reviews:

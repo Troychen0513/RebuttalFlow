@@ -8,6 +8,40 @@ from rebuttalflow.models.approval import Ticket
 Payload = dict[str, Any]
 
 
+def _receipt_matches(response: Payload, ticket: Ticket) -> bool:
+    """An id-only receipt is valid; any echoed binding must agree with the sealed edit."""
+    expected = ticket.payload
+    note = response["note"]
+    if (
+        response.get("invitation", expected.invitation) != expected.invitation
+        or note.get("forum", expected.note.forum) != expected.note.forum
+        or note.get("replyto", expected.note.replyto) != expected.note.replyto
+    ):
+        return False
+    for obj, key, groups in (
+        (response, "signatures", expected.signatures),
+        (note, "signatures", expected.note.signatures),
+        (note, "readers", expected.note.readers),
+        (note, "writers", expected.note.writers),
+    ):
+        if key in obj and (
+            not isinstance(obj[key], list) or sorted(obj[key]) != sorted(groups)
+        ):
+            return False
+    if "content" in note:
+        fields = note["content"]
+        if (
+            not isinstance(fields, dict)
+            or fields.keys() != expected.note.content.keys()
+        ):
+            return False
+        return all(
+            isinstance(fields[k], dict) and fields[k].get("value") == field["value"]
+            for k, field in expected.note.content.items()
+        )
+    return True
+
+
 def submit(
     ctrl: Approvals,
     aid: str,
@@ -53,9 +87,7 @@ def submit(
                 or any(
                     t.published_note_id == note_id for t in s.approvals.items.values()
                 )
-                or note.get("forum", ticket.target_forum) != ticket.target_forum
-                or note.get("replyto", ticket.payload.note.replyto)
-                != ticket.payload.note.replyto
+                or not _receipt_matches(response, ticket)
             ):
                 raise ValueError("ambiguous receipt")
         except Exception:  # noqa: BLE001 - every transport error after reservation is ambiguous.

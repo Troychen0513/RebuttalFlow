@@ -66,6 +66,51 @@ def test_offline_workflow(project):
     )["passed"]
 
 
+def test_retriage_preserves_research_provenance(
+    lab, attempt, issue_data, issues, tmp_path
+):
+    from rebuttalflow.controller.evidence_ctrl import EvidenceController
+    from rebuttalflow.inner_loop.evidence import assess
+
+    attempt("T1")
+    ev = EvidenceController(lab.project).validate("T1", assess, lab.user)
+    src = {
+        "forum": {"id": "paper"},
+        "discussion": [],
+        "invitations": [],
+        "reviews": [
+            {
+                "id": "note1",
+                "signatures": ["reviewer_2"],
+                "content": {"question": "Where are the results?"},
+            }
+        ],
+    }
+    local = tmp_path / "reviews.json"
+    local.write_text(json.dumps(src))
+    snap = fetch(lab.project, LocalJsonReviewSource(local))
+    old = issues.show("R2-W1")
+    assert old.task_ids == ["T1"] and old.evidence_ids == [ev.evidence_id]
+    proposal = TriageProposal.model_validate(
+        {
+            "snapshot_id": snap["snapshot_id"],
+            "issues": [
+                {
+                    **issue_data,
+                    "route": "empirical",
+                    "response_strategy": "Report the comparison",
+                    "expected_version": old.version,
+                }
+            ],
+        }
+    )
+    Reviews(lab.project).triage(proposal, "worker", "Update interpretation")
+    lab.project.rebuild()
+    revised = issues.show(old.id)
+    assert revised.task_ids == old.task_ids and revised.evidence_ids == old.evidence_ids
+    assert not revised.human_confirmed
+
+
 def test_reviews_revision_and_untrusted_inputs(project, tmp_path):
     src = json.loads((FIXTURE / "reviews.json").read_text())
     src["reviews"][0]["content"]["questions"]["value"] += (
@@ -116,6 +161,28 @@ def test_reviews_revision_and_untrusted_inputs(project, tmp_path):
     latest_path.write_bytes(original)
     with pytest.raises(StateError, match="checksum"):
         reviews.raw()
+
+
+def test_later_poll_can_flag_stale_issues_without_another_snapshot(project, tmp_path):
+    proposal = sample(project)
+    reviews = Reviews(project)
+    reviews.triage(proposal, "worker", "Initial review")
+    data = json.loads((FIXTURE / "reviews.json").read_text())
+    data["reviews"][0]["mdate"] = 5
+    path = tmp_path / "reviews.json"
+    path.write_text(json.dumps(data))
+    source = LocalJsonReviewSource(path)
+    fetch(project, source)
+    data["discussion"] = []
+    path.write_text(json.dumps(data))
+    fetch(project, source)
+    before = project.workspace.log.read_bytes()
+    result = fetch(project, source, flag=True, dry_run=True)
+    assert result["deduplicated"] and result["flagged"] == ["R1-Q1", "R1-W1"]
+    assert before == project.workspace.log.read_bytes()
+    assert fetch(project, source, flag=True)["flagged"] == ["R1-Q1", "R1-W1"]
+    assert fetch(project, source, flag=True)["flagged"] == []
+    assert project.status()["issues"]["needs_human_review"] == 2
 
 
 def test_evidence_audit_and_draft_tampering(project):

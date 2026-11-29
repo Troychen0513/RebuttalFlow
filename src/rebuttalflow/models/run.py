@@ -49,6 +49,7 @@ class RunManifest(BaseModel, extra="forbid"):
     protocol_hash: str = Field(pattern="^sha256:[0-9a-f]{64}$")
     git_commit: Text
     worktree_dirty: bool
+    code_patch_sha256: str | None = Field(default=None, pattern="^sha256:[0-9a-f]{64}$")
     dataset_checksum: Text | None = None
     config_checksum: Text | None = None
     command: list[str] = Field(min_length=1)
