@@ -19,6 +19,9 @@ rebuttal = "rebuttalflow.cli.main:app"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+"rebuttalflow.orchestrator" = ["demo_comments.json"]
+
 [tool.ruff]
 target-version = "py311"
 

@@ -3,6 +3,7 @@ import signal
 import subprocess
 import time
 from collections.abc import Callable, Mapping
+from contextlib import nullcontext
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -49,11 +50,13 @@ def launch(
     credentials: tuple[str, ...] = (),
     cancelled: Callable[[], bool] = lambda: False,
     started: Callable[[int], None] = lambda pid: None,
+    stdin_path: Path | None = None,
 ) -> tuple[int | None, str]:
     with (
         TemporaryDirectory(prefix="rebuttal-worker-") as tmp,
         (archive / "stdout.log").open("xb") as out,
         (archive / "stderr.log").open("xb") as err,
+        stdin_path.open("rb") if stdin_path else nullcontext(subprocess.DEVNULL) as inp,
     ):
         env = environment(Path(tmp), prefixes, credentials)
         env.update(extra)
@@ -62,7 +65,7 @@ def launch(
                 argv,
                 cwd=cwd,
                 env=env,
-                stdin=subprocess.DEVNULL,
+                stdin=inp,
                 stdout=out,
                 stderr=err,
                 shell=False,

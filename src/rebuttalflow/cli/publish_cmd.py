@@ -6,6 +6,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 import typer
 
@@ -16,6 +17,10 @@ from rebuttalflow.outer_loop.linters import check
 from rebuttalflow.publisher.verifier import submit
 
 approvals = typer.Typer(help="Issue human approvals for exact response and PDF bytes.")
+
+
+def dry_submission(project: Project, approval: str) -> dict[str, Any]:
+    return submit(Approvals(project, check), approval)
 
 
 @approvals.command()
@@ -43,7 +48,7 @@ def submit_cmd(
     """Preview by default. --live requires a human terminal and isolated credential environment."""
     opts: Options = ctx.obj
     if dry_run or opts.dry_run or not live:
-        opts.emit(submit(Approvals(opts.project, check), approval))
+        opts.emit(dry_submission(opts.project, approval))
         return
     if not sys.stdin.isatty() or not sys.stderr.isatty():
         raise gate("Live publication requires a separate human terminal")

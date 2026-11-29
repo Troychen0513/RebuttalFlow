@@ -1,0 +1,31 @@
+{
+  "R1": [
+    "Would offsets binned into ranges beat continuous offsets even if order were irrelevant?",
+    "Which input tells a blue square apart from a square beside something blue?",
+    "Could a mislabeled property erase the effect of binding?",
+    "Please distinguish the motivation for a discrete code from a mathematical guarantee."
+  ],
+  "R2": [
+    "Can the paired-input test be solved by reading the words alone?",
+    "How does a composition gain compare with retrieval under matched tuning?",
+    "What makes a swapped description a negative example?",
+    "Would changing the source of training examples alter your conclusion?",
+    "Does the comparison survive a change of encoder family?",
+    "Please explain whether a reported mean weights seeds or individual examples.",
+    "Can positive and negative pairs switch order inside a difficult subset?",
+    "Could you illustrate an order error in words?",
+    "What would have to be held fixed to make the tuning comparison fair?",
+    "Can this test tell a missed object from a bad association?",
+    "Is the tuned system also better than the untuned one at classification?"
+  ],
+  "R3": [
+    "Does the pairing step grow with the number of objects?",
+    "Could frequent combinations conceal a failure on unseen combinations?",
+    "How would you avoid treating a synonym as a contradictory caption?",
+    "Which negative-generation rule is least brittle with noisy captions?",
+    "What do the extra operations cost per training update?",
+    "Please narrow the claims for relations that the caption only implies.",
+    "How should the account change when one of the objects is occluded?",
+    "Do broad relation labels cover fine distinctions such as touching versus nearly touching?"
+  ]
+}

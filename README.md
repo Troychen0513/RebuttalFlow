@@ -2,6 +2,37 @@
 
 RebuttalFlow is an external, file-first research harness. People and external coding agents use the same CLI; no model runtime or publishing credentials are required. Phase 1 ends with a local preview, not a submission.
 
+## Run a Codex rehearsal
+
+```sh
+rebuttal demo codex
+```
+
+After installing the package (`python -m pip install -e .`), this command works outside the checkout.
+It uses the same 23 **fictional questions** as the offline example, not its designs, role scripts, scores
+or answers. Prerequisites: macOS with `sandbox-exec`, Python 3.11+, Git, and a current `codex` CLI
+on PATH signed in via `codex login` (ChatGPT). Model calls use the account's default model with high
+reasoning and consume subscription quota; no API key or OpenReview login is needed.
+Launch from a normal terminal: if a parent sandbox prevents creating the experiment sandbox, the
+command stops before starting any model session.
+
+Codex proposes bounded CPU experiments before seeing results. The harness locks each protocol, runs
+the generated Python in an OS sandbox, checks the measured grid, and sends evidence to separate
+Author and Critic sessions. Each reviewer gets at most one revision; rejection is not turned into
+acceptance. Allow up to 16 model calls (1 planner, up to 3 implementations, 3 authors and up to 9
+review/revision calls), with no automatic retries on worker failure. No GPU or TeX is used.
+
+The command prints the new workspace path. To keep it somewhere specific, use
+`rebuttal --project-dir /path/to/NEW-directory demo codex`; existing directories are never reused.
+Inspect `deliverables/` for the designs, measured evidence, reviews, final letters, preview and three
+dry-run payloads. Dispatch inputs, raw answers and logs remain in `.rebuttal/dispatches/`, and original
+metrics in `.rebuttal/runs/`, including on failure. Designs, numbers and verdicts can differ between runs.
+
+The synthetic fixture exercises the normal gates with explicitly labeled test attestations. **It cannot
+publish**: there is no live option and the Publisher rejects these approvals for live use. The final
+step is the same preflight as `submit --dry-run`. In contrast, `rebuttal --dry-run demo codex` just
+describes the workflow without calls, subprocesses, or writes.
+
 ## Run the offline example
 
 For the complete text-only workflow, see [examples/rebuttal_demo](examples/rebuttal_demo/README.md).

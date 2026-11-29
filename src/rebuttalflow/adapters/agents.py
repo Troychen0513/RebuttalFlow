@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import Protocol
 
 from rebuttalflow.adapters.process import launch
+from rebuttalflow.adapters.rehearsal import dispatch_rehearsal
 from rebuttalflow.models.config import AdapterName, AgentsConfig
 
 
@@ -70,6 +71,13 @@ class ClaudeCodeAdapter(CliAdapter):
 class CodexAdapter(CliAdapter):
     name: AdapterName = "codex"
     credentials = ("CODEX_API_KEY",)
+
+    def execute(
+        self, config: AgentsConfig, cwd: Path, archive: Path
+    ) -> tuple[int | None, str]:
+        if config.codex_mode == "synthetic_rehearsal":
+            return dispatch_rehearsal(config, cwd, archive)
+        return super().execute(config, cwd, archive)
 
     def arguments(self, bundle: Path) -> list[str]:
         return [

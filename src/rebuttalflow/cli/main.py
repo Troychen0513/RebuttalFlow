@@ -10,6 +10,7 @@ from typer._click.exceptions import UsageError
 from typer.core import TyperGroup
 
 from rebuttalflow.cli.common import Options
+from rebuttalflow.cli.demo_cmd import app as demo_app
 from rebuttalflow.cli.draft_cmd import app as draft_app
 from rebuttalflow.cli.draft_cmd import audit_cmd, preview_cmd
 from rebuttalflow.cli.evidence_cmd import app as evidence_app
@@ -95,6 +96,7 @@ app.add_typer(evidence_app, name="evidence")
 app.add_typer(claims, name="claim")
 app.add_typer(paper_app, name="paper")
 app.add_typer(workflow_app, name="workflow")
+app.add_typer(demo_app, name="demo")
 app.add_typer(config_app, name="config")
 app.add_typer(state_app, name="state")
 app.add_typer(draft_app, name="draft")

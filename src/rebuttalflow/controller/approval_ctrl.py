@@ -13,6 +13,7 @@ from rebuttalflow.controller.responses import AuditInput, Responses, review_basi
 from rebuttalflow.controller.reviews import invitation_text_limit
 from rebuttalflow.models.approval import Note, NoteEdit, Ticket
 from rebuttalflow.models.audit import AuditReport
+from rebuttalflow.models.rehearsal import DEMO_ACTOR, DEMO_FORUM
 from rebuttalflow.state.snapshot import Projection
 
 
@@ -203,6 +204,10 @@ class Approvals:
             raise gate(
                 f"Approval is {t.status if t else 'unknown'}; not available for submission"
             )
+        if not dry_run and (
+            t.approved_by == DEMO_ACTOR or t.target_forum == DEMO_FORUM
+        ):
+            raise gate("Synthetic Codex rehearsal approvals are dry-run only")
         try:
             if not t.approved_at <= datetime.now(UTC) < t.expires_at:
                 raise gate("Approval expired or not yet valid")

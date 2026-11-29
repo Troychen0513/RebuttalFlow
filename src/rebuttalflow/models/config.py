@@ -62,6 +62,7 @@ def _binaries() -> dict[AdapterName, str]:
 
 
 class AgentsConfig(ConfigSection):
+    codex_mode: Literal["workspace", "synthetic_rehearsal"] = "workspace"
     default_adapter: AdapterName = "manual"
     roles: dict[Role, AdapterName] = Field(default_factory=dict)
     binaries: dict[AdapterName, Text] = Field(default_factory=_binaries)
