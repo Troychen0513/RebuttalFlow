@@ -89,6 +89,34 @@ def test_internal_modules_are_acyclic():
     tuple(graph.static_order())  # raises CycleError with the offending import chain
 
 
+def test_phase1_has_no_publish_or_embedded_agent_entrypoint():
+    for package in ("publisher", "inner_loop", "mcp"):
+        assert not (ROOT / package).exists()
+    prohibited = {
+        "post_note",
+        "post_note_edit",
+        "post_invitation",
+        "post_group",
+        "login_user",
+    }
+    for path in ROOT.rglob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text())):
+            if isinstance(node, ast.Attribute):
+                assert node.attr not in prohibited, (path, node.attr)
+            if isinstance(node, ast.Import | ast.ImportFrom):
+                names = (
+                    [a.name for a in node.names]
+                    if isinstance(node, ast.Import)
+                    else [node.module or ""]
+                )
+                assert not {n.split(".")[0] for n in names} & {
+                    "openai",
+                    "anthropic",
+                    "langchain",
+                    "crewai",
+                }
+
+
 @pytest.mark.parametrize(
     "package,source",
     [

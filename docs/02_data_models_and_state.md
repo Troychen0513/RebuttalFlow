@@ -184,6 +184,7 @@ ApprovalRecord ──> 绑定 (target_forum, content_hash, pdf_hash, response_bl
 `new → triaged → planned → in_progress → evidence_ready → drafted → audited → approved → submitted → closed`
 
 分支与回退路径：
+- Phase 1 无实验结果的回复不经过 `evidence_ready`：仅当已人工确认且 Controller 实际登记了对应回复内容时，可从 `triaged` / `planned` / `in_progress` 转入 `drafted`。这不代表存在已验证 Evidence。`drafted → audited` 仅接受无 FAIL 的确定性审计，不允许手动状态命令代替。
 - 任意非终态（`closed` 除外）可转入：`blocked`、`needs_human_review`、`rejected`。
 - `blocked` / `needs_human_review` 经人工或条件解除后，可恢复至进入前的原状态或 `triaged` / `planned`。
 - `drafted` / `audited` 若审查未通过或证据更新，可回退至 `in_progress` 或 `drafted`。

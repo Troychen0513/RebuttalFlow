@@ -1,17 +1,23 @@
 from collections import Counter
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import UTC, datetime
 from math import isfinite
 from pathlib import Path
+from uuid import uuid4
 
 from pydantic import ValidationError
 
+from rebuttalflow.controller.artifacts import materialize
 from rebuttalflow.models.config import ProjectConfig
+from rebuttalflow.models.events import StateEvent
 from rebuttalflow.state.errors import StateError, invalid_schema
-from rebuttalflow.state.event_log import create_log
+from rebuttalflow.state.event_log import append_event, create_log
 from rebuttalflow.state.locking import locked
+from rebuttalflow.state.outer import Change
 from rebuttalflow.state.snapshot import (
     Projection,
+    apply_outer,
     clean_temp_files,
     replay,
     stale_snapshots,
@@ -94,9 +100,45 @@ class Project:
             yield state
 
     def _write_all(self, state: Projection) -> None:
+        if state.outer.last_event_id:
+            materialize(self.workspace, state.outer)
         for name, snapshot in state.snapshots().items():
             write_snapshot(self.workspace.state / name, snapshot)
         clean_temp_files(self.workspace.state)
+
+    def commit_outer(
+        self,
+        state: Projection,
+        change: Change,
+        actor: str,
+        reason: str,
+        *,
+        dry_run: bool,
+    ) -> None:
+        """Apply one validated batch inside the caller's locked session."""
+        try:
+            event = StateEvent(
+                event_id="evt_" + uuid4().hex,
+                timestamp=datetime.now(UTC),
+                actor=actor,
+                reason=reason,
+                entity_type="outer_loop",
+                entity_id="workspace",
+                action="update",
+                old_state=state.outer.last_event_id,
+                new_state=change.operation,
+                payload=change.model_dump(mode="json"),
+            )
+            apply_outer(state, event)
+        except ValidationError as exc:
+            raise invalid_schema(exc, "outer_loop") from exc
+        if not dry_run:
+            ws = self.workspace
+            append_event(ws.log, event)
+            materialize(ws, state.outer, change)
+            if change.issues:
+                write_snapshot(ws.state / "issues.json", state.issues)
+            write_snapshot(ws.state / "outer.json", state.outer)
 
     def rebuild(self, *, dry_run: bool = False) -> dict[str, object]:
         with self._locked(dry_run=dry_run):

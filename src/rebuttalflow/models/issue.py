@@ -32,7 +32,7 @@ class IssueStatus(StrEnum):
     REJECTED = "rejected"
 
 
-class Issue(BaseModel, extra="forbid"):
+class IssueDescription(BaseModel, extra="forbid"):
     schema_version: Literal["1.0"] = "1.0"
     id: Text
     review_id: Text
@@ -45,6 +45,24 @@ class Issue(BaseModel, extra="forbid"):
     priority: Priority = "medium"
     cluster: Text | None = None
     response_strategy: Text | None = None
+
+
+Route = Literal["clarification", "writing", "empirical"]
+
+
+class TriageItem(IssueDescription):
+    response_strategy: Text
+    route: Route
+    expected_version: int = Field(default=0, ge=0, strict=True)
+
+
+class TriageProposal(BaseModel, extra="forbid"):
+    schema_version: Literal["1.0"] = "1.0"
+    snapshot_id: Text
+    issues: list[TriageItem] = Field(min_length=1)
+
+
+class Issue(IssueDescription):
     task_ids: list[Text] = Field(default_factory=list)
     evidence_ids: list[Text] = Field(default_factory=list)
     response_block_id: Text | None = None

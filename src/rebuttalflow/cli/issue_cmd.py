@@ -1,9 +1,13 @@
+from pathlib import Path
 from typing import Annotated
 
 import typer
 
 from rebuttalflow.cli.common import Options
 from rebuttalflow.controller.issue_ctrl import Issues
+from rebuttalflow.controller.reviews import Reviews
+from rebuttalflow.outer_loop.drafting import export_issue
+from rebuttalflow.outer_loop.triage import load_triage
 
 app = typer.Typer(help="Inspect issues and record version-checked changes.")
 Required = Annotated[str, typer.Option()]
@@ -19,20 +23,23 @@ def list_issues(
 ) -> None:
     opts: Options = ctx.obj
     opts.emit(
-        Issues(opts.project).list(
-            status=status,
-            issue_type=issue_type,
-            cluster=cluster,
-            reviewer=reviewer,
-            dry_run=opts.dry_run,
-        )
+        [
+            export_issue(i)
+            for i in Issues(opts.project).list(
+                status=status,
+                issue_type=issue_type,
+                cluster=cluster,
+                reviewer=reviewer,
+                dry_run=opts.dry_run,
+            )
+        ]
     )
 
 
 @app.command()
 def show(ctx: typer.Context, issue_id: str) -> None:
     opts: Options = ctx.obj
-    opts.emit(Issues(opts.project).show(issue_id, dry_run=opts.dry_run))
+    opts.emit(export_issue(Issues(opts.project).show(issue_id, dry_run=opts.dry_run)))
 
 
 @app.command()
@@ -64,8 +71,10 @@ def create(
         "cluster": cluster,
     }
     opts.emit(
-        Issues(opts.project).create(
-            data, actor=actor, reason=reason, dry_run=opts.dry_run
+        export_issue(
+            Issues(opts.project).create(
+                data, actor=actor, reason=reason, dry_run=opts.dry_run
+            )
         )
     )
 
@@ -84,12 +93,50 @@ def transition(
     """Record a legal transition, provided the issue version still matches."""
     opts: Options = ctx.obj
     opts.emit(
-        Issues(opts.project).transition(
-            issue_id,
-            to,
-            expected_version=expected_version,
-            actor=actor,
-            reason=reason,
-            dry_run=opts.dry_run,
+        export_issue(
+            Issues(opts.project).transition(
+                issue_id,
+                to,
+                expected_version=expected_version,
+                actor=actor,
+                reason=reason,
+                dry_run=opts.dry_run,
+            )
+        )
+    )
+
+
+@app.command()
+def triage(
+    ctx: typer.Context,
+    file: Annotated[Path, typer.Option()],
+    actor: Required,
+    reason: Required,
+) -> None:
+    opts: Options = ctx.obj
+    opts.emit(
+        [
+            export_issue(i)
+            for i in Reviews(opts.project).triage(
+                load_triage(file), actor, reason, dry_run=opts.dry_run
+            )
+        ]
+    )
+
+
+@app.command()
+def confirm(
+    ctx: typer.Context,
+    issue_id: str,
+    expected_version: Annotated[int, typer.Option(min=1)],
+    actor: Required,
+    reason: Required,
+) -> None:
+    opts: Options = ctx.obj
+    opts.emit(
+        export_issue(
+            Reviews(opts.project).confirm(
+                issue_id, expected_version, actor, reason, dry_run=opts.dry_run
+            )
         )
     )

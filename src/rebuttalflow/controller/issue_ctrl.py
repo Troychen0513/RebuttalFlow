@@ -8,9 +8,10 @@ from pydantic import JsonValue, TypeAdapter, ValidationError
 from rebuttalflow.controller.project import Project
 from rebuttalflow.models.events import StateEvent
 from rebuttalflow.models.issue import Issue, IssueStatus, IssueType
-from rebuttalflow.state.errors import invalid_schema
+from rebuttalflow.state.errors import StateError, invalid_schema
 from rebuttalflow.state.event_log import append_event
-from rebuttalflow.state.snapshot import Projection, VersionedIssue, write_snapshot
+from rebuttalflow.state.outer import VersionedIssue
+from rebuttalflow.state.snapshot import Projection, write_snapshot
 
 
 class Issues:
@@ -89,6 +90,14 @@ class Issues:
     ) -> VersionedIssue:
         with self.project.session(write=True, dry_run=dry_run) as state:
             old = state.get_issue(issue_id)
+            if to == "audited" or (old.route and to == "drafted"):
+                raise StateError(
+                    "workflow_required",
+                    "issue.status",
+                    "Manual transition bypasses the draft/audit gate",
+                    "Use draft generate to register content and draft audit to check it.",
+                    3,
+                )
             return self._commit(
                 state,
                 issue_id=issue_id,

@@ -49,9 +49,19 @@ PAUSED = {IssueStatus.BLOCKED, IssueStatus.NEEDS_HUMAN_REVIEW}
 
 
 def check_issue(
-    old: IssueStatus, new: IssueStatus, *, resume_from: IssueStatus | None = None
+    old: IssueStatus,
+    new: IssueStatus,
+    *,
+    resume_from: IssueStatus | None = None,
+    registered_draft: bool = False,
 ) -> None:
     allowed = set[IssueStatus]()
+    if registered_draft and old in {
+        IssueStatus.TRIAGED,
+        IssueStatus.PLANNED,
+        IssueStatus.IN_PROGRESS,
+    }:
+        allowed.add(IssueStatus.DRAFTED)
     if old not in {IssueStatus.CLOSED, IssueStatus.REJECTED}:
         allowed.update(PAUSED | {IssueStatus.REJECTED})
     if old in ISSUE_PATH[:-1]:

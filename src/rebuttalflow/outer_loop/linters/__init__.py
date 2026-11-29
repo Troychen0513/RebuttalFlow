@@ -1,0 +1,173 @@
+"""Deterministic, offline checks. No paper build, network access or model inference."""
+
+import re
+from typing import Any, Literal
+from urllib.parse import urlsplit
+
+from rebuttalflow.controller.project import Project
+from rebuttalflow.controller.responses import AuditInput, Responses
+from rebuttalflow.models.audit import AuditReport, Finding
+
+RuleLevel = Literal["PASS", "WARN", "FAIL"]
+REMINDER = "Automated anonymity scanning does not replace human review."
+RULES = (
+    "char_limit_linter",
+    "coverage_linter",
+    "evidence_ref_linter",
+    "basic_ref_linter",
+    "anonymity_linter",
+)
+REF = re.compile(
+    r"\?\?|\\(?:auto|eq)?ref\{\s*(?:\}|$)|\b(?:Table|Fig(?:ure)?|Sec(?:tion)?)\b\.?[ \t]*(?:\[\s*\]|\{\s*\}|TBD\b|X+\b|(?=[,;:!?]|$))",
+    re.IGNORECASE | re.MULTILINE,
+)
+EMAIL = re.compile(r"\b[\w.+-]+@[\w.-]+\.[a-z]{2,}\b", re.IGNORECASE)
+URL = re.compile(r"(?:https?://|www\.|(?:github|gitlab)\.com/)\S+", re.IGNORECASE)
+IDENTITY = re.compile(
+    r"\b(?:our (?:university|institution|lab)\b|(?:university|institute) of\s+\w+|[A-Z][a-z]+ University\b|(?:authors?|affiliation)\s*:|acknowledg(?:e?ments?|ed)\b|we thank\b)",
+    re.IGNORECASE,
+)
+
+
+def check(bundle: AuditInput) -> AuditReport:
+    findings = []
+
+    def add(rule: str, level: RuleLevel, target: str, message: str) -> None:
+        findings.append(Finding(rule=rule, level=level, target=target, message=message))
+
+    venue = bundle.venue
+    covered, reviewers = set[str](), set[str]()
+    if not bundle.drafts:
+        add("coverage_linter", "FAIL", "drafts", "Register at least one response.")
+    if venue.character_limit is None or not venue.verified_by_human:
+        add(
+            "char_limit_linter",
+            "WARN",
+            "venue",
+            "Human verification of the venue rules is outstanding."
+            if not venue.verified_by_human
+            else "No character limit configured.",
+        )
+    for d in bundle.drafts:
+        text = bundle.files[d.block_id]
+        if text is None or text != d.text:
+            add(
+                "coverage_linter",
+                "FAIL",
+                d.draft_path,
+                "Draft is missing or differs from its registered version; re-register it.",
+            )
+        text = text or ""
+        if venue.character_limit is not None and len(text) > venue.character_limit:
+            add(
+                "char_limit_linter",
+                "FAIL",
+                d.block_id,
+                f"{len(text)} characters exceeds limit {venue.character_limit}.",
+            )
+        for key in d.issue_ids:
+            issue = bundle.issues.get(key)
+            if (
+                issue is None
+                or not issue.human_confirmed
+                or issue.response_block_id != d.block_id
+                or issue.status not in {"drafted", "audited"}
+                or not issue.source_hash
+                or issue.source_hash
+                != bundle.archive.note_hashes.get(issue.source_note_id)
+            ):
+                add(
+                    "coverage_linter",
+                    "FAIL",
+                    key,
+                    "Mapping is no longer current and confirmed; recheck triage and register the draft.",
+                )
+            elif d.target_reviewer in {"general", issue.review_id}:
+                covered.add(key)
+                reviewers.add(issue.review_id)
+        for eid in sorted(
+            set(d.evidence_ids)
+            | set(re.findall(r"(?<![A-Za-z0-9])E[0-9]{3,}(?![A-Za-z0-9])", text))
+        ):
+            if (
+                eid not in bundle.evidence
+                or bundle.evidence[eid].validation_status != "validated"
+            ):
+                add(
+                    "evidence_ref_linter",
+                    "FAIL",
+                    d.block_id,
+                    f"{eid} is missing or not validated; remove the citation.",
+                )
+        if REF.search(text):
+            add(
+                "basic_ref_linter",
+                "FAIL",
+                d.block_id,
+                "Replace the empty or unresolved structural reference.",
+            )
+        urls = URL.findall(text)
+        if urls and (
+            not venue.allow_external_links
+            or (venue.anonymous and any(not neutral_reference(url) for url in urls))
+        ):
+            add(
+                "anonymity_linter",
+                "FAIL",
+                d.block_id,
+                "Remove or manually anonymize the external URL.",
+            )
+        if venue.anonymous and (EMAIL.search(text) or IDENTITY.search(text)):
+            add(
+                "anonymity_linter",
+                "FAIL",
+                d.block_id,
+                "Remove identifying email, affiliation, author or acknowledgment cues.",
+            )
+    for key in sorted(
+        {i.id for i in bundle.issues.values() if i.status != "rejected"} - covered
+    ):
+        add(
+            "coverage_linter",
+            "FAIL",
+            key,
+            "Non-rejected issue lacks an eligible response block.",
+        )
+    for reviewer in sorted(set(bundle.archive.reviewers.values()) - reviewers):
+        add(
+            "coverage_linter",
+            "FAIL",
+            reviewer,
+            "Reviewer is not covered by a mapped response.",
+        )
+    for rule in RULES:
+        if not any(f.rule == rule for f in findings):
+            add(rule, "PASS", "workspace", "No violations detected.")
+    add("anonymity_linter", "WARN", "workspace", REMINDER)
+    return AuditReport(findings=findings)
+
+
+def neutral_reference(url: str) -> bool:
+    try:
+        parts = urlsplit(url)
+        return (
+            parts.scheme in {"http", "https"}
+            and parts.hostname in {"doi.org", "arxiv.org"}
+            and not parts.username
+        )
+    except ValueError:
+        return False
+
+
+def audit(
+    project: Project,
+    *,
+    actor: str = "controller",
+    reason: str = "Run deterministic audit",
+    dry_run: bool = False,
+) -> AuditReport:
+    return Responses(project).audit(check, actor, reason, dry_run=dry_run)
+
+
+def preview(project: Project, *, dry_run: bool = False) -> dict[str, Any]:
+    return Responses(project).preview(check, dry_run=dry_run)

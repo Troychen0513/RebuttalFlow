@@ -1,0 +1,278 @@
+import re
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+from pydantic import ValidationError
+
+from rebuttalflow.controller.artifacts import draft_name, read_raw, workspace_file
+from rebuttalflow.controller.project import Project, StateError
+from rebuttalflow.controller.reviews import check_version, invalid, latest
+from rebuttalflow.models.audit import AuditReport
+from rebuttalflow.models.config import VenueConfig
+from rebuttalflow.models.evidence import Evidence
+from rebuttalflow.models.issue import IssueStatus
+from rebuttalflow.models.response import DraftInput, RegisteredDraft
+from rebuttalflow.models.review import ArchiveEntry, ReviewData
+from rebuttalflow.state.outer import Change, VersionedIssue
+from rebuttalflow.state.snapshot import Projection
+
+
+@dataclass
+class AuditInput:
+    venue: VenueConfig
+    archive: ArchiveEntry
+    issues: dict[str, VersionedIssue]
+    drafts: list[RegisteredDraft]
+    files: dict[str, str | None]
+    evidence: dict[str, Evidence]
+
+
+class Responses:
+    def __init__(self, project: Project):
+        self.project = project
+
+    def _evidence(self) -> dict[str, Evidence]:
+        root = workspace_file(self.project.workspace, "evidence")
+        result = {}
+        for path in sorted(root.glob("E*/evidence.json")):
+            safe = workspace_file(
+                self.project.workspace,
+                str(path.relative_to(self.project.workspace.root)),
+            )
+            try:
+                record = Evidence.model_validate_json(safe.read_bytes())
+            except ValidationError:
+                # An invalid record is not evidence; a reference to it must fail the linter.
+                continue
+            if record.evidence_id != path.parent.name or not re.fullmatch(
+                r"E[0-9]{3,}", record.evidence_id
+            ):
+                continue
+            result[record.evidence_id] = record
+        return result
+
+    def context(
+        self, *, dry_run: bool = False
+    ) -> tuple[
+        ArchiveEntry,
+        ReviewData,
+        list[VersionedIssue],
+        dict[str, Evidence],
+        dict[str, int],
+    ]:
+        with self.project.session(dry_run=dry_run) as state:
+            entry = latest(state)
+            eligible = [
+                i
+                for i in state.issues.items.values()
+                if i.human_confirmed
+                and i.source_hash == entry.note_hashes.get(i.source_note_id)
+                and i.status
+                not in {"rejected", "needs_human_review", "blocked", "closed"}
+            ]
+            ids = {k for i in eligible for k in i.evidence_ids}
+            ids.update(
+                k
+                for d in state.outer.drafts.values()
+                if set(d.issue_ids) & {i.id for i in eligible}
+                for k in d.evidence_ids
+            )
+            return (
+                entry,
+                read_raw(self.project.workspace, entry),
+                eligible,
+                {
+                    k: v
+                    for k, v in self._evidence().items()
+                    if k in ids and v.validation_status == "validated"
+                },
+                {k: d.version for k, d in state.outer.drafts.items()},
+            )
+
+    def register(
+        self,
+        data: DraftInput,
+        version: int,
+        actor: str,
+        reason: str,
+        *,
+        dry_run: bool = False,
+    ) -> RegisteredDraft:
+        with self.project.session(write=True, dry_run=dry_run) as state:
+            entry = latest(state)
+            old = state.outer.drafts.get(data.block_id)
+            check_version(old.version if old else 0, version, data.block_id)
+            path = draft_name(data.target_reviewer)
+            if (old and path != old.draft_path) or any(
+                d.draft_path.casefold() == path.casefold()
+                and d.block_id != data.block_id
+                for d in state.outer.drafts.values()
+            ):
+                raise invalid(
+                    "target_reviewer", "Use one stable response block per target"
+                )
+            workspace_file(self.project.workspace, path)
+            if len(data.issue_ids) != len(set(data.issue_ids)):
+                raise invalid("issue_ids", "Duplicate issue mapping")
+            touched = set(data.issue_ids).union(old.issue_ids if old else [])
+            if touched != data.issue_versions.keys():
+                raise invalid(
+                    "issue_versions",
+                    "Pin each added, retained and removed issue version from the author context or issue show",
+                )
+            changes = []
+            for key in data.issue_ids:
+                i = state.get_issue(key)
+                if (
+                    not i.human_confirmed
+                    or not i.source_hash
+                    or i.source_hash != entry.note_hashes.get(i.source_note_id)
+                    or i.status
+                    not in {
+                        "triaged",
+                        "planned",
+                        "in_progress",
+                        "evidence_ready",
+                        "drafted",
+                        "audited",
+                    }
+                ):
+                    raise StateError(
+                        "confirmation_required",
+                        key,
+                        "Issue is not current and confirmed for drafting",
+                        "Review, triage and confirm the current note first.",
+                        5,
+                    )
+                if data.target_reviewer not in {
+                    "general",
+                    i.review_id,
+                } or i.response_block_id not in {None, data.block_id}:
+                    raise invalid(
+                        key, "Reviewer or existing response mapping does not match"
+                    )
+                changes.append(
+                    i.model_copy(
+                        update={
+                            "version": i.version + 1,
+                            "status": IssueStatus.DRAFTED,
+                            "response_block_id": data.block_id,
+                        }
+                    )
+                )
+            for key in sorted(set(old.issue_ids if old else []) - set(data.issue_ids)):
+                i = state.get_issue(key)
+                if i.response_block_id == data.block_id:
+                    changes.append(
+                        i.model_copy(
+                            update={
+                                "version": i.version + 1,
+                                "status": IssueStatus.IN_PROGRESS
+                                if i.status in {"drafted", "audited"}
+                                else i.status,
+                                "response_block_id": None,
+                            }
+                        )
+                    )
+            for key, expected in data.issue_versions.items():
+                check_version(state.get_issue(key).version, expected, key)
+            draft = RegisteredDraft(
+                **data.model_dump(exclude={"issue_versions"}),
+                version=version + 1,
+                draft_path=path,
+            )
+            self.project.commit_outer(
+                state,
+                Change(operation="register", draft=draft, issues=changes),
+                actor,
+                reason,
+                dry_run=dry_run,
+            )
+            return draft
+
+    def _inputs(self, state: Projection) -> AuditInput:
+        entry = latest(state)
+        read_raw(self.project.workspace, entry)
+        files = {}
+        for draft in state.outer.drafts.values():
+            path = workspace_file(self.project.workspace, draft.draft_path)
+            try:
+                files[draft.block_id] = (
+                    path.read_bytes().decode("utf-8") if path.is_file() else None
+                )
+            except UnicodeError:
+                files[draft.block_id] = None
+        return AuditInput(
+            self.project.validate_config().venue,
+            entry,
+            state.issues.items,
+            list(state.outer.drafts.values()),
+            files,
+            self._evidence(),
+        )
+
+    def audit(
+        self,
+        checker: Callable[[AuditInput], AuditReport],
+        actor: str,
+        reason: str,
+        *,
+        dry_run: bool = False,
+    ) -> AuditReport:
+        with self.project.session(write=True, dry_run=dry_run) as state:
+            report = checker(self._inputs(state))
+            changes = []
+            for i in state.issues.items.values():
+                if (
+                    report.passed and i.status == "drafted" and i.response_block_id
+                ) or (not report.passed and i.status == "audited"):
+                    changes.append(
+                        i.model_copy(
+                            update={
+                                "version": i.version + 1,
+                                "status": IssueStatus.AUDITED
+                                if report.passed
+                                else IssueStatus.DRAFTED,
+                            }
+                        )
+                    )
+            self.project.commit_outer(
+                state,
+                Change(operation="audit", issues=changes, audit=report),
+                actor,
+                reason,
+                dry_run=dry_run,
+            )
+            return report
+
+    def preview(
+        self, checker: Callable[[AuditInput], AuditReport], *, dry_run: bool = False
+    ) -> dict[str, Any]:
+        with self.project.session(dry_run=dry_run) as state:
+            report = checker(self._inputs(state))
+            if (
+                not report.passed
+                or not state.outer.audit
+                or not state.outer.audit.passed
+            ):
+                raise StateError(
+                    "audit_required",
+                    "preview",
+                    "No current passing audit",
+                    "Fix findings and run rebuttal audit.",
+                    4,
+                )
+            return {
+                "mode": "local_human_review",
+                "forum_id": latest(state).forum_id,
+                "responses": [
+                    {
+                        "target": d.target_reviewer,
+                        "text": d.text,
+                        "version": d.version,
+                        "issue_ids": d.issue_ids,
+                    }
+                    for d in state.outer.drafts.values()
+                ],
+            }

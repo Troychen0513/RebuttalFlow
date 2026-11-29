@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 
 from rebuttalflow.controller.project import StateError
@@ -114,12 +116,14 @@ def test_diagnostics_and_dry_run_leave_no_changes(issues, issue_data, tmp_path):
 
 
 def test_cannot_manually_approve_or_mark_submitted(issues):
-    for version, target in enumerate(
-        ["triaged", "planned", "in_progress", "evidence_ready", "drafted", "audited"], 1
-    ):
+    # Historical Phase 0 records remain readable. New manual audit transitions are forbidden.
+    with pytest.raises(StateError, match="audit gate"):
         issues.transition(
-            "R2-W1", target, expected_version=version, actor="me", reason="record"
+            "R2-W1", "audited", expected_version=1, actor="me", reason="skip"
         )
+    fixture = Path(__file__).parents[1] / "fixtures/phase0_audited.jsonl"
+    issues.project.workspace.log.write_bytes(fixture.read_bytes())
+    issues.project.rebuild()
     with pytest.raises(StateError) as err:
         issues.transition(
             "R2-W1",

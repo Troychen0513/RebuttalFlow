@@ -5,11 +5,15 @@ from pathlib import Path
 from typing import Annotated, Any
 
 import typer
+from pydantic import ValidationError
 from typer._click.exceptions import UsageError
 from typer.core import TyperGroup
 
 from rebuttalflow.cli.common import Options
+from rebuttalflow.cli.draft_cmd import app as draft_app
+from rebuttalflow.cli.draft_cmd import audit_cmd, preview_cmd
 from rebuttalflow.cli.issue_cmd import app as issue_app
+from rebuttalflow.cli.review_cmd import app as review_app
 from rebuttalflow.controller.project import Project, StateError
 
 
@@ -40,6 +44,15 @@ class DiagnosticGroup(TyperGroup):
             )
         except StateError as exc:
             error = exc
+        except ValidationError as exc:
+            detail = exc.errors(include_input=False, include_url=False)[0]
+            error = StateError(
+                "invalid_schema",
+                ".".join(map(str, detail["loc"])) or "proposal",
+                detail["msg"],
+                "Correct the input fields and retry.",
+                2,
+            )
         except OSError as exc:
             error = StateError(
                 "io_error",
@@ -73,6 +86,10 @@ state_app = typer.Typer()
 app.add_typer(issue_app, name="issue")
 app.add_typer(config_app, name="config")
 app.add_typer(state_app, name="state")
+app.add_typer(draft_app, name="draft")
+app.add_typer(review_app, name="review")
+app.command("audit")(audit_cmd)
+app.command("preview")(preview_cmd)
 
 
 @app.callback()
@@ -115,6 +132,6 @@ def status(ctx: typer.Context) -> None:
 
 @state_app.command()
 def rebuild(ctx: typer.Context) -> None:
-    """Replay the audit log and replace all four snapshots."""
+    """Replay the audit log and rebuild registered snapshots and draft artifacts."""
     opts: Options = ctx.obj
     opts.emit(opts.project.rebuild(dry_run=opts.dry_run))

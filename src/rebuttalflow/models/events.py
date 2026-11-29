@@ -12,7 +12,14 @@ class StateEvent(BaseModel, extra="forbid"):
     timestamp: Annotated[AwareDatetime, AfterValidator(lambda t: t.astimezone(UTC))]
     actor: Text
     entity_type: Literal[
-        "issue", "task", "run", "evidence", "claim", "response", "approval"
+        "issue",
+        "task",
+        "run",
+        "evidence",
+        "claim",
+        "response",
+        "approval",
+        "outer_loop",
     ]
     entity_id: Text
     action: Literal["state_transition", "create", "update", "protocol_lock", "approve"]

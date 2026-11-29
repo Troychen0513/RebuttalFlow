@@ -12,16 +12,12 @@ from rebuttalflow.models.issue import Issue, IssueStatus
 from rebuttalflow.models.run import RunManifest
 from rebuttalflow.models.task import TaskSpec
 from rebuttalflow.state.atomic_io import atomic_write
-from rebuttalflow.state.errors import StateError
+from rebuttalflow.state.errors import StateError, invalid_schema
 from rebuttalflow.state.event_log import corrupt, read_events
 from rebuttalflow.state.machines import PAUSED, check_issue
+from rebuttalflow.state.outer import Change, OuterState, VersionedIssue
 
 T = TypeVar("T", bound=BaseModel)
-
-
-class VersionedIssue(Issue):
-    version: int = Field(ge=1)
-    resume_from: IssueStatus | None = None
 
 
 class Snapshot(BaseModel, Generic[T], extra="forbid"):
@@ -39,6 +35,7 @@ class Projection:
         default_factory=Snapshot[ApprovalRecord]
     )
     event_count: int = 0
+    outer: OuterState = field(default_factory=OuterState)
 
     def snapshots(self) -> dict[str, BaseModel]:
         return {
@@ -46,6 +43,7 @@ class Projection:
             "tasks.json": self.tasks,
             "runs.json": self.runs,
             "approvals.json": self.approvals,
+            **({"outer.json": self.outer} if self.outer.last_event_id else {}),
         }
 
     def get_issue(self, issue_id: str) -> VersionedIssue:
@@ -132,11 +130,19 @@ class Projection:
                     2,
                 ) from exc
             check_issue(old.status, new, resume_from=old.resume_from)
+            if self.outer.last_event_id and new == IssueStatus.AUDITED:
+                raise StateError(
+                    "workflow_required",
+                    "issue.status",
+                    "Manual audit after outer-loop activation",
+                    "Use the deterministic audit operation.",
+                    3,
+                )
             if new in {IssueStatus.APPROVED, IssueStatus.SUBMITTED}:
                 raise StateError(
                     "approval_required",
                     "issue.status",
-                    "Approval and publication are not enabled in Phase 0",
+                    "Approval and publication are not enabled",
                     "Do not mark approved or submitted through a manual state transition.",
                     5,
                 )
@@ -146,7 +152,13 @@ class Projection:
                 else None
             )
             result = old.model_copy(
-                update={"version": version + 1, "status": new, "resume_from": resume}
+                update={
+                    "version": version + 1,
+                    "status": new,
+                    "resume_from": resume,
+                    "human_confirmed": old.human_confirmed
+                    and new != IssueStatus.NEEDS_HUMAN_REVIEW,
+                }
             )
         self.issues.items[result.id] = result
         self.issues.last_event_id = event.event_id
@@ -158,10 +170,33 @@ def replay(log: Path) -> Projection:
     state = Projection()
     for line, event in enumerate(read_events(log), 1):
         try:
-            state.apply(event)
-        except (StateError, ValidationError) as exc:
+            if event.entity_type == "outer_loop":
+                apply_outer(state, event)
+            else:
+                state.apply(event)
+        except ValidationError as exc:
+            raise corrupt(
+                log, line, invalid_schema(exc, "event.payload").reason
+            ) from exc
+        except (StateError, ValueError) as exc:
             raise corrupt(log, line, str(exc)) from exc
     return state
+
+
+def apply_outer(state: Projection, event: StateEvent) -> Change:
+    change = Change.model_validate(event.payload)
+    if (
+        event.action != "update"
+        or event.new_state != change.operation
+        or event.old_state != state.outer.last_event_id
+    ):
+        raise ValueError("inconsistent outer transaction envelope")
+    change.apply(state.outer, state.issues.items, event.actor)
+    state.outer.last_event_id = event.event_id
+    if change.issues:
+        state.issues.last_event_id = event.event_id
+    state.event_count += 1
+    return change
 
 
 def stale_snapshots(directory: Path, state: Projection) -> list[str]:

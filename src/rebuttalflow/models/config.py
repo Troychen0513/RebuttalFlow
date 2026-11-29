@@ -46,6 +46,7 @@ class ResourceConfig(ConfigSection):
 class ProjectConfig(ConfigSection):
     project_name: Text
     venue: VenueConfig = Field(default_factory=VenueConfig)
+    venue_suggestion: VenueConfig | None = None
     openreview: OpenReviewConfig = Field(default_factory=OpenReviewConfig)
     paths: PathsConfig = Field(default_factory=PathsConfig)
     sensitive_paths: list[Text] = Field(default_factory=list)

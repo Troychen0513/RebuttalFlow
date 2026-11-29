@@ -17,3 +17,18 @@ class ResponseBlock(BaseModel, extra="forbid"):
     critic_report_path: Text | None = None
     audit_passed: bool = False
     approval_id: Text | None = None
+
+
+class DraftInput(BaseModel, extra="forbid"):
+    schema_version: Literal["1.0"] = "1.0"
+    block_id: Text
+    target_reviewer: Text
+    issue_ids: list[Text] = Field(min_length=1)
+    issue_versions: dict[Text, Annotated[int, Field(ge=1, strict=True)]]
+    evidence_ids: list[Text] = Field(default_factory=list)
+    paper_edit_locations: list[Text] = Field(default_factory=list)
+    text: Text
+
+
+class RegisteredDraft(ResponseBlock):
+    text: Text

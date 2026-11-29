@@ -1,0 +1,10 @@
+{
+  "forum": {"id": "paper01", "domain": "Example/2026"},
+  "invitations": [{"id":"Example/2026/-/Rebuttal","edit":{"note":{"content":{"rebuttal":{"value":{"param":{"maxLength":600}}}}}}}],
+  "reviews": [
+    {"id":"n1","forum":"paper01","signatures":["R1"],"mdate":1,"content":{"questions":{"value":"Define the score. How does latency scale?"}}},
+    {"id":"n2","forum":"paper01","signatures":["R2"],"tcdate":1,"content":{"weaknesses":{"value":"Please evaluate larger inputs. State the independence assumption."}}},
+    {"id":"n3","forum":"paper01","signatures":["R3"],"mdate":1,"content":{"limitations":{"value":"Discuss the single-domain limitation."}}}
+  ],
+  "discussion":[{"id":"comment1","forum":"paper01","content":{"comment":{"value":"Thanks for the clarification."}}}]
+}

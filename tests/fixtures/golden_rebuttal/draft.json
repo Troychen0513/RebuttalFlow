@@ -1,0 +1,8 @@
+{
+  "block_id": "general",
+  "target_reviewer": "general",
+  "issue_ids": ["R1-Q1","R1-W1","R2-W1","R2-Q1","R3-W1"],
+  "issue_versions": {"R1-Q1":2,"R1-W1":2,"R2-W1":2,"R2-Q1":2,"R3-W1":2},
+  "paper_edit_locations": ["Section 2"],
+  "text": "R1: The score is defined in Section 2. R1 and R2: We have not measured scaling at larger input sizes. R2: The theorem assumes independent observations. R3: Evaluation is limited to one domain."
+}
