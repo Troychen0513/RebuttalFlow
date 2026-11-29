@@ -1,0 +1,67 @@
+# Original fictional reviews. The quote goes into the local forum; plan, route
+# and answer are scripted triage/author inputs and are not part of that forum.
+R1:
+  - quote: Would offsets binned into ranges beat continuous offsets even if order were irrelevant?
+    plan: relation
+    revision: "On unordered pairs the bucket and continuous scores were {bucket/unordered:.1f}% and {continuous/unordered:.1f}%, respectively. The ordered-pair advantage did not carry over."
+  - quote: Which input tells a blue square apart from a square beside something blue?
+    route: clarification
+    answer: The binding arm pairs a property with one object. A global color cue only says that blue occurs somewhere; it cannot distinguish those two scenes.
+  - quote: Could a mislabeled property erase the effect of binding?
+    plan: cues
+  - quote: Please distinguish the motivation for a discrete code from a mathematical guarantee.
+    route: writing
+    answer: Our intuition assumes that categories align with the relation being queried. We propose describing this as an inductive bias, not a proof of optimality.
+R2:
+  - quote: Can the paired-input test be solved by reading the words alone?
+    plan: shortcut
+  - quote: How does a composition gain compare with retrieval under matched tuning?
+    plan: transfer
+    revision: "The frozen-adapter and augmented-tuning controls scored {frozen_adapter/composition:.1f}% and {augmented_ft/composition:.1f}% on composition. We restrict this comparison to that task."
+  - quote: What makes a swapped description a negative example?
+    route: clarification
+    answer: A swap exchanges two object roles while keeping the words fixed. It is a useful negative only when the exchange actually changes the scene's meaning.
+  - quote: Would changing the source of training examples alter your conclusion?
+    plan: overlap
+  - quote: Does the comparison survive a change of encoder family?
+    plan: backbones
+  - quote: Please explain whether a reported mean weights seeds or individual examples.
+    route: writing
+    answer: We first compute each condition's score within a seed, then average the three seed scores equally. A mean across different tasks is not our endpoint.
+  - quote: Can positive and negative pairs switch order inside a difficult subset?
+    plan: similarity
+  - quote: Could you illustrate an order error in words?
+    route: clarification
+    answer: In a toy scene with a disk above a box, a prediction of box above disk finds both objects but reverses the relation. This example is illustrative, not a sampled error.
+  - quote: What would have to be held fixed to make the tuning comparison fair?
+    route: clarification
+    answer: A real training comparison must match the split, update count, negative pool and seeds. Here only the synthetic draws are paired; we did not train either model.
+  - quote: Can this test tell a missed object from a bad association?
+    route: clarification
+    answer: Not by the binary score alone. We would separately annotate object presence and assignment before attributing failures to either mechanism.
+  - quote: Is the tuned system also better than the untuned one at classification?
+    plan: transfer
+    answer: "Using the same transfer run rather than a new sample, the structured classification score was {structured/classification:.1f}% versus {pretrained/classification:.1f}% for the untuned arm."
+R3:
+  - quote: Does the pairing step grow with the number of objects?
+    route: clarification
+    answer: Enumerating every ordered pair of distinct objects takes n(n-1) comparisons. Our toy scores do not measure how an implementation scales with n.
+  - quote: Could frequent combinations conceal a failure on unseen combinations?
+    plan: rarity
+    revision: "On unseen pairs, structured and matched tuning scored {structured/unseen:.1f}% and {matched_ft/unseen:.1f}%, respectively. The common-pair result is not evidence of unseen-pair generalization."
+  - quote: How would you avoid treating a synonym as a contradictory caption?
+    route: clarification
+    answer: We would screen replacements for equivalence and exclude ambiguous cases before scoring. This is a proposed safeguard, not a result from annotated captions.
+  - quote: Which negative-generation rule is least brittle with noisy captions?
+    plan: negatives
+  - quote: What do the extra operations cost per training update?
+    plan: cost
+  - quote: Please narrow the claims for relations that the caption only implies.
+    route: writing
+    answer: We would restrict the claim to explicitly named relations. An implied relation may have several valid readings.
+  - quote: How should the account change when one of the objects is occluded?
+    route: writing
+    answer: We would mark an occluded endpoint as uncertain rather than score an invisible relation as a confirmed error.
+  - quote: Do broad relation labels cover fine distinctions such as touching versus nearly touching?
+    route: writing
+    answer: No. Broad labels do not resolve contact at that granularity; we would state that limit rather than suggest the distinction was tested.

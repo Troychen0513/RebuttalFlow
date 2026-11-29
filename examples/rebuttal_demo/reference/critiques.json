@@ -1,0 +1,62 @@
+[
+  {
+    "block_id": "R1",
+    "version": 1,
+    "content_hash": "sha256:6cbebbea0de12e6ebf3c2e93ccae8c9b86d9f389d29720ae45398c04a0cf2e16",
+    "verdict": "revise",
+    "coverage": "Each anchored question has an answer.",
+    "evidence": "Report the unordered control too; the favorable ordered slice alone cannot answer the question.",
+    "tone_and_limits": "Simulation and manuscript boundaries explicit.",
+    "feedback": "Report the unordered control too; the favorable ordered slice alone cannot answer the question."
+  },
+  {
+    "block_id": "R1",
+    "version": 2,
+    "content_hash": "sha256:5a9403a0f4acea2527f70133c304b767c0008124d3d33d1cd7883d187b7e84c1",
+    "verdict": "accept",
+    "coverage": "Each anchored question has an answer.",
+    "evidence": "Control measurements and citations match the evidence.",
+    "tone_and_limits": "Simulation and manuscript boundaries explicit.",
+    "feedback": "The requested comparison is supported and scoped to this simulation."
+  },
+  {
+    "block_id": "R2",
+    "version": 1,
+    "content_hash": "sha256:29671e20f0fcfb38b9db35d26235050df4720a90b0e4da405dc8920dba8120a3",
+    "verdict": "revise",
+    "coverage": "Each anchored question has an answer.",
+    "evidence": "Show the two alternative tuning controls for composition; a comparison with ordinary tuning alone is incomplete.",
+    "tone_and_limits": "Simulation and manuscript boundaries explicit.",
+    "feedback": "Show the two alternative tuning controls for composition; a comparison with ordinary tuning alone is incomplete."
+  },
+  {
+    "block_id": "R2",
+    "version": 2,
+    "content_hash": "sha256:650bd95aa950e028c2284b80d5592688440bd86795b91b413b4845aca75de4ac",
+    "verdict": "accept",
+    "coverage": "Each anchored question has an answer.",
+    "evidence": "Control measurements and citations match the evidence.",
+    "tone_and_limits": "Simulation and manuscript boundaries explicit.",
+    "feedback": "The requested comparison is supported and scoped to this simulation."
+  },
+  {
+    "block_id": "R3",
+    "version": 1,
+    "content_hash": "sha256:9e018d54154784b0c8d98e9916f4ab14060530a252fd19518853178512c15554",
+    "verdict": "revise",
+    "coverage": "Each anchored question has an answer.",
+    "evidence": "Separate unseen from merely rare pairs and give both arms before discussing generalization.",
+    "tone_and_limits": "Simulation and manuscript boundaries explicit.",
+    "feedback": "Separate unseen from merely rare pairs and give both arms before discussing generalization."
+  },
+  {
+    "block_id": "R3",
+    "version": 2,
+    "content_hash": "sha256:f56ca622ccea0daa728263cfeef926630b3d1c3260ab10b6b5ba9b7391cf7819",
+    "verdict": "accept",
+    "coverage": "Each anchored question has an answer.",
+    "evidence": "Control measurements and citations match the evidence.",
+    "tone_and_limits": "Simulation and manuscript boundaries explicit.",
+    "feedback": "The requested comparison is supported and scoped to this simulation."
+  }
+]

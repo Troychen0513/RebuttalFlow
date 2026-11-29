@@ -4,6 +4,11 @@ RebuttalFlow is an external, file-first research harness. People and external co
 
 ## Run the offline example
 
+For the complete text-only workflow, see [examples/rebuttal_demo](examples/rebuttal_demo/README.md).
+It starts with fictional reviews, runs ten seeded CPU experiments, revises three replies
+through Author/Critic handoffs, and ends with verified submission dry-runs. It needs
+neither a manuscript nor an OpenReview account.
+
 Install on Python 3.11+ using `python -m pip install -e '.[dev]'` in a virtual environment. The following exercises the installed CLI with five synthetic issues in a new temporary project, including a deliberately failing audit and its correction:
 
 ```sh

@@ -1,0 +1,82 @@
+# Each matrix is arms (rows) by conditions (columns). These are generator
+# parameters, not measurements. Reply templates interpolate measured seed means.
+relation:
+  question: Does discretizing the offset help specifically when order matters?
+  hypothesis: Buckets should help on ordered pairs, but not necessarily on unordered pairs.
+  arms: [no_bias, continuous, bucket]
+  conditions: [ordered, unordered]
+  metric: accuracy_pct
+  targets: [[67, 71], [74, 76], [81, 73]]
+  finding: "With matched draws on ordered pairs, bucket accuracy was {bucket/ordered:.1f}% versus {continuous/ordered:.1f}% for a continuous offset."
+cues:
+  question: Does binding an object to an attribute still help if the cue is corrupted?
+  hypothesis: Masking attributes will hurt a binding model more than masking object labels.
+  arms: [global_only, binding]
+  conditions: [clean, object_noise, attribute_noise]
+  metric: accuracy_pct
+  targets: [[68, 68, 68], [82, 75, 70]]
+  finding: "Binding scored {binding/clean:.1f}% clean, {binding/object_noise:.1f}% with object noise and {binding/attribute_noise:.1f}% with attribute noise. The input channel matters."
+shortcut:
+  question: Could a text-only shortcut explain performance on a paired-input test?
+  hypothesis: Removing the image should narrow the structured model's advantage.
+  arms: [text_only, matched_ft, structured]
+  conditions: [with_image, text_pairs]
+  metric: accuracy_pct
+  targets: [[50, 67], [65, 70], [74, 67]]
+  finding: "Structured and text-only scores were {structured/with_image:.1f}% and {text_only/with_image:.1f}% with images; on text pairs they were {structured/text_pairs:.1f}% and {text_only/text_pairs:.1f}%. The latter is not a visual grounding test."
+transfer:
+  question: Which capabilities trade off under an equal tuning budget?
+  hypothesis: Gains on composition need not transfer to classification.
+  arms: [pretrained, matched_ft, frozen_adapter, augmented_ft, structured]
+  conditions: [classification, retrieval, composition]
+  metric: score_pct
+  targets: [[78, 51, 55], [67, 65, 65], [75, 62, 68], [69, 64, 71], [70, 68, 77]]
+  finding: "Under the matched setting, composition scored {structured/composition:.1f}% for structured versus {matched_ft/composition:.1f}% for ordinary tuning. Retrieval scored {structured/retrieval:.1f}% versus {matched_ft/retrieval:.1f}%."
+overlap:
+  question: How much does the choice of training distribution change the result?
+  hypothesis: Both arms should lose accuracy on alternate training data.
+  arms: [matched_ft, structured]
+  conditions: [same_source, alternate_source]
+  metric: accuracy_pct
+  targets: [[69, 60], [79, 67]]
+  finding: "Switching sources moved structured accuracy from {structured/same_source:.1f}% to {structured/alternate_source:.1f}%, versus {matched_ft/same_source:.1f}% to {matched_ft/alternate_source:.1f}% for matched tuning. This tests a source shift, not deduplication."
+backbones:
+  question: Is the ranking stable across encoder families?
+  hypothesis: An alternative encoder may reverse the ordering.
+  arms: [matched_ft, structured]
+  conditions: [small, large, alternate]
+  metric: accuracy_pct
+  targets: [[63, 74, 72], [76, 78, 70]]
+  finding: "Structured versus matched tuning scored {structured/small:.1f}% versus {matched_ft/small:.1f}% on the small encoder, but {structured/alternate:.1f}% versus {matched_ft/alternate:.1f}% on the alternate family. We would not claim encoder independence."
+similarity:
+  question: Can an average positive-minus-negative gap hide a reversal?
+  hypothesis: Hard overlapping pairs may yield a negative gap.
+  arms: [matched_ft, structured]
+  conditions: [all_pairs, hard_pairs]
+  metric: gap
+  targets: [[0.018, 0.009], [0.044, -0.012]]
+  finding: "For structured scoring the mean cosine gap was {structured/all_pairs:.3f} on all pairs and {structured/hard_pairs:.3f} on hard pairs. A positive aggregate does not establish separation on the hard subset."
+rarity:
+  question: What happens when an object-attribute pair has not occurred in training?
+  hypothesis: Frequency can moderate or reverse the ranking.
+  arms: [matched_ft, structured]
+  conditions: [common, rare, unseen]
+  metric: accuracy_pct
+  targets: [[72, 61, 54], [82, 66, 52]]
+  finding: "Structured accuracy fell from {structured/common:.1f}% for common pairs to {structured/rare:.1f}% for rare pairs. Frequency slices are more informative than a pooled mean."
+negatives:
+  question: How sensitive is the result to the rule that generates negative examples?
+  hypothesis: A rule swap may help on clean captions but amplify label noise.
+  arms: [random, semantic, swap]
+  conditions: [clean, noisy]
+  metric: accuracy_pct
+  targets: [[61, 58], [72, 61], [78, 55]]
+  finding: "Swaps scored {swap/clean:.1f}% clean versus {semantic/clean:.1f}% for semantic replacements; under caption noise the scores were {swap/noisy:.1f}% and {semantic/noisy:.1f}%. The clean-data ranking did not persist."
+cost:
+  question: What overhead would the proposed schedule imply at fixed batch size?
+  hypothesis: More operations per update should increase the modeled training cost.
+  arms: [matched_ft, structured]
+  conditions: [fixed_batch]
+  metric: modeled_step_ms
+  targets: [[1], [1.22]]
+  finding: "The cost model gives {structured/fixed_batch:.1f} versus {matched_ft/fixed_batch:.1f} ms per training step. These are formula outputs, not measured hardware timings or throughput."
