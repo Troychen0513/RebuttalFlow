@@ -8,7 +8,12 @@ from uuid import uuid4
 from pydantic import ValidationError
 
 from rebuttalflow.controller.artifacts import read_raw, workspace_file
-from rebuttalflow.controller.author_routes import REPLY_FIELDS, active, literal_groups
+from rebuttalflow.controller.author_routes import (
+    REPLY_FIELDS,
+    active,
+    is_public_comment,
+    literal_groups,
+)
 from rebuttalflow.controller.project import Project, StateError
 from rebuttalflow.controller.responses import AuditInput, Responses, review_basis
 from rebuttalflow.controller.reviews import invitation_text_limit
@@ -75,6 +80,12 @@ class Approvals:
                 "Configured invitation not present in the current forum snapshot"
             )
         private = s.research.workflow.author_forum is not None
+        if (private or entry.forum_id == DEMO_FORUM) and is_public_comment(
+            route.invitation
+        ):
+            raise gate(
+                "Public Comment cannot substitute for an author rebuttal invitation"
+            )
         if private and (
             s.research.workflow.author_snapshot != entry.snapshot_id
             or s.research.workflow.author_forum != entry.forum_id
@@ -214,7 +225,8 @@ class Approvals:
                 raise gate("All mapped issues must be audited")
             now = datetime.now(UTC)
             ticket = Ticket(
-                dry_run_only=s.research.workflow.author_forum is not None,
+                dry_run_only=s.research.workflow.author_forum is not None
+                or edit.note.forum == DEMO_FORUM,
                 approval_id="approval_" + uuid4().hex,
                 target_forum=edit.note.forum,
                 target_note_type=kind,

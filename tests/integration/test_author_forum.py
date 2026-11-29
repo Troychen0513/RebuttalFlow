@@ -340,6 +340,29 @@ def test_literal_routes_complete_multiple_reviewers_in_one_command(
     assert roles.count("critic") == roles.count("author") == 3
 
 
+def test_public_comment_never_substitutes_for_author_reply(service, monkeypatch):
+    path, _, _, gates = service
+    raw = snapshot()
+    inv = raw.invitations[0]
+    inv["id"] = "Venue/Submission123/-/Public_Comment"
+    sigs = ["Venue/Authors"]
+    inv["edit"]["signatures"] = sigs
+    inv["edit"]["note"].update(signatures=sigs, readers=["everyone"], writers=sigs)
+    monkeypatch.setattr(review_cmd.AuthorReviewSource, "fetch", lambda *_: raw)
+    assert command(path).exit_code == 5 and len(gates) == 2
+    route(path)
+    config = path / ".rebuttal/config.yaml"
+    cfg = yaml.safe_load(config.read_text())
+    cfg["openreview"]["targets"][TARGET].update(
+        invitation=inv["id"], readers=["everyone"]
+    )
+    config.write_text(yaml.safe_dump(cfg))
+    r = command(path)
+    assert r.exit_code == 5 and "Public Comment" in r.output and len(gates) == 2
+    with Project(path).session() as s:
+        assert not s.approvals.items
+
+
 @pytest.mark.parametrize(
     "failure",
     ["closed", "wrong_reply", "critic_rejects", "changed_snapshot", "declined_note"],

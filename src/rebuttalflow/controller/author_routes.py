@@ -24,6 +24,11 @@ REPLY_FIELDS = {
 Routes = tuple[int, dict[str, PublishTarget]]
 
 
+def is_public_comment(invitation: str) -> bool:
+    name = invitation.rsplit("/", 1)[-1]
+    return re.sub(r"[\s_-]+", "", name).casefold() == "publiccomment"
+
+
 def active(inv: dict[str, Any]) -> bool:
     now = int(datetime.now(UTC).timestamp() * 1000)
     for name in ("cdate", "duedate", "expdate", "ddate"):
@@ -55,6 +60,7 @@ def suggest(entry: ArchiveEntry, raw: ReviewData) -> Routes | None:
         edit = inv.get("edit")
         if (
             not active(inv)
+            or is_public_comment(inv["id"])
             or not isinstance(edit, dict)
             or not isinstance(note := edit.get("note"), dict)
         ):

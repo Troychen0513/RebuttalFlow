@@ -142,6 +142,8 @@ def test_standard_cli_mock_model_real_experiments(tmp_path, fake_codex):
     for r in ("R1", "R2", "R3"):
         receipt = json.loads((out / f"{r}-dry-run.json").read_bytes())
         assert receipt == submit(ctrl, receipt["approval"])
+        with ctrl.project.session(dry_run=True) as s:
+            assert s.approvals.items[receipt["approval"]].dry_run_only
         assert (
             receipt["content_hash"]
             == "sha256:"

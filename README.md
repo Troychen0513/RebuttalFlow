@@ -29,7 +29,8 @@ rebuttal --project-dir "$HOME/rebuttal-private/my-paper" review codex \
    Otherwise the letters and critiques remain available: verify `openreview.targets`
    and venue rules in `.rebuttal/config.yaml` (see the approval section below), then
    rerun the same command. A missing or expired rebuttal invitation is **not** replaced
-   with a fabricated route for a historical paper.
+   with a fabricated route for a historical paper. `Public_Comment` is neither
+   suggested nor accepted as a rebuttal target, even if configured manually.
 5. Review each exact payload before its **local submission dry-run**. Tickets from
    this workspace cannot be used with `submit --live`. This preflight checks the
    archived rules and binding; it is not confirmation that the server would accept a post.
