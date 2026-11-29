@@ -7,13 +7,14 @@ from typing import Generic, Literal, TypeVar
 from pydantic import BaseModel, Field, ValidationError
 
 from rebuttalflow.models.approval import ApprovalRecord
+from rebuttalflow.models.dispatch import AgentDispatchRecord
 from rebuttalflow.models.events import StateEvent
 from rebuttalflow.models.issue import Issue, IssueStatus
 from rebuttalflow.models.run import RunManifest
-from rebuttalflow.models.task import TaskSpec
 from rebuttalflow.state.atomic_io import atomic_write
 from rebuttalflow.state.errors import StateError, invalid_schema
 from rebuttalflow.state.event_log import corrupt, read_events
+from rebuttalflow.state.experiment import ExperimentChange, TaskRecord
 from rebuttalflow.state.machines import PAUSED, check_issue
 from rebuttalflow.state.outer import Change, OuterState, VersionedIssue
 
@@ -29,7 +30,10 @@ class Snapshot(BaseModel, Generic[T], extra="forbid"):
 @dataclass
 class Projection:
     issues: Snapshot[VersionedIssue] = field(default_factory=Snapshot[VersionedIssue])
-    tasks: Snapshot[TaskSpec] = field(default_factory=Snapshot[TaskSpec])
+    tasks: Snapshot[TaskRecord] = field(default_factory=Snapshot[TaskRecord])
+    dispatches: Snapshot[AgentDispatchRecord] = field(
+        default_factory=Snapshot[AgentDispatchRecord]
+    )
     runs: Snapshot[RunManifest] = field(default_factory=Snapshot[RunManifest])
     approvals: Snapshot[ApprovalRecord] = field(
         default_factory=Snapshot[ApprovalRecord]
@@ -41,6 +45,11 @@ class Projection:
         return {
             "issues.json": self.issues,
             "tasks.json": self.tasks,
+            **(
+                {"dispatches.json": self.dispatches}
+                if self.dispatches.last_event_id
+                else {}
+            ),
             "runs.json": self.runs,
             "approvals.json": self.approvals,
             **({"outer.json": self.outer} if self.outer.last_event_id else {}),
@@ -172,6 +181,8 @@ def replay(log: Path) -> Projection:
         try:
             if event.entity_type == "outer_loop":
                 apply_outer(state, event)
+            elif event.entity_type == "task":
+                apply_experiment(state, event)
             else:
                 state.apply(event)
         except ValidationError as exc:
@@ -181,6 +192,35 @@ def replay(log: Path) -> Projection:
         except (StateError, ValueError) as exc:
             raise corrupt(log, line, str(exc)) from exc
     return state
+
+
+def apply_experiment(state: Projection, event: StateEvent) -> ExperimentChange:
+    change = ExperimentChange.model_validate(event.payload)
+    t = change.task
+    change.verify(event, state.tasks.items.get(t.task_id), state.runs.items)
+    if change.operation == "create":
+        for key in set(t.linked_issue_ids):
+            issue = state.get_issue(key)
+            state.issues.items[key] = issue.model_copy(
+                update={
+                    "task_ids": [*issue.task_ids, t.task_id],
+                    "version": issue.version + 1,
+                }
+            )
+        state.issues.last_event_id = event.event_id
+    if change.dispatch:
+        d = change.dispatch
+        if d.dispatch_id in state.dispatches.items:
+            raise ValueError("duplicate dispatch")
+        state.dispatches.items[d.dispatch_id] = d
+        state.dispatches.last_event_id = event.event_id
+    if change.run:
+        state.runs.items[change.run.run_id] = change.run
+        state.runs.last_event_id = event.event_id
+    state.tasks.items[t.task_id] = t
+    state.tasks.last_event_id = event.event_id
+    state.event_count += 1
+    return change
 
 
 def apply_outer(state: Projection, event: StateEvent) -> Change:

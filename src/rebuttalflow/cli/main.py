@@ -14,6 +14,8 @@ from rebuttalflow.cli.draft_cmd import app as draft_app
 from rebuttalflow.cli.draft_cmd import audit_cmd, preview_cmd
 from rebuttalflow.cli.issue_cmd import app as issue_app
 from rebuttalflow.cli.review_cmd import app as review_app
+from rebuttalflow.cli.task_cmd import agents, digest_cmd
+from rebuttalflow.cli.task_cmd import app as task_app
 from rebuttalflow.controller.project import Project, StateError
 
 
@@ -88,6 +90,9 @@ app.add_typer(config_app, name="config")
 app.add_typer(state_app, name="state")
 app.add_typer(draft_app, name="draft")
 app.add_typer(review_app, name="review")
+app.add_typer(task_app, name="task")
+app.add_typer(agents, name="agent")
+app.command("digest")(digest_cmd)
 app.command("audit")(audit_cmd)
 app.command("preview")(preview_cmd)
 

@@ -9,14 +9,17 @@ from uuid import uuid4
 from pydantic import ValidationError
 
 from rebuttalflow.controller.artifacts import materialize
+from rebuttalflow.controller.experiment_files import project_files
 from rebuttalflow.models.config import ProjectConfig
 from rebuttalflow.models.events import StateEvent
 from rebuttalflow.state.errors import StateError, invalid_schema
 from rebuttalflow.state.event_log import append_event, create_log
+from rebuttalflow.state.experiment import ExperimentChange
 from rebuttalflow.state.locking import locked
 from rebuttalflow.state.outer import Change
 from rebuttalflow.state.snapshot import (
     Projection,
+    apply_experiment,
     apply_outer,
     clean_temp_files,
     replay,
@@ -100,6 +103,7 @@ class Project:
             yield state
 
     def _write_all(self, state: Projection) -> None:
+        project_files(self.workspace, state)
         if state.outer.last_event_id:
             materialize(self.workspace, state.outer)
         for name, snapshot in state.snapshots().items():
@@ -139,6 +143,37 @@ class Project:
             if change.issues:
                 write_snapshot(ws.state / "issues.json", state.issues)
             write_snapshot(ws.state / "outer.json", state.outer)
+
+    def experiment(
+        self,
+        state: Projection,
+        change: ExperimentChange,
+        actor: str,
+        reason: str,
+        *,
+        dry_run: bool = False,
+    ) -> None:
+        old = state.tasks.items.get(change.task.task_id)
+        event = StateEvent(
+            event_id="evt_" + uuid4().hex,
+            timestamp=datetime.now(UTC),
+            actor=actor,
+            reason=reason,
+            entity_type="task",
+            entity_id=change.task.task_id,
+            action=change.action(old),
+            old_state=old.status if old else None,
+            new_state=change.task.status,
+            payload=change.model_dump(mode="json"),
+        )
+        apply_experiment(state, event)
+        if not dry_run:
+            ws = self.workspace
+            append_event(ws.log, event)
+            project_files(ws, state, change)
+            for name, snapshot in state.snapshots().items():
+                if getattr(snapshot, "last_event_id", None) == event.event_id:
+                    write_snapshot(ws.state / name, snapshot)
 
     def rebuild(self, *, dry_run: bool = False) -> dict[str, object]:
         with self._locked(dry_run=dry_run):

@@ -99,9 +99,15 @@ def check_task(
     engineering_error: bool = False,
     requires_review: bool = False,
     next_protocol_version: int | None = None,
+    cancelled: bool = False,
 ) -> None:
     old = task.status
-    _guard("task", old, new, _TASK_EDGES.get(old, set()))
+    allowed = set(_TASK_EDGES.get(old, set()))
+    if requires_review and old in {"protocol_locked", "queued"}:
+        allowed.add("needs_human_review")
+    if cancelled and old == "queued":
+        allowed.add("aborted")
+    _guard("task", old, new, allowed)
     if new == TaskStatus.PROTOCOL_LOCKED:
         if task.human_approval.required_before_protocol_lock and not approval_recorded:
             raise InvalidStateTransitionError(

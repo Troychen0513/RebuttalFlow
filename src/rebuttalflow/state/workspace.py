@@ -13,6 +13,7 @@ DIRECTORIES = (
     "issues",
     "tasks",
     "runs",
+    "dispatches",
     "evidence",
     "claims",
     "results",
@@ -75,7 +76,7 @@ class Workspace:
         )
         atomic_write(
             self.root / ".gitignore",
-            "state/.lock\n*.tmp\nruns/*/artifacts/\ngpu_*.lock\n",
+            "state/.lock\nstate/task_*.lock\n*.tmp\nruns/*/artifacts/\ngpu_*.lock\nworktrees/\n",
         )
 
     def config(self) -> ProjectConfig:

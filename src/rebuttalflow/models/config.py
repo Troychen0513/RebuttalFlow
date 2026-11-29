@@ -43,8 +43,26 @@ class ResourceConfig(ConfigSection):
     allowed_gpu_ids: list[Annotated[int, Field(ge=0)]] = Field(default_factory=list)
 
 
+AdapterName = Literal["claude_code", "codex", "manual", "mock"]
+Role = Literal["triage", "coding", "repair", "author", "critic"]
+
+
+def _binaries() -> dict[AdapterName, str]:
+    return {"claude_code": "claude", "codex": "codex"}
+
+
+class AgentsConfig(ConfigSection):
+    default_adapter: AdapterName = "manual"
+    roles: dict[Role, AdapterName] = Field(default_factory=dict)
+    binaries: dict[AdapterName, Text] = Field(default_factory=_binaries)
+    allowed_binaries: list[Text] = Field(default_factory=lambda: ["claude", "codex"])
+    timeout_seconds: float = Field(default=600, gt=0, allow_inf_nan=False)
+    scrub_prefixes: list[Text] = Field(default_factory=list)
+
+
 class ProjectConfig(ConfigSection):
     project_name: Text
+    agents: AgentsConfig = Field(default_factory=AgentsConfig)
     venue: VenueConfig = Field(default_factory=VenueConfig)
     venue_suggestion: VenueConfig | None = None
     openreview: OpenReviewConfig = Field(default_factory=OpenReviewConfig)

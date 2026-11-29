@@ -56,7 +56,7 @@ class ProtocolSpec(Section):
 
 class BudgetSpec(Section):
     max_gpu_hours: float = Field(ge=0, allow_inf_nan=False)
-    max_wall_time_minutes: int = Field(gt=0)
+    max_wall_time_minutes: float = Field(gt=0, allow_inf_nan=False)
     max_retries: int = Field(ge=0)
     max_gpu_memory_gb: float = Field(ge=0, allow_inf_nan=False)
     gpu_count: int = Field(default=0, ge=0)
@@ -68,7 +68,7 @@ class TaskApprovalPolicy(Section):
 
 
 class TaskSpec(Section):
-    task_id: Text
+    task_id: str = Field(pattern="^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$")
     title: Text
     task_type: TaskType
     linked_issue_ids: list[Text] = Field(min_length=1)

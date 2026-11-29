@@ -1,6 +1,7 @@
 """Check actual imports, including local, relative and 'from package import module'."""
 
 import ast
+import sys
 from graphlib import TopologicalSorter
 from importlib.util import resolve_name
 from pathlib import Path
@@ -15,8 +16,24 @@ ALLOWED = {
     "outer_loop": {"outer_loop", "controller", "models"},
     "inner_loop": {"inner_loop", "controller", "models"},
     "publisher": {"publisher", "controller", "models"},
-    "cli": {"cli", "controller", "outer_loop", "inner_loop", "publisher"},
-    "mcp": {"mcp", "controller", "outer_loop", "inner_loop"},
+    "adapters": {"adapters", "models"},
+    "orchestrator": {
+        "orchestrator",
+        "controller",
+        "models",
+        "adapters",
+        "outer_loop",
+        "inner_loop",
+    },
+    "cli": {
+        "cli",
+        "controller",
+        "orchestrator",
+        "outer_loop",
+        "inner_loop",
+        "publisher",
+    },
+    "mcp": {"mcp", "controller", "orchestrator", "outer_loop", "inner_loop"},
 }
 
 
@@ -45,6 +62,8 @@ def violations(source, package):
             if parts[0] == "rebuttalflow":
                 if len(parts) < 2 or parts[1] not in ALLOWED[layer]:
                     yield f"line {node.lineno}: {layer} -> {name}"
+            elif layer == "adapters" and parts[0] not in sys.stdlib_module_names:
+                yield f"line {node.lineno}: forbidden adapter dependency {name}"
             elif layer == "models" and parts[0] not in {
                 "__future__",
                 "enum",
@@ -89,8 +108,14 @@ def test_internal_modules_are_acyclic():
     tuple(graph.static_order())  # raises CycleError with the offending import chain
 
 
-def test_phase1_has_no_publish_or_embedded_agent_entrypoint():
-    for package in ("publisher", "inner_loop", "mcp"):
+def test_phase2_has_no_publish_or_embedded_agent_entrypoint():
+    for package in (
+        "publisher",
+        "inner_loop/evidence",
+        "mcp",
+        "orchestrator/workflow.py",
+        "outer_loop/paper",
+    ):
         assert not (ROOT / package).exists()
     prohibited = {
         "post_note",
@@ -127,6 +152,10 @@ def test_phase1_has_no_publish_or_embedded_agent_entrypoint():
         ("controller", "import rebuttalflow.cli.main as cli"),
         ("outer_loop.triage", "from ...inner_loop import runner"),
         ("inner_loop", "from rebuttalflow import publisher"),
+        ("adapters", "from ..controller import project"),
+        ("adapters", "import langchain"),
+        ("orchestrator", "from ..publisher import submit"),
+        ("inner_loop", "from ..adapters import launcher"),
         ("cli", "from ..state.snapshot import write"),
         ("mcp", "from rebuttalflow.publisher import submit"),
     ],

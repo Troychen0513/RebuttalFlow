@@ -26,6 +26,13 @@ class RunStatus(StrEnum):
     NEEDS_HUMAN_REVIEW = "needs_human_review"
 
 
+class Gpu(BaseModel, extra="forbid"):
+    id: int = Field(ge=0)
+    model: Text
+    free_gb: float = Field(ge=0, allow_inf_nan=False)
+    driver: str | None = None
+
+
 class EnvInfo(BaseModel, extra="forbid"):
     schema_version: Literal["1.0"] = "1.0"
     python: Text
@@ -54,6 +61,10 @@ class RunManifest(BaseModel, extra="forbid"):
     status: RunStatus = RunStatus.CREATED
     auto_repair_record: dict[str, JsonValue] | None = None
     metrics_path: Text | None = None
+    failure_reason: str | None = None
+    gpu_hours: float = Field(default=0, ge=0, allow_inf_nan=False)
+    reserved_seconds: float = Field(default=0, ge=0, allow_inf_nan=False)
+    notices: list[str] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def ordered_times(self) -> Self:
