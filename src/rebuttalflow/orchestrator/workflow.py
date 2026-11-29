@@ -54,8 +54,17 @@ class WorkflowRunner:
         expected_version: int | None = None,
         with_repair: bool = False,
         response_only: bool = False,
+        author_snapshot: str | None = None,
     ) -> dict[str, Any]:
         def check_request(wf: Workflow) -> None:
+            if wf.author_forum and (
+                not author_snapshot or wf.author_snapshot != author_snapshot
+            ):
+                raise problem(
+                    "workflow",
+                    "Resume this private, design-only project with review codex and its original forum.",
+                    5,
+                )
             if expected_version is not None:
                 check_version(wf.version, expected_version, "workflow")
             if resume and wf.status == "new":
@@ -156,7 +165,11 @@ class WorkflowRunner:
             for i in issues
             if i.source_hash == entry.note_hashes.get(i.source_note_id)
         }:
-            bundle = show_review(self.p, None)
+            bundle: dict[str, Any] = (
+                {"snapshot_id": entry.snapshot_id}
+                if s.research.workflow.author_forum
+                else show_review(self.p, None)
+            )
             bundle["reviewers"] = entry.reviewers
             triage = proposal(
                 self.ctrl, "triage", "triage:" + entry.snapshot_id, bundle
@@ -187,7 +200,7 @@ class WorkflowRunner:
             )
         groups: dict[str, list[str]] = defaultdict(list)
         for i in issues:
-            if i.route == "empirical":
+            if i.route == "empirical" and not s.research.workflow.author_forum:
                 groups[i.cluster or i.id].append(i.id)
         task_ids: list[str] = []
         for keys in groups.values():
@@ -250,6 +263,8 @@ class WorkflowRunner:
                 i.id for i in issues if not s.issues.items[i.id].response_block_id
             ]
         s = self.ctrl.view()
+        if s.research.workflow.author_forum:
+            return {"next_action": "Independent Critic review of registered drafts"}
         report = audit(
             self.p, actor=self.intent.actor, reason=self.intent.reason, reuse=True
         )

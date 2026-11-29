@@ -1,4 +1,5 @@
 import hashlib
+import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
@@ -7,12 +8,15 @@ from uuid import uuid4
 from pydantic import ValidationError
 
 from rebuttalflow.adapters.agents import ADAPTERS
+from rebuttalflow.adapters.author_review import dispatch as dispatch_author_review
+from rebuttalflow.adapters.codex_json import preflight
 from rebuttalflow.controller.project import StateError
 from rebuttalflow.controller.workflow_ctrl import WorkflowControl
 from rebuttalflow.models.audit import Critique
 from rebuttalflow.models.dispatch import AgentDispatchRecord
 from rebuttalflow.models.issue import TriageProposal
 from rebuttalflow.models.response import DraftInput
+from rebuttalflow.outer_loop.drafting.author_review import official_context
 
 Proposal = TriageProposal | DraftInput | Critique
 
@@ -40,6 +44,29 @@ def proposal(
     """Reserve a handoff before launch. Never blindly repeat an ambiguous external call."""
     s = ctrl.view()
     wf = s.research.workflow
+    if wf.author_forum:
+        latest = s.outer.reviews[-1] if s.outer.reviews else None
+        if not (
+            latest
+            and latest.forum_id == wf.author_forum
+            and wf.author_snapshot == latest.snapshot_id == context.get("snapshot_id")
+            and wf.response_only
+        ):
+            raise pending(
+                "Review source changed or external processing was not authorized. Start a fresh review codex workspace."
+            )
+        context = {
+            k: v
+            for k, v in context.items()
+            if k in {"issues", "draft", "binding", "critique", "unanswered_issue_ids"}
+        }
+        context.update(official_context(ctrl.project))
+        if context["snapshot_id"] != wf.author_snapshot:
+            raise pending("Review snapshot changed while preparing the handoff")
+        context["character_limit"] = (
+            ctrl.project.validate_config().venue.character_limit
+            or latest.suggested_limit
+        )
     did = wf.handoffs.get(key)
     schema: type[Proposal]
     schema = (
@@ -52,7 +79,26 @@ def proposal(
     if not did:
         did = "dispatch_" + uuid4().hex
         cfg = ctrl.project.validate_config().agents
-        adapter = cfg.roles.get(role, cfg.default_adapter)
+        if wf.author_forum and (
+            cfg.binaries.get("codex") != "codex" or "codex" not in cfg.allowed_binaries
+        ):
+            raise pending(
+                "The private review workflow requires the allowlisted codex CLI"
+            )
+        if wf.author_forum:
+            try:
+                preflight()
+            except (ValueError, OSError, subprocess.SubprocessError) as exc:
+                raise StateError(
+                    "codex_unavailable",
+                    "codex",
+                    str(exc),
+                    "Use a normal macOS terminal with Codex signed in via ChatGPT, then rerun review codex.",
+                    5,
+                ) from exc
+        adapter = (
+            "codex" if wf.author_forum else cfg.roles.get(role, cfg.default_adapter)
+        )
         updates: dict[str, object] = {"handoffs": {**wf.handoffs, key: did}}
         if not review:
             updates.update(
@@ -80,7 +126,13 @@ def proposal(
         )
         cwd = archive / "work"
         started = datetime.now(UTC)
-        code, status = ADAPTERS[adapter].execute(cfg, cwd, archive)
+        code: int | None
+        if wf.author_forum:
+            code, status = dispatch_author_review(
+                role, context, cwd, archive, cfg.timeout_seconds
+            )
+        else:
+            code, status = ADAPTERS[adapter].execute(cfg, cwd, archive)
         output = cwd / "proposal.json"
         violations = [
             p.name

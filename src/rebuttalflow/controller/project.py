@@ -49,10 +49,13 @@ class Project:
         self.workspace = Workspace(project_dir.resolve())
         self.lock_timeout = lock_timeout
 
-    def init(self, *, dry_run: bool = False) -> dict[str, object]:
+    def init(
+        self, *, dry_run: bool = False, forum_id: str | None = None
+    ) -> dict[str, object]:
         ws = self.workspace
         try:
             config = ProjectConfig(project_name=ws.project_dir.name or "project")
+            config.openreview.forum_id = forum_id
         except ValidationError as exc:
             raise invalid_schema(exc, "config") from exc
         ws.prepare(dry_run=dry_run)

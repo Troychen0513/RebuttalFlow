@@ -1,9 +1,13 @@
+import json
+import sys
 from pathlib import Path
 
 import typer
 
 from rebuttalflow.cli.common import Options
+from rebuttalflow.cli.publish_cmd import dry_submission
 from rebuttalflow.controller.reviews import Reviews
+from rebuttalflow.orchestrator.author_forum import pause, run_author_forum
 from rebuttalflow.outer_loop.drafting import show_review
 from rebuttalflow.outer_loop.ingestion import (
     LocalJsonReviewSource,
@@ -13,6 +17,61 @@ from rebuttalflow.outer_loop.ingestion import (
 from rebuttalflow.outer_loop.ingestion.author import AuthorReviewSource, forum_id
 
 app = typer.Typer(help="Sync author-visible, public or local review snapshots.")
+
+
+def require_terminal() -> None:
+    if not sys.stdin.isatty() or not sys.stderr.isatty():
+        raise pause("Human review requires your personal interactive terminal")
+
+
+def human_confirm(question: str, contents: object) -> None:
+    require_terminal()
+    typer.echo(json.dumps(contents, ensure_ascii=True, indent=2), err=True)
+    if not typer.confirm(question, default=False, err=True):
+        raise pause("Not authorized; stopped at the human review gate")
+
+
+@app.command("codex")
+def codex_cmd(
+    ctx: typer.Context,
+    forum: str,
+    actor: str = typer.Option(
+        ..., help="Your named human identity, e.g. human:author."
+    ),
+    review_invitation: str | None = None,
+) -> None:
+    """Read official reviews with your author login; plan, draft and critique. Never post."""
+    opts: Options = ctx.obj
+    fid = forum_id(forum)
+    if opts.dry_run:
+        opts.emit(
+            {
+                "forum": fid,
+                "dry_run": True,
+                "network_accessed": False,
+                "roles": ["planner", "author", "critic"],
+                "experiments": "design only",
+                "latex": False,
+                "submit": "dry-run only",
+            }
+        )
+        return
+    require_terminal()
+    opts.emit(
+        run_author_forum(
+            opts.project,
+            fid,
+            actor,
+            lambda: fetch(
+                opts.project,
+                AuthorReviewSource(review_invitation),
+                forum_id=fid,
+                reason="Author login, read only",
+            ),
+            human_confirm,
+            dry_submission,
+        )
+    )
 
 
 @app.command()

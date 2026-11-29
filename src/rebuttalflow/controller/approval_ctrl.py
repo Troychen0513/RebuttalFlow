@@ -8,6 +8,7 @@ from uuid import uuid4
 from pydantic import ValidationError
 
 from rebuttalflow.controller.artifacts import read_raw, workspace_file
+from rebuttalflow.controller.author_routes import REPLY_FIELDS, active, literal_groups
 from rebuttalflow.controller.project import Project, StateError
 from rebuttalflow.controller.responses import AuditInput, Responses, review_basis
 from rebuttalflow.controller.reviews import invitation_text_limit
@@ -73,6 +74,12 @@ class Approvals:
             raise gate(
                 "Configured invitation not present in the current forum snapshot"
             )
+        private = s.research.workflow.author_forum is not None
+        if private and (
+            s.research.workflow.author_snapshot != entry.snapshot_id
+            or s.research.workflow.author_forum != entry.forum_id
+        ):
+            raise gate("The author-approved review snapshot has changed")
         fields = invitations[0]
         for key in ("edit", "note", "content"):
             child = fields.get(key)
@@ -95,6 +102,37 @@ class Approvals:
                     "Reviewer does not identify a single current official review"
                 )
             replyto = notes.pop()
+        if private:
+            inv = invitations[0]
+            if not active(inv):
+                raise gate(
+                    "Response invitation is not active in the archived venue rules"
+                )
+            if route.content_field.casefold() not in REPLY_FIELDS:
+                raise gate(
+                    "Select an author response field, not an Official Review field"
+                )
+            for field, expected in (("replyto", replyto), ("forum", entry.forum_id)):
+                constraint = inv["edit"]["note"].get(field)
+                literal = (
+                    constraint.get("const")
+                    if isinstance(constraint, dict)
+                    else constraint
+                )
+                if literal is not None and literal != expected:
+                    raise gate("Response invitation targets a different " + field)
+            edit = inv["edit"]
+            for field, spec, chosen in (
+                ("signatures", edit, route.signatures),
+                ("signatures", edit["note"], route.signatures),
+                ("readers", edit["note"], route.readers),
+                ("writers", edit["note"], route.writers),
+            ):
+                fixed = literal_groups(spec.get(field))
+                if fixed and set(fixed) != set(chosen):
+                    raise gate(
+                        "Configured " + field + " differ from the archived invitation"
+                    )
         if (
             not venue.verified_by_human
             or venue.character_limit is None
@@ -117,6 +155,7 @@ class Approvals:
             and r.pdf_hash == pdf
             and r.snapshot_id == entry.snapshot_id
             and r.context_hash == review_basis(s, block)
+            and (not private or r.verdict == "accept")
             for r in s.outer.audit.critic_reviews
         ):
             raise gate("Run draft review for the current response and review snapshot")
@@ -142,6 +181,7 @@ class Approvals:
         minutes: int,
         *,
         dry_run: bool = False,
+        reviewed: Ticket | None = None,
     ) -> Ticket:
         if (
             not actor.startswith("human:")
@@ -174,6 +214,7 @@ class Approvals:
                 raise gate("All mapped issues must be audited")
             now = datetime.now(UTC)
             ticket = Ticket(
+                dry_run_only=s.research.workflow.author_forum is not None,
                 approval_id="approval_" + uuid4().hex,
                 target_forum=edit.note.forum,
                 target_note_type=kind,
@@ -187,6 +228,20 @@ class Approvals:
                 draft_version=d.version,
                 payload=edit,
             )
+            if reviewed and (
+                ticket.payload,
+                ticket.content_hash,
+                ticket.pdf_hash,
+                ticket.draft_version,
+                ticket.target_note_type,
+            ) != (
+                reviewed.payload,
+                reviewed.content_hash,
+                reviewed.pdf_hash,
+                reviewed.draft_version,
+                reviewed.target_note_type,
+            ):
+                raise gate("Target or response changed after the human preview")
             if not dry_run:
                 self.project.approval(s, ticket, actor, reason)
             return ticket
@@ -198,12 +253,29 @@ class Approvals:
         self.project.approval(s, ticket, "publisher", reason)
         return ticket
 
+    def retire_expired_previews(self) -> None:
+        """Allow a paused private workflow to ask for fresh approval, never a live renewal."""
+        with self.project.session(write=True) as state:
+            for ticket in list(state.approvals.items.values()):
+                if (
+                    ticket.dry_run_only
+                    and ticket.status == "ready"
+                    and datetime.now(UTC) >= ticket.expires_at
+                ):
+                    self.update(
+                        state, ticket, "Expired dry-run approval", status="invalidated"
+                    )
+
     def verify(self, s: Projection, aid: str, *, dry_run: bool) -> Ticket:
         t = s.approvals.items.get(aid)
         if not t or t.status != "ready" or t.used:
             raise gate(
                 f"Approval is {t.status if t else 'unknown'}; not available for submission"
             )
+        if not dry_run and (
+            t.dry_run_only or s.research.workflow.author_forum is not None
+        ):
+            raise gate("Private review workflow approvals are dry-run only")
         if not dry_run and (
             t.approved_by == DEMO_ACTOR or t.target_forum == DEMO_FORUM
         ):

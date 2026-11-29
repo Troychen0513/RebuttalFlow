@@ -2,6 +2,46 @@
 
 RebuttalFlow is an external, file-first research harness. People and external coding agents use the same CLI; no model runtime or publishing credentials are required. Phase 1 ends with a local preview, not a submission.
 
+## Respond to an author-visible OpenReview forum
+
+From a **personal macOS terminal**, sign in to Codex CLI with your ChatGPT account
+and install the OpenReview reader (`python -m pip install -e '.[openreview]'`).
+Choose a **new directory outside Git**; this is where private material will stay.
+
+```sh
+rebuttal --project-dir "$HOME/rebuttal-private/my-paper" review codex \
+  'https://openreview.net/forum?id=YOUR_FORUM_ID#discussion' --actor human:YOUR_NAME
+```
+
+1. Sign in to OpenReview at the terminal prompt (including MFA when requested).
+   The harness reads only what your account can see. It archives the forum locally,
+   then closes the session. No exporting reviews or pasting credentials into chat.
+   Use `--review-invitation ID` for a nonstandard official review invitation.
+2. Inspect the exact official-review prose selected for external processing.
+   Confirm **only if your venue and confidentiality obligations permit it**.
+   Ratings, reviewer signatures, restricted/unknown fields, discussion, and historical
+   rebuttals are not forwarded. Free text itself can still be identifying.
+3. Codex proposes quote-anchored issues and experiment designs. After your confirmation,
+   separate Author and Critic sessions draft and check one letter per reviewer, with
+   at most one revision each (at most `1 + 4 × reviewers` subscription calls).
+   These are **designs, not results**: no paper repository, GPU job, LaTeX or PDF is used.
+4. Verify the proposed invitation, visibility and character limit when unambiguous.
+   Otherwise the letters and critiques remain available: verify `openreview.targets`
+   and venue rules in `.rebuttal/config.yaml` (see the approval section below), then
+   rerun the same command. A missing or expired rebuttal invitation is **not** replaced
+   with a fabricated route for a historical paper.
+5. Review each exact payload before its **local submission dry-run**. Tickets from
+   this workspace cannot be used with `submit --live`. This preflight checks the
+   archived rules and binding; it is not confirmation that the server would accept a post.
+
+Rerun with the same directory and forum to use the pinned snapshot and completed
+handoffs. To process updated reviews, use a new private directory. Drafts are in
+`.rebuttal/drafts/`, Critic reports in `.rebuttal/audits/`, and the quoted issues
+and designs are available with `issue list` / `issue show`. Use `preview` after a
+passing audit to see the exact text. Keep the workspace and any redirected output
+private. Adding the **global** `--dry-run` before `review codex` only prints a plan:
+it does not sign in, send data, create a directory or run a model.
+
 ## Run a Codex rehearsal
 
 ```sh

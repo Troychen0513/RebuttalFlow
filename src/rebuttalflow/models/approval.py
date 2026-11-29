@@ -50,6 +50,7 @@ class NoteEdit(BaseModel, extra="forbid"):
 
 
 class Ticket(ApprovalRecord):
+    dry_run_only: bool = False
     approval_id: str = Field(pattern=r"^approval_[0-9a-f]{32}$")
     target_reviewer: Text
     draft_version: int = Field(ge=1)
