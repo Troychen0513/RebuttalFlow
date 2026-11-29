@@ -55,6 +55,9 @@ def context(project: Project, *, dry_run: bool = False) -> dict[str, Any]:
     entry, data, issues, evidence, versions = Responses(project).context(
         dry_run=dry_run
     )
+    with project.session(dry_run=dry_run) as state:
+        paper = state.research.builds[-1] if state.research.builds else None
+        claims = state.research.claims
     return {
         "snapshot_id": entry.snapshot_id,
         "reviews": [
@@ -68,4 +71,6 @@ def context(project: Project, *, dry_run: bool = False) -> dict[str, Any]:
         "issues": [export_issue(i) for i in issues],
         "validated_evidence": evidence,
         "block_versions": versions,
+        "paper": paper.model_dump(mode="json") if paper else None,
+        "claims": {k: c.model_dump(mode="json") for k, c in claims.items()},
     }

@@ -27,3 +27,25 @@ class Evidence(BaseModel, extra="forbid"):
     validation_report: dict[str, JsonValue] = Field(default_factory=dict)
     artifact_paths: list[Text] = Field(default_factory=list)
     human_verified: bool = False
+
+
+class Observation(BaseModel, extra="forbid"):
+    baseline: Text
+    variable: Text
+    seed: int = Field(strict=True)
+    precision: Text
+    fixed_variables: list[Text]
+    protocol_deviation: str | None
+    metrics: dict[Text, Annotated[float, Field(strict=True, allow_inf_nan=False)]]
+
+
+class Measurements(BaseModel, extra="forbid"):
+    observations: list[Observation] = Field(min_length=1)
+
+
+class EvidenceRecord(Evidence):
+    evidence_id: str = Field(pattern="^E[0-9]{3,}$")
+    version: int = Field(default=1, ge=1)
+    interpretation: str
+    markdown_table: str
+    latex_table: str

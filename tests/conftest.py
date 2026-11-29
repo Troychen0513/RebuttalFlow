@@ -1,6 +1,8 @@
+import json
 import os
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 import yaml
@@ -12,12 +14,106 @@ from rebuttalflow.models.run import Gpu
 from rebuttalflow.models.task import TaskSpec
 from rebuttalflow.orchestrator.task_flow import TaskFlow
 
+GOLDEN = Path(__file__).parent / "fixtures/golden_rebuttal"
+
+
+@pytest.fixture
+def golden(project, tmp_path, monkeypatch):
+    """Installed CLI workers, local Git sources and a stand-in latexmk executable."""
+    paper = tmp_path / "paper"
+    paper.mkdir()
+    (paper / "main.tex").write_text(
+        r"\documentclass{article}\newcommand{\rev}[1]{#1}\begin{document}"
+        r"\section{Introduction}\section{Method}\label{sec:method}\rev{Toy}"
+        r"\begin{table}\caption{Toy gain}\label{tab:toy}\end{table}\end{document}"
+    )
+    for args in (
+        ["init", "-q"],
+        ["add", "main.tex"],
+        [
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=test@local",
+            "commit",
+            "-qm",
+            "paper",
+        ],
+    ):
+        subprocess.run(
+            ["git", "-C", str(paper), *args], capture_output=True, check=True
+        )
+    fake = tmp_path / "fake-worker"
+    fake.write_text(
+        f"#!{sys.executable}\nimport runpy\nrunpy.run_path({str(GOLDEN / 'worker.py')!r},run_name='__main__')\n"
+    )
+    fake.chmod(0o700)
+    latex = tmp_path / "latexmk"
+    latex.write_text(
+        f"#!{sys.executable}\nimport sys\nfrom pathlib import Path\no=Path(next(a.split('=',1)[1] for a in sys.argv if a.startswith('-outdir=')))\nn=Path(sys.argv[-1]).stem\n(o/(n+'.pdf')).write_bytes(b'%PDF-1.4 offline test fixture')\n(o/(n+'.aux')).write_text("
+        + repr(
+            "\\newlabel{sec:method}{{2}{1}{Method}{section.2}{}}\n\\newlabel{tab:toy}{{1}{2}{}{table.1}{}}\n"
+        )
+        + ")\nprint('offline compiler')\n"
+    )
+    latex.chmod(0o700)
+    monkeypatch.setenv("PATH", str(tmp_path) + os.pathsep + os.environ["PATH"])
+    cfg = project.validate_config()
+    cfg.paths.code_root = cfg.paths.paper_root = "paper"
+    cfg.paths.main_tex = "main.tex"
+    cfg.agents.default_adapter = "mock"
+    cfg.agents.binaries["mock"] = str(fake)
+    cfg.agents.allowed_binaries.append(str(fake))
+    (project.workspace.root / "config.yaml").write_text(
+        yaml.safe_dump(cfg.model_dump(mode="json"))
+    )
+    return project
+
 
 @pytest.fixture
 def project(tmp_path):
     result = Project(tmp_path, lock_timeout=0.25)
     result.init()
     return result
+
+
+@pytest.fixture
+def attempt(lab):
+    """Run a CPU task via the external fake worker, not by editing snapshots."""
+
+    def execute(key, *, kind="valid"):
+        spec = lab.spec(key, gpu_count=0)
+        spec.protocol.dataset.checksum = "fixture-v1"
+        spec.protocol.seeds = [1, 2, 3]
+        rows = [
+            {
+                "baseline": "base",
+                "variable": "model",
+                "seed": seed,
+                "precision": "fp32",
+                "fixed_variables": ["batch_size=8"],
+                "protocol_deviation": None,
+                "metrics": {"gain": seed - 2},
+            }
+            for seed in (1, 2, 3)
+        ]
+        if kind == "missing_seed":
+            rows.pop()
+        if kind == "nan":
+            rows[-1]["metrics"]["gain"] = float("nan")
+        raw = json.dumps({"observations": rows})
+        code = (
+            "pass"
+            if kind == "no_file"
+            else f"import os;from pathlib import Path;Path(os.environ['REBUTTAL_METRICS_PATH']).write_text({raw!r})"
+        )
+        lab.agent(f"Path('experiment.py').write_text({code!r})")
+        t = lab.flow.tasks.create("R2-W1", spec, lab.user)
+        t = lab.flow.approve(t, lab.user)
+        lab.flow.dispatch(t, lab.user)
+        return lab.flow.run(lab.flow.tasks.get(key), lab.user)
+
+    return execute
 
 
 @pytest.fixture

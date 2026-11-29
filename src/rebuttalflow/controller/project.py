@@ -9,7 +9,8 @@ from uuid import uuid4
 from pydantic import ValidationError
 
 from rebuttalflow.controller.artifacts import materialize
-from rebuttalflow.controller.experiment_files import project_files
+from rebuttalflow.controller.experiment_files import project_files, write
+from rebuttalflow.controller.research_files import research_files
 from rebuttalflow.models.config import ProjectConfig
 from rebuttalflow.models.events import StateEvent
 from rebuttalflow.state.errors import StateError, invalid_schema
@@ -17,10 +18,12 @@ from rebuttalflow.state.event_log import append_event, create_log
 from rebuttalflow.state.experiment import ExperimentChange
 from rebuttalflow.state.locking import locked
 from rebuttalflow.state.outer import Change
+from rebuttalflow.state.research import ResearchChange
 from rebuttalflow.state.snapshot import (
     Projection,
     apply_experiment,
     apply_outer,
+    apply_research,
     clean_temp_files,
     replay,
     stale_snapshots,
@@ -103,6 +106,7 @@ class Project:
             yield state
 
     def _write_all(self, state: Projection) -> None:
+        research_files(self.workspace, state.research)
         project_files(self.workspace, state)
         if state.outer.last_event_id:
             materialize(self.workspace, state.outer)
@@ -175,6 +179,53 @@ class Project:
                 if getattr(snapshot, "last_event_id", None) == event.event_id:
                     write_snapshot(ws.state / name, snapshot)
 
+    def research(
+        self,
+        s: Projection,
+        c: ResearchChange,
+        actor: str,
+        reason: str,
+        *,
+        dry_run: bool = False,
+    ) -> None:
+        event = StateEvent(
+            event_id="evt_" + uuid4().hex,
+            timestamp=datetime.now(UTC),
+            actor=actor,
+            reason=reason,
+            entity_type="research",
+            entity_id="workspace",
+            action="update",
+            old_state=s.research.last_event_id,
+            new_state=c.operation,
+            payload=c.model_dump(mode="json"),
+        )
+        try:
+            apply_research(s, event)
+        except ValueError as exc:
+            raise StateError(
+                "invalid_research_change",
+                c.operation,
+                str(exc),
+                "Inspect current records and revise the proposal.",
+                3,
+            ) from exc
+        if not dry_run:
+            append_event(self.workspace.log, event)
+            if c.evidence or c.claim or c.build:
+                research_files(self.workspace, s.research)
+            if c.dispatch:
+                write(
+                    self.workspace,
+                    f"dispatches/{c.dispatch.dispatch_id}/manifest.json",
+                    c.dispatch.model_dump_json(indent=2) + "\n",
+                )
+            if s.outer.last_event_id == event.event_id:
+                materialize(self.workspace, s.outer, Change(operation="audit"))
+            for name, snapshot in s.snapshots().items():
+                if getattr(snapshot, "last_event_id", None) == event.event_id:
+                    write_snapshot(self.workspace.state / name, snapshot)
+
     def rebuild(self, *, dry_run: bool = False) -> dict[str, object]:
         with self._locked(dry_run=dry_run):
             state = replay(self.workspace.log)
@@ -192,5 +243,9 @@ class Project:
                 "issues": dict(Counter(i.status for i in state.issues.items.values())),
                 "tasks": dict(Counter(t.status for t in state.tasks.items.values())),
                 "runs": dict(Counter(r.status for r in state.runs.items.values())),
-                "evidence": {},
+                "evidence": dict(
+                    Counter(
+                        e.validation_status for e in state.research.evidence.values()
+                    )
+                ),
             }

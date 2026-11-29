@@ -15,3 +15,9 @@ class Claim(BaseModel, extra="forbid"):
     contradicting_evidence_ids: list[Text] = Field(default_factory=list)
     confidence_status: Text
     unverified_assumptions: list[Text] = Field(default_factory=list)
+
+
+class ClaimRecord(Claim):
+    claim_id: str = Field(pattern="^C[0-9]{3,}$")
+    version: int = Field(ge=1)
+    confirmed_by: str | None = None

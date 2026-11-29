@@ -17,6 +17,9 @@ class ResponseBlock(BaseModel, extra="forbid"):
     critic_report_path: Text | None = None
     audit_passed: bool = False
     approval_id: Text | None = None
+    pdf_hash: str | None = Field(default=None, pattern="^sha256:[0-9a-f]{64}$")
+    claim_ids: list[Text] = Field(default_factory=list)
+    no_evidence_reason: Text | None = None
 
 
 class DraftInput(BaseModel, extra="forbid"):
@@ -28,6 +31,9 @@ class DraftInput(BaseModel, extra="forbid"):
     evidence_ids: list[Text] = Field(default_factory=list)
     paper_edit_locations: list[Text] = Field(default_factory=list)
     text: Text
+    pdf_hash: str | None = Field(default=None, pattern="^sha256:[0-9a-f]{64}$")
+    claim_ids: list[Text] = Field(default_factory=list)
+    no_evidence_reason: Text | None = None
 
 
 class RegisteredDraft(ResponseBlock):

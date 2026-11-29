@@ -108,13 +108,10 @@ def test_internal_modules_are_acyclic():
     tuple(graph.static_order())  # raises CycleError with the offending import chain
 
 
-def test_phase2_has_no_publish_or_embedded_agent_entrypoint():
+def test_phase3_has_no_publish_or_embedded_agent_entrypoint():
     for package in (
         "publisher",
-        "inner_loop/evidence",
         "mcp",
-        "orchestrator/workflow.py",
-        "outer_loop/paper",
     ):
         assert not (ROOT / package).exists()
     prohibited = {

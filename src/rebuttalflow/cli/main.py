@@ -12,10 +12,14 @@ from typer.core import TyperGroup
 from rebuttalflow.cli.common import Options
 from rebuttalflow.cli.draft_cmd import app as draft_app
 from rebuttalflow.cli.draft_cmd import audit_cmd, preview_cmd
+from rebuttalflow.cli.evidence_cmd import app as evidence_app
+from rebuttalflow.cli.evidence_cmd import claims
 from rebuttalflow.cli.issue_cmd import app as issue_app
+from rebuttalflow.cli.paper_cmd import app as paper_app
 from rebuttalflow.cli.review_cmd import app as review_app
 from rebuttalflow.cli.task_cmd import agents, digest_cmd
 from rebuttalflow.cli.task_cmd import app as task_app
+from rebuttalflow.cli.workflow_cmd import app as workflow_app
 from rebuttalflow.controller.project import Project, StateError
 
 
@@ -86,6 +90,10 @@ app = typer.Typer(
 config_app = typer.Typer()
 state_app = typer.Typer()
 app.add_typer(issue_app, name="issue")
+app.add_typer(evidence_app, name="evidence")
+app.add_typer(claims, name="claim")
+app.add_typer(paper_app, name="paper")
+app.add_typer(workflow_app, name="workflow")
 app.add_typer(config_app, name="config")
 app.add_typer(state_app, name="state")
 app.add_typer(draft_app, name="draft")

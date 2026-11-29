@@ -83,7 +83,14 @@ class Tasks:
             with locked(self.path(f"state/task_{t.task_id}.lock"), 0):
                 yield
 
-    def create(self, issue: str, spec: TaskSpec | None, intent: Intent) -> TaskRecord:
+    def create(
+        self,
+        issue: str,
+        spec: TaskSpec | None,
+        intent: Intent,
+        *,
+        linked: list[str] | None = None,
+    ) -> TaskRecord:
         with self.project.session(write=True, dry_run=intent.dry) as s:
             if spec is None:
                 source = s.get_issue(issue)
@@ -92,7 +99,7 @@ class Tasks:
                     {
                         "task_id": key,
                         "title": source.summary,
-                        "linked_issue_ids": [issue],
+                        "linked_issue_ids": linked or [issue],
                         "task_type": "empirical",
                         "objective": source.concern,
                         "hypothesis": "TODO",

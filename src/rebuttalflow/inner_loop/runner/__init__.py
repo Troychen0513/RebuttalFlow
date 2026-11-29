@@ -1,3 +1,4 @@
+import hashlib
 import json
 import math
 import platform
@@ -131,6 +132,8 @@ def outcome(root: Path, run: RunManifest, code: int | None, status: str) -> RunM
             else None,
             "gpu_hours": account(run, now),
             "metrics_path": f"runs/{run.run_id}/metrics.json",
+            "metrics_sha256": "sha256:"
+            + hashlib.sha256(metrics.read_bytes()).hexdigest(),
             "notices": notices,
         }
     )

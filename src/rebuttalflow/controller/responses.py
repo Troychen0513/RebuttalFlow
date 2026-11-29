@@ -1,17 +1,21 @@
 import re
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from pydantic import ValidationError
 
 from rebuttalflow.controller.artifacts import draft_name, read_raw, workspace_file
+from rebuttalflow.controller.evidence_ctrl import current
+from rebuttalflow.controller.paper_ctrl import intact
 from rebuttalflow.controller.project import Project, StateError
 from rebuttalflow.controller.reviews import check_version, invalid, latest
 from rebuttalflow.models.audit import AuditReport
+from rebuttalflow.models.claim import ClaimRecord
 from rebuttalflow.models.config import VenueConfig
 from rebuttalflow.models.evidence import Evidence
 from rebuttalflow.models.issue import IssueStatus
+from rebuttalflow.models.paper import PaperBuild
 from rebuttalflow.models.response import DraftInput, RegisteredDraft
 from rebuttalflow.models.review import ArchiveEntry, ReviewData
 from rebuttalflow.state.outer import Change, VersionedIssue
@@ -26,13 +30,30 @@ class AuditInput:
     drafts: list[RegisteredDraft]
     files: dict[str, str | None]
     evidence: dict[str, Evidence]
+    strict_research: bool = False
+    build: PaperBuild | None = None
+    pdf_intact: bool = False
+    claims: dict[str, ClaimRecord] = field(default_factory=dict)
 
 
 class Responses:
     def __init__(self, project: Project):
         self.project = project
 
-    def _evidence(self) -> dict[str, Evidence]:
+    def _strict(self, s: Projection) -> bool:
+        return bool(
+            s.research.last_event_id
+            or self.project.validate_config().paths.main_tex
+            or s.tasks.items
+        )
+
+    def _evidence(self, s: Projection) -> dict[str, Evidence]:
+        if self._strict(s):
+            return {
+                k: e
+                for k, e in s.research.evidence.items()
+                if current(self.project.workspace, s, e)
+            }
         root = workspace_file(self.project.workspace, "evidence")
         result = {}
         for path in sorted(root.glob("E*/evidence.json")):
@@ -84,7 +105,7 @@ class Responses:
                 eligible,
                 {
                     k: v
-                    for k, v in self._evidence().items()
+                    for k, v in self._evidence(state).items()
                     if k in ids and v.validation_status == "validated"
                 },
                 {k: d.version for k, d in state.outer.drafts.items()},
@@ -203,13 +224,18 @@ class Responses:
                 )
             except UnicodeError:
                 files[draft.block_id] = None
+        build = state.research.builds[-1] if state.research.builds else None
         return AuditInput(
             self.project.validate_config().venue,
             entry,
             state.issues.items,
             list(state.outer.drafts.values()),
             files,
-            self._evidence(),
+            self._evidence(state),
+            self._strict(state),
+            build,
+            bool(build and intact(self.project.workspace, build)),
+            state.research.claims,
         )
 
     def audit(
@@ -219,9 +245,12 @@ class Responses:
         reason: str,
         *,
         dry_run: bool = False,
+        reuse: bool = False,
     ) -> AuditReport:
         with self.project.session(write=True, dry_run=dry_run) as state:
             report = checker(self._inputs(state))
+            if reuse and state.outer.audit == report:
+                return report
             changes = []
             for i in state.issues.items.values():
                 if (

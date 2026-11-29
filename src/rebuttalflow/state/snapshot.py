@@ -17,6 +17,7 @@ from rebuttalflow.state.event_log import corrupt, read_events
 from rebuttalflow.state.experiment import ExperimentChange, TaskRecord
 from rebuttalflow.state.machines import PAUSED, check_issue
 from rebuttalflow.state.outer import Change, OuterState, VersionedIssue
+from rebuttalflow.state.research import ResearchChange, ResearchState
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -29,6 +30,7 @@ class Snapshot(BaseModel, Generic[T], extra="forbid"):
 
 @dataclass
 class Projection:
+    research: ResearchState = field(default_factory=ResearchState)
     issues: Snapshot[VersionedIssue] = field(default_factory=Snapshot[VersionedIssue])
     tasks: Snapshot[TaskRecord] = field(default_factory=Snapshot[TaskRecord])
     dispatches: Snapshot[AgentDispatchRecord] = field(
@@ -44,6 +46,7 @@ class Projection:
     def snapshots(self) -> dict[str, BaseModel]:
         return {
             "issues.json": self.issues,
+            **({"research.json": self.research} if self.research.last_event_id else {}),
             "tasks.json": self.tasks,
             **(
                 {"dispatches.json": self.dispatches}
@@ -183,6 +186,8 @@ def replay(log: Path) -> Projection:
                 apply_outer(state, event)
             elif event.entity_type == "task":
                 apply_experiment(state, event)
+            elif event.entity_type == "research":
+                apply_research(state, event)
             else:
                 state.apply(event)
         except ValidationError as exc:
@@ -192,6 +197,49 @@ def replay(log: Path) -> Projection:
         except (StateError, ValueError) as exc:
             raise corrupt(log, line, str(exc)) from exc
     return state
+
+
+def apply_research(s: Projection, event: StateEvent) -> ResearchChange:
+    change = ResearchChange.model_validate(event.payload)
+    if (
+        event.old_state != s.research.last_event_id
+        or event.new_state != change.operation
+        or event.action != "update"
+    ):
+        raise ValueError("inconsistent research event envelope")
+    change.apply(s.research, s.tasks.items, s.runs.items, event.actor)
+    if change.dispatch:
+        d = change.dispatch
+        if d.dispatch_id in s.dispatches.items or d.target_entity_type != "workflow":
+            raise ValueError("invalid workflow dispatch")
+        s.dispatches.items[d.dispatch_id] = d
+        s.dispatches.last_event_id = event.event_id
+    if change.evidence and change.operation == "validate":
+        e = change.evidence
+        for key in e.issue_ids:
+            issue = s.get_issue(key)
+            s.issues.items[key] = issue.model_copy(
+                update={
+                    "evidence_ids": [*issue.evidence_ids, e.evidence_id],
+                    "version": issue.version + 1,
+                }
+            )
+        s.issues.last_event_id = event.event_id
+    if (change.evidence or change.claim or change.build) and s.outer.audit:
+        s.outer.audit = None
+        s.outer.last_event_id = event.event_id
+        for key, draft in s.outer.drafts.items():
+            s.outer.drafts[key] = draft.model_copy(update={"audit_passed": False})
+        for key, issue in s.issues.items.items():
+            if issue.status == IssueStatus.AUDITED:
+                check_issue(issue.status, IssueStatus.DRAFTED)
+                s.issues.items[key] = issue.model_copy(
+                    update={"status": IssueStatus.DRAFTED, "version": issue.version + 1}
+                )
+                s.issues.last_event_id = event.event_id
+    s.research.last_event_id = event.event_id
+    s.event_count += 1
+    return change
 
 
 def apply_experiment(state: Projection, event: StateEvent) -> ExperimentChange:

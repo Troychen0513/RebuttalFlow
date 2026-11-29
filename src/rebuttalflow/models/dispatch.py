@@ -8,7 +8,7 @@ class AgentDispatchRecord(BaseModel, extra="forbid"):
     dispatch_id: str = Field(pattern="^dispatch_[a-f0-9]{32}$")
     role: Literal["triage", "coding", "repair", "author", "critic"]
     adapter: Literal["claude_code", "codex", "manual", "mock"]
-    target_entity_type: Literal["task"] = "task"
+    target_entity_type: Literal["task", "workflow"] = "task"
     target_entity_id: str
     working_dir: str
     context_bundle_path: str
@@ -19,3 +19,4 @@ class AgentDispatchRecord(BaseModel, extra="forbid"):
     status: Literal["succeeded", "failed", "timed_out", "rejected_by_guard"]
     diff_summary: list[str]
     guard_violations: list[str]
+    proposal_sha256: str | None = None

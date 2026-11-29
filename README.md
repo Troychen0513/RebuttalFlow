@@ -21,7 +21,7 @@ Run these commands from the paper directory, or put `--project-dir PATH` before 
 5. `rebuttal --json draft generate` exports the read-only author context. Register an external [draft proposal](tests/fixtures/golden_rebuttal/draft.json) with `rebuttal draft generate --file draft.json --expected-version 0 --actor agent:author --reason 'Initial response'`. Use one stable block per reviewer or `general`. Supply current versions of every added, retained or removed issue. Updates also require the current block version, returned in the author context.
 6. `rebuttal audit` (alias `draft audit`) writes Markdown and JSON findings. Exit 4 means at least one rule failed. Revise and re-register the draft, then rerun the audit. `rebuttal --json preview` rechecks current inputs and exports the exact registered text for human review; redirect stdout to save the bundle.
 
-Local evidence records are read from `.rebuttal/evidence/E###/evidence.json`; only validated records may be cited. Character limits count Unicode code points. Structural-reference checks do not establish that a numbered figure exists. Anonymity scanning does not replace human review.
+Standalone Phase 1 projects retain their original file-based citation checks. Once a task, paper or research workflow is registered, a hand-written `evidence.json` is not a valid source: the event log, run archives and metric hashes must agree. Character limits count Unicode code points. Anonymity scanning does not replace human review.
 
 ## Run a local experiment
 
@@ -36,3 +36,21 @@ Phase 2 runs on POSIX with Git. Configure `paths.code_root` to point at the root
 Each run and dispatch has its own archive; code patches, logs and failed attempts are retained. Worker environments use a temporary home and TMPDIR. Only the selected agent's dedicated API key (`CODEX_API_KEY` or `ANTHROPIC_API_KEY`) may pass through, subject to `agents.scrub_prefixes`; experiments receive neither. Worktrees and post-run path checks are not an OS security sandbox. Use trusted local executables and repositories; run hostile code under a separate OS identity without credentials or access to the harness state.
 
 The tests in `tests/integration/test_experiment_cli.py` exercise the full CLI using real subprocesses, temporary Git repositories and fake GPUs without model calls.
+
+## Advance a rebuttal to local preview
+
+From an initialized project, run `rebuttal --json workflow run --local forum.json`. Each invocation advances to a human gate (exit 5), a failed check (exit 4), or the local preview (exit 0). Inspect `workflow status`, perform the indicated action with the reported version, then use `workflow resume`. A single workflow owns one project. Repair dispatches require opting in with `--with-repair` when starting it.
+
+Triage and author workers receive a bounded context and an output schema in a scratch directory, not the paper repository. In manual mode place `proposal.json` at the indicated path. Each coding task still uses its own Git worktree. Empirical issues in the same cluster share a task draft; edit its scientific protocol before human approval. A resumed workflow reconciles committed records rather than restarting a run or reimporting its proposal. If an external worker's outcome is unknown, the harness asks for inspection rather than silently relaunching it.
+
+**Measurements.** Write a JSON object with an `observations` array to `REBUTTAL_METRICS_PATH`. Each row describes one member of the approved baseline, variable and seed product. For example:
+
+```json
+{"observations":[{"baseline":"reference","variable":"toy_scaling","seed":7,"precision":"fp64","fixed_variables":["batch=1"],"protocol_deviation":null,"metrics":{"gain":-0.25}}]}
+```
+
+`evidence validate TASK` includes all attempts at that protocol, including failed runs. Incomplete, duplicate, nonfinite, incomparable or untraceable observations are rejected. Precision, fixed variables and deviations are reported by the experiment, not independently measured. Valid sets yield descriptive tables only (sample SD; NA for a singleton). Older run manifests without a metric hash cannot establish provenance retroactively. `evidence verify E001` attests to a validated result; `claim register --file claim.json` proposes a mapping; `claim confirm C001` attests to that mapping. Neither a successful run nor a validated result establishes claim support by itself. Evidence and claim mutations use `--expected-version`, `--actor` and `--reason` for human decisions.
+
+**Paper and response.** Configure `paths.paper_root` and `paths.main_tex`. `paper compile` builds the committed Git revision in scratch space using `latexmk` with shell escape disabled; `--diff-base REV` also archives a `latexdiff` PDF. The build directory contains the final PDF, AUX and log. Register each response with its actual `pdf_hash`, explicit `claim_ids` and `evidence_ids` (including contrary evidence). For an unanswered empirical question, include the literal `no_evidence_reason` in the response instead of asserting a result. The audit checks the registered mappings, compiled labels and PDF hash; it does not extract or scientifically adjudicate arbitrary natural-language claims. `workflow resume` ends at human preview, never publication.
+
+Run `pytest tests/integration/test_golden_workflow.py tests/fault_injection/test_phase3_recovery.py` for the offline five-issue acceptance and crash/invalid-metrics scenarios. No real model, GPU, TeX installation or network access is required for these tests.

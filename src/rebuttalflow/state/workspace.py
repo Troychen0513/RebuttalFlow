@@ -76,7 +76,7 @@ class Workspace:
         )
         atomic_write(
             self.root / ".gitignore",
-            "state/.lock\nstate/task_*.lock\n*.tmp\nruns/*/artifacts/\ngpu_*.lock\nworktrees/\n",
+            "state/.lock\nstate/task_*.lock\nstate/workflow.lock\n*.tmp\nruns/*/artifacts/\ngpu_*.lock\nworktrees/\n",
         )
 
     def config(self) -> ProjectConfig:

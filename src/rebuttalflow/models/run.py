@@ -61,6 +61,7 @@ class RunManifest(BaseModel, extra="forbid"):
     status: RunStatus = RunStatus.CREATED
     auto_repair_record: dict[str, JsonValue] | None = None
     metrics_path: Text | None = None
+    metrics_sha256: str | None = Field(default=None, pattern="^sha256:[0-9a-f]{64}$")
     failure_reason: str | None = None
     gpu_hours: float = Field(default=0, ge=0, allow_inf_nan=False)
     reserved_seconds: float = Field(default=0, ge=0, allow_inf_nan=False)

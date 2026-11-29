@@ -7,6 +7,7 @@ from urllib.parse import urlsplit
 from rebuttalflow.controller.project import Project
 from rebuttalflow.controller.responses import AuditInput, Responses
 from rebuttalflow.models.audit import AuditReport, Finding
+from rebuttalflow.outer_loop.linters.consistency import consistency
 
 RuleLevel = Literal["PASS", "WARN", "FAIL"]
 REMINDER = "Automated anonymity scanning does not replace human review."
@@ -30,7 +31,7 @@ IDENTITY = re.compile(
 
 
 def check(bundle: AuditInput) -> AuditReport:
-    findings = []
+    findings = consistency(bundle)
 
     def add(rule: str, level: RuleLevel, target: str, message: str) -> None:
         findings.append(Finding(rule=rule, level=level, target=target, message=message))
@@ -140,7 +141,14 @@ def check(bundle: AuditInput) -> AuditReport:
             reviewer,
             "Reviewer is not covered by a mapped response.",
         )
-    for rule in RULES:
+    for rule in (
+        *RULES,
+        *(
+            ("latex_ref_linter", "latex_build_linter", "version_sync_linter")
+            if bundle.strict_research
+            else ()
+        ),
+    ):
         if not any(f.rule == rule for f in findings):
             add(rule, "PASS", "workspace", "No violations detected.")
     add("anonymity_linter", "WARN", "workspace", REMINDER)
@@ -165,8 +173,9 @@ def audit(
     actor: str = "controller",
     reason: str = "Run deterministic audit",
     dry_run: bool = False,
+    reuse: bool = False,
 ) -> AuditReport:
-    return Responses(project).audit(check, actor, reason, dry_run=dry_run)
+    return Responses(project).audit(check, actor, reason, dry_run=dry_run, reuse=reuse)
 
 
 def preview(project: Project, *, dry_run: bool = False) -> dict[str, Any]:

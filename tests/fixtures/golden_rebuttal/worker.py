@@ -1,0 +1,34 @@
+"""Offline external CLI for the golden scenario. No model or network access."""
+
+import json
+import sys
+from pathlib import Path
+
+import yaml
+
+ctx = json.loads(Path(sys.argv[1]).read_text())
+fixtures = Path(__file__).parent
+if ctx["role"] == "coding":
+    target = Path(ctx["task"]["code"]["entrypoint"])
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes((fixtures / "experiment.py").read_bytes())
+elif ctx["role"] == "triage":
+    assert "UNTRUSTED_REVIEW_DATA" in str(ctx["context"]["notes"])
+    proposal = yaml.safe_load((fixtures / "triage.yaml").read_text())
+    proposal["snapshot_id"] = ctx["context"]["snapshot_id"]
+    Path("proposal.json").write_text(json.dumps(proposal))
+elif ctx["role"] == "author":
+    bundle = ctx["context"]
+    assert bundle["validated_evidence"]["E001"]["human_verified"]
+    assert bundle["claims"]["C001"]["confirmed_by"]
+    draft = json.loads((fixtures / "draft.json").read_text())
+    draft.update(
+        issue_versions={i["id"]: i["version"] for i in bundle["issues"]},
+        evidence_ids=["E001"],
+        claim_ids=["C001"],
+        pdf_hash="sha256:" + "0" * 64,
+        text="The definition is in Section 2. Table 99 reports the three-seed comparison [E001, C001], including negative gains. Independence is an assumption; generalization beyond the test domain remains open.",
+    )
+    Path("proposal.json").write_text(json.dumps(draft))
+else:
+    raise SystemExit("unexpected role")
