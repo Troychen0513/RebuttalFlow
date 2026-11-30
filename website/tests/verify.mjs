@@ -66,6 +66,49 @@ async function copyCommands(page, parent) {
     copies++;
   }
 }
+async function checkTypography(page, lang) {
+  const collisions = await page.locator(".plot > svg text").evaluateAll((nodes) =>
+    nodes.flatMap((a, i) =>
+      nodes
+        .slice(i + 1)
+        .filter((b) => {
+          const p = a.getBoundingClientRect(),
+            q = b.getBoundingClientRect();
+          return (
+            p.left < q.right + 2 &&
+            p.right + 2 > q.left &&
+            p.top < q.bottom + 2 &&
+            p.bottom + 2 > q.top
+          );
+        })
+        .map((b) => [a.textContent, b.textContent]),
+    ),
+  );
+  assert.deepEqual(collisions, [], "chart labels need clearance");
+  if (lang === "zh") {
+    const lines = await page.locator(".deck").evaluate((el) => {
+      const node = el.firstChild,
+        range = document.createRange(),
+        lines = [];
+      for (let i = 0; i < node.length; i++) {
+        range.setStart(node, i);
+        range.setEnd(node, i + 1);
+        const y = range.getBoundingClientRect().bottom;
+        if (
+          !lines.length ||
+          Math.abs(lines.at(-1).y - y) > parseFloat(getComputedStyle(el).lineHeight) / 2
+        )
+          lines.push({ y, text: "" });
+        lines.at(-1).text += node.textContent[i];
+      }
+      return lines.map((l) => l.text.trim());
+    });
+    assert.ok(
+      lines.every((line) => line.length > 2),
+      "Chinese deck orphan: " + JSON.stringify(lines),
+    );
+  }
+}
 try {
   browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || undefined });
   for (const [width, height] of [
@@ -118,6 +161,40 @@ try {
         lang === "en" ? "Trace inspector" : "演练轨迹检查器",
       );
       await copyCommands(page, page.locator(".hero"));
+      await checkTypography(page, lang);
+      if (shots) {
+        await page.evaluate(() => scrollTo(0, 0));
+        await page.screenshot({ path: join(shots, width + "-hero-" + lang + ".png") });
+      }
+      const diagram = page.locator(".arch svg:visible");
+      assert.equal(await diagram.locator("path:not(defs path):not([marker-end])").count(), 0);
+      assert.equal(await diagram.locator(".models-edge[stroke-dasharray][marker-end]").count(), 1);
+      assert.ok(await diagram.locator(".publisher-note").isVisible());
+      assert.equal(await page.locator(".roadmap li p:visible").count(), 3);
+      await page.locator("#issues-tab-2").click();
+      await page.locator(".plot-link").click();
+      assert.equal(new URL(page.url()).hash, "#trace");
+      assert.equal(await page.locator("#issues-tab-0").getAttribute("aria-selected"), "true");
+      assert.equal(await page.locator("#stages-tab-2").getAttribute("aria-selected"), "true");
+      const prev = page.locator(".trace-nav button").first(),
+        next = page.locator(".trace-nav button").last();
+      await page.locator("#stages-tab-0").click();
+      assert.ok(await prev.isDisabled());
+      for (let s = 1; s <= 5; s++) {
+        await next.click();
+        assert.equal(
+          await page.locator("#stages-panel").getAttribute("aria-labelledby"),
+          "stages-tab-" + s,
+        );
+      }
+      assert.ok(await next.isDisabled());
+      for (let s = 4; s >= 0; s--) {
+        await prev.click();
+        assert.equal(
+          await page.locator("#stages-panel").getAttribute("aria-labelledby"),
+          "stages-tab-" + s,
+        );
+      }
       for (const [q, i] of data.issues.entries()) {
         await page.locator("#issues-tab-" + q).click();
         for (let s = 0; s < 6; s++) {
@@ -161,14 +238,29 @@ try {
           traceStates++;
         }
       }
-      for (const [f, signal] of ["approval_blocked", "rejected_by_guard", "stdout: {}"].entries()) {
+      for (const [f, signal] of [
+        "approval_blocked",
+        "rejected_by_guard",
+        "env_scrubbed",
+      ].entries()) {
         await page.locator("#faults-tab-" + f).click();
-        assert.ok((await page.locator("#faults-panel").textContent()).includes(signal));
+        const d = JSON.parse(await page.locator(".diagnostic pre").textContent());
+        assert.equal((f === 2 ? d.result : d.error).code, signal);
+        assert.equal(d.exit_code, f === 2 ? 0 : 5);
+        assert.ok(d.action && d.outcome);
+        if (shots && f === 1)
+          await page
+            .locator("#faults-panel")
+            .screenshot({ path: join(shots, width + "-fault-" + lang + ".png") });
         await layout(page, "fault " + f);
       }
       for (let m = 0; m < 3; m++) {
         await page.locator("#modes-tab-" + m).click();
         await copyCommands(page, page.locator("#modes-panel"));
+        const right = await page
+          .locator("#modes-panel .command")
+          .evaluateAll((nodes) => nodes.map((el) => el.getBoundingClientRect().right));
+        assert.ok(Math.max(...right) - Math.min(...right) <= 1, "command blocks should align");
         await layout(page, "mode " + m);
       }
       for (const [id, key] of [

@@ -2,6 +2,8 @@ import { useState } from "react";
 import {
   Activity,
   Braces,
+  ChevronLeft,
+  ChevronRight,
   ClipboardCheck,
   FileCheck2,
   FileText,
@@ -192,7 +194,15 @@ function Revision({ issue: i }: { issue: TraceIssue }) {
           </p>
         </div>
         <div className="critic">
-          <span className={"badge " + (version ? "good" : "warn")}>verdict: {c.verdict}</span>
+          <span className={"badge " + (version ? "good" : "warn")}>
+            {version === 1 &&
+              (i.block === "R1"
+                ? t("Unordered control added", "补入无序对照")
+                : i.block === "R2"
+                  ? t("Tuning controls added", "补入调优对照")
+                  : t("Unseen pairs compared", "补入未见组合对照")) + " · "}
+            verdict: {c.verdict}
+          </span>
           <p lang="en">{c.feedback}</p>
         </div>
       </Panel>
@@ -286,10 +296,14 @@ function DryRun({ issue: i }: { issue: TraceIssue }) {
 }
 const views = [Intake, Protocol, Evidence, Revision, Audit, DryRun];
 
-export function TraceInspector() {
-  const t = useText(),
-    [question, setQuestion] = useState(0),
-    [stage, setStage] = useState(0);
+type TraceProps = {
+  question: number;
+  setQuestion: (i: number) => void;
+  stage: number;
+  setStage: (i: number) => void;
+};
+export function TraceInspector({ question, setQuestion, stage, setStage }: TraceProps) {
+  const t = useText();
   const issue = issues[question],
     View = views[stage];
   return (
@@ -343,8 +357,37 @@ export function TraceInspector() {
             </div>
           </Panel>
           <div className="inspect-foot">
-            <code>examples/rebuttal_demo/</code>
-            <span>{disclaimer}</span>
+            <div className="trace-source">
+              <code>examples/rebuttal_demo/</code>
+              <small>{disclaimer}</small>
+            </div>
+            <div className="trace-nav" role="group" aria-label={t("Stage navigation", "阶段导航")}>
+              {[-1, 1].map((delta) => {
+                const next = stage + delta,
+                  target = steps[next];
+                const label = delta < 0 ? t("Previous", "上一步") : t("Next", "下一步");
+                const Icon = delta < 0 ? ChevronLeft : ChevronRight;
+                return (
+                  <button
+                    key={delta}
+                    type="button"
+                    disabled={!target}
+                    aria-controls="stages-panel"
+                    onClick={() => {
+                      setStage(next);
+                      document.getElementById("stages-panel")?.focus();
+                      document.getElementById("stages-panel")?.scrollIntoView({ block: "start" });
+                    }}
+                  >
+                    <Icon size={16} />
+                    <span>
+                      <small>{label}</small>
+                      {target && t(...target)}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
       </div>

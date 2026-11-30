@@ -3,6 +3,10 @@ import { createContext, useContext } from "react";
 export type Language = "en" | "zh";
 export const LanguageContext = createContext<Language>("en");
 export type Pair = readonly [string, string];
+export const heroDeck: Pair = [
+  "External research workflow orchestration for coding agents.",
+  "面向 Coding Agent 的外部科研工作流编排框架。",
+];
 export const useText = () => {
   const language = useContext(LanguageContext);
   return (en: string, zh: string) => (language === "en" ? en : zh);

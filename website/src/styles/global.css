@@ -60,6 +60,21 @@ h3 {
   font-weight: 500;
   line-height: 1.08;
 }
+h1,
+h2,
+h3,
+.deck {
+  text-wrap: balance;
+}
+html:lang(zh) .deck {
+  font-size: 26px;
+  line-height: 1.25;
+  max-width: 100%;
+}
+html:lang(zh) h2 {
+  font-size: 43px;
+  line-height: 1.15;
+}
 h1 {
   font-size: 88px;
 }
@@ -137,8 +152,7 @@ header {
 .inspector-bar,
 .inspector-title,
 .file-label,
-.fault-result > div,
-.signal,
+.fault-heading,
 .footer-top,
 .footer-meta,
 .arch figcaption {
@@ -363,6 +377,18 @@ header {
   margin-top: 12px;
   font: 12px var(--mono);
 }
+.plot-link {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  margin: 7px auto 0;
+  color: var(--rev-blue);
+  font: 500 13px/1.6 var(--sans);
+}
+.plot-link:hover {
+  text-decoration: underline;
+}
 .facts {
   border-block: 1px solid var(--rule);
   display: grid;
@@ -545,6 +571,43 @@ dd {
   color: var(--ink-muted);
   padding: 9px 15px;
 }
+.trace-source {
+  display: grid;
+  gap: 2px;
+}
+.trace-nav {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+}
+.trace-nav button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 42px;
+  padding: 4px 10px;
+  text-align: left;
+  color: var(--rev-blue);
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  line-height: 1.25;
+}
+.trace-nav button:last-child {
+  flex-direction: row-reverse;
+  text-align: right;
+}
+.trace-nav small {
+  display: block;
+  font-size: 12px;
+}
+.trace-nav button:hover:not(:disabled) {
+  background: var(--blue-tint);
+}
+.trace-nav button:disabled {
+  background: var(--paper);
+  color: var(--ink-muted);
+  cursor: default;
+}
 pre,
 .diff {
   background: var(--terminal-bg);
@@ -610,9 +673,19 @@ caption {
   font: 14px/1.65 var(--mono);
 }
 .diff ins {
+  display: block;
+  position: relative;
+  border-left: 3px solid #87ccb0;
+  padding: 6px 10px 6px 26px;
+  margin-block: 6px;
   background: #163e32;
   color: #b9f1cf;
   text-decoration: none;
+}
+.diff ins::before {
+  content: "+" / "";
+  position: absolute;
+  left: 8px;
 }
 .critic {
   margin: 16px 0;
@@ -685,24 +758,47 @@ details {
   border-color: var(--rev-blue);
 }
 .fault-result {
-  padding: 26px 5px 0;
+  margin-top: 16px;
+  padding: 22px;
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--guard-red);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
+  column-gap: 26px;
+  align-content: start;
+  grid-template-rows: auto 1fr;
 }
-.fault-result > div {
+.fault-heading {
   gap: 12px;
+  flex-wrap: wrap;
+  align-self: start;
 }
-.fault-result > div > svg {
+.fault-heading > svg {
   color: var(--ink-muted);
 }
 .fault-result p {
   margin-top: 12px;
 }
-.signal {
-  gap: 12px;
-  flex-wrap: wrap;
-  font-size: 14px;
+.diagnostic {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  background: var(--terminal-bg);
+  border-radius: 3px;
+  min-width: 0;
 }
-.signal span {
-  color: #8c98a6;
+.diagnostic figcaption {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-bottom: 1px solid #374250;
+  color: #d2dcea;
+  font-size: 13px;
+}
+.diagnostic pre {
+  padding: 12px 14px;
+  margin: 0;
 }
 .columns {
   display: grid;
@@ -748,6 +844,14 @@ details {
 .arch .diagram-note {
   font: 14px var(--sans);
 }
+.arch .publisher-note,
+.arch .edge-note {
+  font: 12px var(--sans);
+  fill: var(--ink-muted);
+}
+.arch .publisher-note {
+  fill: var(--guard-red);
+}
 .arch p {
   font-size: 14px;
   border-top: 1px solid var(--rule);
@@ -783,7 +887,15 @@ details {
   margin-top: 20px;
 }
 .quick-content .command {
-  margin-top: 12px;
+  width: min(100%, 640px);
+  margin-top: 4px;
+}
+.command-step {
+  margin-top: 14px;
+}
+.command-step small b {
+  font-weight: 600;
+  color: var(--ink);
 }
 .roadmap {
   padding: 0;
@@ -810,6 +922,10 @@ details {
 .roadmap h3 {
   font-size: 25px;
   margin-top: 2px;
+}
+.roadmap p {
+  margin-top: 5px;
+  font-size: 15px;
 }
 footer {
   padding: 28px 0 32px;
@@ -853,6 +969,18 @@ footer {
   }
 }
 @media (max-width: 800px) {
+  .fault-result {
+    grid-template-columns: 1fr;
+    row-gap: 12px;
+    padding: 16px;
+  }
+  .fault-result p {
+    margin: 0;
+  }
+  .diagnostic {
+    grid-column: 1;
+    grid-row: auto;
+  }
   :root {
     --gutter: 22px;
     --section-gap: 44px;
@@ -934,6 +1062,12 @@ footer {
   }
 }
 @media (max-width: 600px) {
+  html:lang(zh) .deck {
+    font-size: 22px;
+  }
+  html:lang(zh) h2 {
+    font-size: 34px;
+  }
   :root {
     --gutter: 17px;
   }
@@ -1062,6 +1196,14 @@ footer {
     align-items: flex-start;
     flex-direction: column;
     gap: 2px;
+  }
+  .trace-nav {
+    width: 100%;
+    margin-top: 8px;
+  }
+  .trace-nav button {
+    flex: 1;
+    min-width: 0;
   }
   .faults {
     flex-direction: column;

@@ -3,6 +3,19 @@ import { site } from "../data/site";
 import { useText } from "../data/i18n";
 import { Command, Panel, SectionHead, Tabs } from "./Controls";
 
+function CommandStep({ n, label, command }: { n?: number; label: string; command: string }) {
+  const t = useText();
+  return (
+    <div className="command-step">
+      <small>
+        {n && <b>{t(`Step ${n}`, `第 ${n} 步`)} · </b>}
+        {label}
+      </small>
+      <Command command={command} />
+    </div>
+  );
+}
+
 export function QuickstartTabs() {
   const t = useText(),
     [mode, setMode] = useState(0);
@@ -33,8 +46,16 @@ export function QuickstartTabs() {
                   "在仓库根目录使用 Python 3.11+、Git 与 POSIX shell。先在虚拟环境中安装；演练无需 API key、GPU、TeX 或 OpenReview 账号。",
                 )}
               </p>
-              <Command command="python -m pip install -e ." />
-              <Command command={site.offline} />
+              <CommandStep
+                n={1}
+                label={t("Install the harness", "安装框架")}
+                command="python -m pip install -e ."
+              />
+              <CommandStep
+                n={2}
+                label={t("Run the offline fixture", "运行离线演练")}
+                command={site.offline}
+              />
             </>
           ) : mode === 1 ? (
             <>
@@ -45,7 +66,11 @@ export function QuickstartTabs() {
                   "安装软件包后在 macOS 上通过 codex login 登录。在个人终端中，框架为 23 条虚构问题生成 CPU 实验，并在 sandbox-exec 中执行。会消耗订阅额度，不使用离线演练的分数作为输入。",
                 )}
               </p>
-              <Command command={site.codex} />
+              <CommandStep
+                n={1}
+                label={t("Start the rehearsal", "开始演练")}
+                command={site.codex}
+              />
             </>
           ) : (
             <>
@@ -56,8 +81,16 @@ export function QuickstartTabs() {
                   "请在 macOS 个人终端登录 Codex CLI，并在 Git 之外使用全新的私有目录。替换论坛 ID 和操作者。仅在终端登录 OpenReview，且只在会议规则允许时确认共享。最终仅本地预演。",
                 )}
               </p>
-              <Command command={"python -m pip install -e '.[openreview]'"} />
-              <Command command={site.forum} />
+              <CommandStep
+                n={1}
+                label={t("Install the OpenReview reader", "安装 OpenReview 读取组件")}
+                command={"python -m pip install -e '.[openreview]'"}
+              />
+              <CommandStep
+                n={2}
+                label={t("Open the private rehearsal", "开始私有演练")}
+                command={site.forum}
+              />
               <h4>{t("Separate response-only workflow", "独立的仅回复工作流")}</h4>
               <p>
                 {t(
@@ -65,7 +98,10 @@ export function QuickstartTabs() {
                   "也可在已初始化并接入评审的论文项目中启动无需构建论文的工作流。这不是私有演练的后续命令。",
                 )}
               </p>
-              <Command command={site.response} />
+              <CommandStep
+                label={t("Alternative · initialized project", "替代路径 · 已初始化项目")}
+                command={site.response}
+              />
             </>
           )}
         </Panel>

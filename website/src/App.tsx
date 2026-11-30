@@ -11,6 +11,8 @@ import { Footer } from "./components/Footer";
 
 export function App() {
   const [lang, setLang] = useState<Language>("en");
+  const [question, setQuestion] = useState(0);
+  const [stage, setStage] = useState(0);
   useEffect(() => {
     document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
   }, [lang]);
@@ -18,8 +20,13 @@ export function App() {
     <LanguageContext.Provider value={lang}>
       <Header lang={lang} change={setLang} />
       <main id="main">
-        <Hero />
-        <TraceInspector />
+        <Hero
+          inspectEvidence={() => {
+            setQuestion(0);
+            setStage(2);
+          }}
+        />
+        <TraceInspector {...{ question, setQuestion, stage, setStage }} />
         <GuardrailSimulator />
         <ArchitectureSection />
         <QuickstartTabs />

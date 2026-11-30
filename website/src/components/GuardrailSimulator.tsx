@@ -39,17 +39,34 @@ export function GuardrailSimulator() {
           })}
         />
         <Panel id="faults" selected={selected} className="fault-result">
-          <div>
+          <div className="fault-heading">
             <ShieldCheck size={22} />
             <h3>{t(...item.result)}</h3>
             <span className={"badge " + (item.exit ? "blocked" : "good")}>exit {item.exit}</span>
           </div>
           <p>{t(...item.detail)}</p>
-          <p className="signal">
-            <code>{item.signal}</code>
-            <span>/</span>
-            <code>{item.outcome}</code>
-          </p>
+          <figure className="diagnostic">
+            <figcaption>
+              {t("Simulated diagnostic", "模拟诊断")} <code>{item.id}</code>
+            </figcaption>
+            <pre>
+              <code>
+                {JSON.stringify(
+                  {
+                    action: t(...item.trigger),
+                    [item.exit ? "error" : "result"]: {
+                      code: item.signal,
+                      message: t(...item.message),
+                    },
+                    exit_code: item.exit,
+                    outcome: item.outcome,
+                  },
+                  null,
+                  2,
+                )}
+              </code>
+            </pre>
+          </figure>
         </Panel>
       </div>
     </section>

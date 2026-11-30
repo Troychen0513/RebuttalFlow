@@ -9,7 +9,29 @@ function Diagram({ compact = false }: { compact?: boolean }) {
     pub = compact ? 225 : 704;
   const lane = 48;
   const ys = compact ? [6, 72, 138, 309, 375, 441] : [8, 75, 142, 209, 276, 343];
-  const mid = 3 + core / 2;
+  const left = compact ? 16 : 3;
+  const width = core - (left - 3);
+  const right = left + width;
+  const mid = left + width / 2;
+  const arrow = compact ? "compact-arrow" : "wide-arrow";
+  const edges = [
+    `M${mid} ${ys[0] + lane}V${ys[1]}`,
+    `M${mid} ${ys[3] + lane}V${ys[4]}`,
+    `M${mid} ${ys[4] + lane}V${ys[5]}`,
+    ...(compact
+      ? [
+          // A left-hand bus feeds all three peer services, not a chain of L3 imports.
+          ...[0, 1, 2].map((n) => `M${left} ${ys[1] + 24}H4V${ys[2] + 24 + n * 51}H${left}`),
+          ...[0, 1].map((n) => `M${right} ${ys[2] + 24 + n * 51}H222V${ys[3] + 24}H${right}`),
+        ]
+      : [
+          ...[108, 325, 542].map((x) => `M${mid} 123V132H${x}V142`),
+          ...[108, 325].map((x) => `M${x} 190V199H${mid}V209`),
+        ]),
+  ];
+  const bypass = compact
+    ? `M174 288v9h66v${ys[5] + 24 - 297}H${right}`
+    : `M647 166h34v201H${right}`;
   const node = (
     x: number,
     y: number,
@@ -46,32 +68,57 @@ function Diagram({ compact = false }: { compact?: boolean }) {
         "从第零层到第五层。仅 CLI 通向隔离发布器；Worker 不写状态。",
       )}
     >
+      <defs>
+        {["normal", "isolation"].map((kind) => (
+          <marker
+            key={kind}
+            id={arrow + kind}
+            viewBox="0 0 8 8"
+            refX="8"
+            refY="4"
+            markerWidth="6"
+            markerHeight="6"
+            orient="auto"
+          >
+            <path d="M0 0L8 4L0 8Z" fill={kind === "normal" ? "#6f8aa8" : "#b91c1c"} />
+          </marker>
+        ))}
+      </defs>
       <g fill="none" stroke="#6f8aa8" strokeWidth="1.5">
+        {edges.map((d) => (
+          <path key={d} d={d} markerEnd={`url(#${arrow}normal)`} />
+        ))}
         <path
-          d={`M${mid} ${ys[0] + lane}V${ys[1]} M${mid} ${ys[1] + lane}V${ys[2]} M${mid} ${ys[3] + lane}V${ys[4]} M${mid} ${ys[4] + lane}V${ys[5]}`}
+          className="models-edge"
+          d={bypass}
+          strokeDasharray="4 4"
+          markerEnd={`url(#${arrow}normal)`}
         />
-        {!compact && <path d="M111 142v-10h432v10 M111 190v9h217v10 M328 190v9" />}
       </g>
+      <text className="edge-note" x={compact ? 246 : 690} y={ys[4] + 24}>
+        {t("models only", "仅依赖 models")}
+      </text>
       <path
         d={`M${core + 3} ${ys[0] + lane / 2}H${(w + pub) / 2}V${ys[2]}`}
         fill="none"
         stroke="#b91c1c"
         strokeDasharray="5 4"
+        markerEnd={`url(#${arrow}isolation)`}
       />
-      {node(3, ys[0], core, "L5   cli/", t("Human / agent interface", "人类与 Agent 接口"))}
+      {node(left, ys[0], width, "L5   cli/", t("Human / agent interface", "人类与 Agent 接口"))}
       {node(
-        3,
+        left,
         ys[1],
-        core,
+        width,
         "L4   orchestrator/",
         t("Schedule · pause · resume", "调度 · 暂停 · 恢复"),
         true,
       )}
       {["L3   outer_loop/", "L3   inner_loop/", "L3   adapters/"].map((s, n) =>
         node(
-          compact ? 3 : 3 + (n * core) / 3,
+          compact ? left : 3 + (n * core) / 3,
           ys[2] + (compact ? n * 51 : 0),
-          compact ? core : core / 3 - 6,
+          compact ? width : core / 3 - 6,
           s,
           [
             t("Review & response", "审稿与回复"),
@@ -80,20 +127,20 @@ function Diagram({ compact = false }: { compact?: boolean }) {
           ][n],
         ),
       )}
-      {node(3, ys[3], core, "L2   controller/", t("Sole state writer", "唯一状态写入者"), true)}
+      {node(left, ys[3], width, "L2   controller/", t("Sole state writer", "唯一状态写入者"), true)}
       {node(
-        3,
+        left,
         ys[4],
-        core,
+        width,
         "L1   state/",
         t("events.jsonl + atomic snapshots", "events.jsonl + 原子快照"),
       )}
-      {node(3, ys[5], core, "L0   models/", t("Schemas without I/O", "无 I/O 的 Schema"))}
+      {node(left, ys[5], width, "L0   models/", t("Schemas without I/O", "无 I/O 的 Schema"))}
       <rect
         x={pub}
         y={ys[2]}
         width={w - pub - 3}
-        height={compact ? 78 : 92}
+        height={compact ? 98 : 92}
         rx="3"
         fill="#fff8f7"
         stroke="#b91c1c"
@@ -104,6 +151,13 @@ function Diagram({ compact = false }: { compact?: boolean }) {
       </text>
       <text className="diagram-note" x={(w + pub) / 2} y={ys[2] + 55} textAnchor="middle">
         {t("Isolated writer", "独立发布进程")}
+      </text>
+      <text className="publisher-note" x={(w + pub) / 2} y={ys[2] + 76} textAnchor="middle">
+        {t("cli/ only", "仅 cli/ 可达")}
+        <tspan x={compact ? (w + pub) / 2 : undefined} dy={compact ? 14 : 0}>
+          {compact ? "" : " · "}
+          {t("no agent access", "Agent 隔离")}
+        </tspan>
       </text>
     </svg>
   );

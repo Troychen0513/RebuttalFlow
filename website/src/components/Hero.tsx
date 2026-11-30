@@ -1,10 +1,12 @@
 import { BookOpen, Fingerprint, GitBranch, ScanLine } from "lucide-react";
-import { useText } from "../data/i18n";
+import { heroDeck, useText } from "../data/i18n";
 import { disclaimer, issues, issueCount, runCount, observations } from "../data/trace";
 import { site } from "../data/site";
 import { Command } from "./Controls";
 
-function PairedPlot() {
+type PlotProps = { inspectEvidence: () => void };
+
+function PairedPlot({ inspectEvidence }: PlotProps) {
   const t = useText(),
     issue = issues[0];
   const tracks = ["bucket", "continuous"].map((name, i) => ({
@@ -13,6 +15,7 @@ function PairedPlot() {
     values: issue.values.map((row) => row[issue.arms.indexOf(name)]),
   }));
   const y = (v: number) => 185 - (v - 70) * 10;
+  const ordered = 118;
   return (
     <figure className="plot">
       <figcaption>
@@ -43,13 +46,13 @@ function PairedPlot() {
             </text>
           </g>
         ))}
-        {[98, 340].map((x) => (
+        {[ordered, 340].map((x) => (
           <line key={x} x1={x} x2={x} y1="32" y2="185" stroke="#b8c5d5" strokeDasharray="3 4" />
         ))}
         {tracks.map(({ name, color, values: [a, b] }, i) => (
           <g key={name} fill={color}>
             <path
-              d={`M98 ${y(a)} L340 ${y(b)}`}
+              d={`M${ordered} ${y(a)} L340 ${y(b)}`}
               stroke={color}
               strokeWidth={i ? 2.4 : 3.5}
               strokeDasharray={i ? "6 4" : undefined}
@@ -57,7 +60,7 @@ function PairedPlot() {
             {[a, b].map((v, j) => (
               <g key={j}>
                 <circle
-                  cx={j ? 340 : 98}
+                  cx={j ? 340 : ordered}
                   cy={y(v)}
                   r="5"
                   fill={i ? "white" : color}
@@ -66,9 +69,9 @@ function PairedPlot() {
                 />
                 <text
                   className="plot-value"
-                  x={j ? 348 : 90}
-                  y={y(v) + (j === i ? -11 : 18)}
-                  textAnchor={j ? "start" : "end"}
+                  x={j ? 348 : ordered + 8}
+                  y={y(v) + (j === i ? -12 : 22)}
+                  textAnchor="start"
                 >
                   {v.toFixed(1)}%
                 </text>
@@ -76,7 +79,7 @@ function PairedPlot() {
             ))}
           </g>
         ))}
-        <text x="98" y="207" textAnchor="middle">
+        <text x={ordered} y="207" textAnchor="middle">
           ordered
         </text>
         <text x="340" y="207" textAnchor="middle">
@@ -94,11 +97,14 @@ function PairedPlot() {
         </span>
       </div>
       <small>{disclaimer}</small>
+      <a className="plot-link" href="#trace" onClick={inspectEvidence}>
+        <ScanLine size={14} /> {t("Inspect R1-Q01 evidence", "查看 R1-Q01 证据")}
+      </a>
     </figure>
   );
 }
 
-export function Hero() {
+export function Hero({ inspectEvidence }: PlotProps) {
   const t = useText();
   return (
     <section className="hero wrap" id="top">
@@ -108,12 +114,7 @@ export function Hero() {
             <span /> {t("File-first research harness", "文件优先的科研框架")} <b>v{site.version}</b>
           </div>
           <h1>RebuttalFlow</h1>
-          <p className="deck">
-            {t(
-              "External research workflow orchestration for coding agents.",
-              "面向 Coding Agent 的外部科研工作流编排框架。",
-            )}
-          </p>
+          <p className="deck">{t(...heroDeck)}</p>
           <p>
             {t(
               "Coordinate Claude Code and Codex from outside the agent. Lock the protocol, keep the counterexample, and audit the exact reply before a human approves it.",
@@ -132,7 +133,7 @@ export function Hero() {
             </a>
           </div>
         </div>
-        <PairedPlot />
+        <PairedPlot inspectEvidence={inspectEvidence} />
       </div>
       <div className="facts">
         <div>
