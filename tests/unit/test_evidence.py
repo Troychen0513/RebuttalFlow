@@ -157,3 +157,75 @@ def test_legacy_run_does_not_gain_provenance_from_a_present_day_patch(
         s.runs.items[run.run_id] = legacy
         [sample] = samples(lab.project.workspace, s, s.tasks.items["T1"])
     assert bool(sample.error) == dirty
+
+
+def test_repaired_engineering_error_validates_while_staying_visible(lab):
+    flow, u = lab.flow, lab.user
+    spec = lab.spec("T1", gpu_count=0, max_retries=1)
+    spec.protocol.dataset.checksum = "fixture-v1"
+    spec.protocol.seeds = [1, 2, 3]
+    rows = [
+        {
+            "baseline": "base",
+            "variable": "model",
+            "seed": seed,
+            "precision": "fp32",
+            "fixed_variables": ["batch_size=8"],
+            "protocol_deviation": None,
+            "metrics": {"gain": seed - 2},
+        }
+        for seed in (1, 2, 3)
+    ]
+    raw = json.dumps({"observations": rows})
+    fixed = (
+        f"import os; from pathlib import Path; "
+        f"Path(os.environ['REBUTTAL_METRICS_PATH']).write_text({raw!r})"
+    )
+    lab.agent(
+        f"Path('experiment.py').write_text({fixed!r} if ctx['role'] == 'repair' else 'def broken(:')"
+    )
+    t = flow.tasks.create("R2-W1", spec, u)
+    t = flow.approve(t, u)
+    flow.dispatch(t, u)
+    repaired_run = flow.run(flow.tasks.get("T1"), u, with_repair=True)
+    assert repaired_run.status == "succeeded" and repaired_run.auto_repair_record
+    failed_id = repaired_run.auto_repair_record["previous_run"]
+
+    ctrl = EvidenceController(lab.project)
+    ev = ctrl.validate("T1", assess, u)
+    assert ev.validation_status == "validated"
+    assert ev.source_run_ids == [failed_id, repaired_run.run_id]
+    assert ev.validation_report["execution"] is True
+    assert ev.validation_report["coverage"] is True
+    assert ev.validation_report["failed_runs"] == [failed_id]
+    assert ev.validation_report["negative_results"]
+
+    # Unrepaired failures and invalid repair records must still be rejected.
+    with lab.project.session() as s:
+        pair = samples(lab.project.workspace, s, s.tasks.items["T1"])
+    failed_sample, ok_sample = pair
+    unlinked = Sample(
+        ok_sample.run.model_copy(update={"auto_repair_record": None}),
+        ok_sample.metrics,
+        None,
+    )
+    assert assess("E002", t, [failed_sample, unlinked]).validation_status == "rejected"
+    touched = Sample(
+        ok_sample.run.model_copy(
+            update={
+                "auto_repair_record": {
+                    **ok_sample.run.auto_repair_record,
+                    "sensitive_paths_touched": True,
+                }
+            }
+        ),
+        ok_sample.metrics,
+        None,
+    )
+    assert assess("E003", t, [failed_sample, touched]).validation_status == "rejected"
+    oom = Sample(
+        failed_sample.run.model_copy(update={"failure_reason": "oom"}),
+        failed_sample.metrics,
+        None,
+    )
+    assert assess("E004", t, [oom, ok_sample]).validation_status == "rejected"

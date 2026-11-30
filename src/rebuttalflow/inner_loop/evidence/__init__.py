@@ -11,6 +11,83 @@ from pydantic import JsonValue, ValidationError
 from rebuttalflow.controller.evidence_ctrl import Sample
 from rebuttalflow.controller.task_ctrl import TaskRecord
 from rebuttalflow.models.evidence import EvidenceRecord, EvidenceStatus, Measurements
+from rebuttalflow.models.run import RunStatus
+
+
+def _collect_raw_negatives(run_id: str, raw: bytes, negatives: list[str]) -> None:
+    """Appends negative numeric entries found in raw metrics JSON.
+
+    Args:
+        run_id: Run identifier used to prefix recorded diagnostics.
+        raw: Raw bytes read from the run's metrics file.
+        negatives: Output list collecting formatted negative metric notices.
+    """
+    try:
+        obj = json.loads(raw)
+    except (ValueError, UnicodeError):
+        return
+    if not isinstance(obj, dict):
+        return
+    raw_rows = obj.get("observations")
+    for idx, item in enumerate(raw_rows if isinstance(raw_rows, list) else [obj]):
+        values = item.get("metrics", item) if isinstance(item, dict) else None
+        if isinstance(values, dict):
+            negatives.extend(
+                f"{run_id}: row {idx} {k}={v}"
+                for k, v in values.items()
+                if isinstance(v, (float, int)) and not isinstance(v, bool) and v < 0
+            )
+
+
+def _repaired_engineering_runs(inputs: list[Sample]) -> set[str]:
+    """Identifies failed engineering-error runs superseded by an audited repair.
+
+    Walks backward from successful, intact runs through validated
+    ``auto_repair_record`` links within the same protocol run set.
+
+    Args:
+        inputs: Archived run samples belonging to the task's locked protocol.
+
+    Returns:
+        Set of failed run IDs superseded by a verified engineering repair chain.
+    """
+    by_id = {sample.run.run_id: sample for sample in inputs}
+    repaired: set[str] = set()
+    stack = [
+        sample
+        for sample in inputs
+        if sample.run.status == RunStatus.SUCCEEDED and not sample.error
+    ]
+    visited = {sample.run.run_id for sample in stack}
+    while stack:
+        current = stack.pop()
+        rec = current.run.auto_repair_record
+        if not isinstance(rec, dict):
+            continue
+        prev_id = rec.get("previous_run")
+        dispatch_id = rec.get("dispatch_id")
+        if (
+            not isinstance(prev_id, str)
+            or prev_id in visited
+            or prev_id not in by_id
+            or rec.get("reason") != "engineering_error"
+            or rec.get("sensitive_paths_touched") is not False
+            or not isinstance(dispatch_id, str)
+            or not dispatch_id.strip()
+        ):
+            continue
+        prev = by_id[prev_id]
+        if (
+            prev.error
+            or prev.run.status != RunStatus.FAILED
+            or prev.run.failure_reason != "engineering_error"
+            or prev.run.started_at > current.run.started_at
+        ):
+            continue
+        visited.add(prev_id)
+        repaired.add(prev_id)
+        stack.append(prev)
+    return repaired
 
 
 def tex(value: str) -> str:
@@ -50,6 +127,7 @@ def assess(eid: str, t: TaskRecord, inputs: list[Sample]) -> EvidenceRecord:
     hardware: set[tuple[str, ...]] = set()
     precisions: set[str] = set()
     data: dict[tuple[str, str, str], list[float]] = defaultdict(list)
+    repaired = _repaired_engineering_runs(inputs)
     if not expected or not proto or not proto.metrics:
         errors["coverage"].append(
             "Declare nonempty baselines, variables, seeds and metrics in the protocol."
@@ -65,9 +143,11 @@ def assess(eid: str, t: TaskRecord, inputs: list[Sample]) -> EvidenceRecord:
             fail("archives", sample.error)
         if r.status != "succeeded":
             failed.append(r.run_id)
-            fail(
-                "execution", f"status={r.status}; {r.failure_reason or 'inspect logs'}"
-            )
+            if r.run_id not in repaired:
+                fail(
+                    "execution",
+                    f"status={r.status}; {r.failure_reason or 'inspect logs'}",
+                )
         if (
             r.protocol_hash != t.protocol_hash
             or r.protocol_version != t.protocol_version
@@ -85,28 +165,14 @@ def assess(eid: str, t: TaskRecord, inputs: list[Sample]) -> EvidenceRecord:
         if "" in hw or len(hw) != t.budget.gpu_count:
             fail("fairness", "Record the allocated hardware model/count")
         hardware.add(hw)
+        if r.run_id in repaired:
+            _collect_raw_negatives(r.run_id, sample.metrics, negatives)
+            continue
         try:
             rows = Measurements.model_validate_json(sample.metrics).observations
         except ValidationError as exc:
             # One invalid cell rejects the whole input, but must not hide other adverse observations.
-            try:
-                obj = json.loads(sample.metrics)
-            except (ValueError, UnicodeError):
-                obj = None
-            if isinstance(obj, dict):
-                raw_rows = obj.get("observations")
-                for idx, item in enumerate(
-                    raw_rows if isinstance(raw_rows, list) else [obj]
-                ):
-                    values = (
-                        item.get("metrics", item) if isinstance(item, dict) else None
-                    )
-                    if isinstance(values, dict):
-                        negatives.extend(
-                            f"{r.run_id}: row {idx} {k}={v}"
-                            for k, v in values.items()
-                            if isinstance(v, (float, int)) and v < 0
-                        )
+            _collect_raw_negatives(r.run_id, sample.metrics, negatives)
             for err in exc.errors(include_input=False, include_url=False):
                 fail(
                     "coverage",
