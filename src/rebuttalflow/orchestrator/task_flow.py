@@ -1,5 +1,6 @@
 import math
 import time
+from collections.abc import Callable
 from datetime import UTC, datetime
 from functools import partial
 from uuid import uuid4
@@ -160,7 +161,7 @@ class TaskFlow:
                         ),
                         prefixes=self.cfg.agents.scrub_prefixes,
                         extra=extra,
-                        cancelled=partial(self.stop_requested, t.task_id),
+                        cancelled=self._stop_poller(t.task_id),
                         started=partial(self.runs.worker_started, run),
                     )
                     run = runner.outcome(archive, run, code, status)
@@ -225,3 +226,41 @@ class TaskFlow:
 
     def stop_requested(self, key: str) -> bool:
         return self.tasks.get(key).stop_requested
+
+    def _stop_poller(self, key: str) -> Callable[[], bool]:
+        """Builds a cancellation poller backed by append-only log stat caching.
+
+        Args:
+            key: Task identifier being executed.
+
+        Returns:
+            A zero-argument predicate returning True once stop is requested.
+        """
+        log = self.tasks.ws.log
+        seen: tuple[int, int, int] | None = None
+
+        def marker() -> tuple[int, int, int] | None:
+            try:
+                st = log.stat()
+                return (st.st_ino, st.st_size, st.st_mtime_ns)
+            except OSError:
+                return None
+
+        def cancelled() -> bool:
+            nonlocal seen
+            current = marker()
+            if seen is not None and current is not None and current == seen:
+                return False
+            try:
+                stopped = self.stop_requested(key)
+            except StateError as exc:
+                # Defer transient lock contention to the next poll tick instead
+                # of aborting an active run.
+                if exc.code == "lock_timeout":
+                    return False
+                raise
+            if not stopped:
+                seen = current
+            return stopped
+
+        return cancelled
