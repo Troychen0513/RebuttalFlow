@@ -73,6 +73,8 @@ python examples/rebuttal_demo/run.py --output "$DEMO"
 
 [开发指南](docs/README.md) · [项目约束](AGENTS.md) · [验证与故障测试](docs/development/verification-and-testing.md) · [工作台开发](website/README.md) · [MIT 许可证](LICENSE)
 
+**贡献者：** [@Yodeesy](https://github.com/Yodeesy) 在 [PR #1](https://github.com/Zhoujun-Ye/RebuttalFlow/pull/1) 中修复了工程重试后的证据校验、停止请求轮询、Agent 输入传递和匿名评审称谓误报。
+
 <details>
 <summary><strong>引用 RebuttalFlow（BibTeX）</strong></summary>
 

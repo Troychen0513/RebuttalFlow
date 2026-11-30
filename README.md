@@ -73,6 +73,8 @@ After installation the demo runs offline with scripted agents. No API key, GPU, 
 
 [Developer guide](docs/README.md) · [Project rules](AGENTS.md) · [Verification and fault tests](docs/development/verification-and-testing.md) · [Studio development](website/README.md) · [MIT license](LICENSE)
 
+**Contributors:** [@Yodeesy](https://github.com/Yodeesy) contributed fixes for evidence validation after a repair, stop polling, agent input handling, and anonymous reviewer salutations in [PR #1](https://github.com/Zhoujun-Ye/RebuttalFlow/pull/1).
+
 <details>
 <summary><strong>Cite RebuttalFlow (BibTeX)</strong></summary>
 
