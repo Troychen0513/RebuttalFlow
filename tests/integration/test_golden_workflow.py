@@ -5,30 +5,14 @@ from pathlib import Path
 
 import pytest
 import yaml
-
-FIX = Path(__file__).parents[1] / "fixtures/golden_rebuttal"
+from publish_support import FIX, configure_test_rebuttal_target
 
 
 @pytest.mark.parametrize("response_only", [False, True])
 def test_golden_five_issues(golden, tmp_path, response_only):
     root = golden.workspace.root
     if response_only:
-        cfg = golden.validate_config().model_dump(mode="json")
-        cfg["venue"].update(character_limit=600, verified_by_human=True)
-        cfg["openreview"].update(
-            forum_id="paper01",
-            targets={
-                "general": {
-                    "note_type": "Rebuttal",
-                    "invitation": "Example/2026/-/Rebuttal",
-                    "content_field": "rebuttal",
-                    "signatures": ["Example/Authors"],
-                    "readers": ["Example"],
-                    "writers": ["Example/Authors"],
-                }
-            },
-        )
-        (root / "config.yaml").write_text(yaml.safe_dump(cfg))
+        configure_test_rebuttal_target(golden)
 
     def cli(*args, exit_code=0):
         cmd = [

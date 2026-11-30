@@ -3,7 +3,7 @@ from typing import Annotated
 
 import typer
 
-from rebuttalflow.cli.common import Options
+from rebuttalflow.cli.common import Options, Required
 from rebuttalflow.controller.task_ctrl import Intent, Tasks, load_spec
 from rebuttalflow.inner_loop.digest import morning_digest
 from rebuttalflow.orchestrator.dispatcher import agent_list
@@ -11,7 +11,6 @@ from rebuttalflow.orchestrator.task_flow import TaskFlow
 
 app = typer.Typer(help="Manage approved local experiments.")
 agents = typer.Typer()
-Required = Annotated[str, typer.Option()]
 Version = Annotated[int, typer.Option(min=1)]
 
 

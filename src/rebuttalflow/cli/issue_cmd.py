@@ -3,14 +3,13 @@ from typing import Annotated
 
 import typer
 
-from rebuttalflow.cli.common import Options
+from rebuttalflow.cli.common import Options, Required
 from rebuttalflow.controller.issue_ctrl import Issues
 from rebuttalflow.controller.reviews import Reviews
 from rebuttalflow.outer_loop.drafting import export_issue
 from rebuttalflow.outer_loop.triage import load_triage
 
 app = typer.Typer(help="Inspect issues and record version-checked changes.")
-Required = Annotated[str, typer.Option()]
 
 
 @app.command("list")

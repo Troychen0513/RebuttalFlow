@@ -3,14 +3,13 @@ from typing import Annotated
 
 import typer
 
-from rebuttalflow.cli.common import Options
+from rebuttalflow.cli.common import Options, Required
 from rebuttalflow.controller.evidence_ctrl import EvidenceController, load_claim
 from rebuttalflow.controller.task_ctrl import Intent, problem
 from rebuttalflow.inner_loop.evidence import assess
 
 app = typer.Typer(help="Validate archived experiments; inspect or verify evidence.")
 claims = typer.Typer(help="Register and human-confirm claim mappings.")
-Required = Annotated[str, typer.Option()]
 Version = Annotated[int, typer.Option(min=0)]
 
 

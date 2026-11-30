@@ -1,60 +1,80 @@
-# RebuttalFlow
+<h1 align="center"><img src="website/public/mark.svg" width="38" height="38" alt=""> RebuttalFlow</h1>
 
-**An external research workflow harness for academic rebuttals.** RebuttalFlow turns reviewer comments into traceable issues, routes empirical questions to experiments with locked protocols, and checks what the resulting evidence supports before a reply is approved. It works with pluggable external agents; it does not embed an LLM runtime.
+<p align="center"><strong>From reviewer comments to replies you can defend.</strong><br>
+A file-first harness for academic rebuttals. Trace each reviewer question to the paper, the experiment, and the reply.</p>
 
-English · [简体中文](README.zh-CN.md) | [Interactive Studio](https://zhoujun-ye.github.io/RebuttalFlow/) · [Quickstart](#quickstart) · [CLI guide](docs/cli-guide.md) · [MIT license](LICENSE)
+<p align="center">
+  <a href="https://zhoujun-ye.github.io/RebuttalFlow/"><strong>Explore the interactive Studio ↗</strong></a> ·
+  <a href="#quickstart">Run the offline demo</a> ·
+  <a href="docs/cli-guide.md">CLI guide</a> ·
+  <a href="README.zh-CN.md" lang="zh-CN">简体中文</a>
+</p>
 
-![RebuttalFlow routes confirmed issues to clarification, writing, or experiments; validated evidence feeds the Author/Critic revision loop before human approval.](docs/assets/rebuttalflow-architecture.png)
+[![Workflow diagram: reviewer questions split into clarification, writing, or experiments. Evidence and critique feed the reply; a separate human approval gates publication.](docs/assets/rebuttalflow-architecture.png)](docs/assets/rebuttalflow-architecture.png)
 
-## How it works
+## 🔍 One question, two very different answers
 
-1. **Route the issue.** Each concern keeps its original quote and source note ID. Related concerns can share a cluster without losing their individual IDs. After human confirmation, an unclear term can be answered with a citation, a writing issue can be tied to a specific edit, and a missing control can become an experimental task.
-2. **Check the evidence.** Before running code in an isolated Git worktree, lock the metrics, seeds, and budget. Every run is archived, including failures. A clean exit establishes execution validity, not evidence validity: missing seeds or non-finite metrics block citation. A human then confirms how the validated evidence supports or contradicts the claim.
-3. **Revise the reply.** The Author drafts against issue and evidence IDs. The Critic can return a draft for a missed question or an overbroad claim. Acceptance leads to lint checks and a local preview, **not permission to publish**. Live submission requires a separate, one-use human approval bound to the payload and a valid submission route.
+In the offline demo, a reviewer asks: **Would the method still win if order didn't matter?** The first draft reports only the ordered case. The Critic sends it back for the missing control.
 
-External agents receive scoped context and return structured proposals. Only the Python Controller commits workflow state. Its append-only event log can rebuild snapshots after an interruption; protocols, run manifests, drafts, and approvals remain inspectable in the `.rebuttal/` workspace. See the [architecture](docs/development/architecture.md) and [state model](docs/development/data-models-and-state.md).
+| Simulated accuracy | Bucketed offset | Continuous offset |
+| :--- | ---: | ---: |
+| Ordered pairs | **82.3%** | 74.9% |
+| Unordered pairs | 73.7% | **78.0%** |
 
-## Quickstart
+The ranking reverses. The [final reply](examples/rebuttal_demo/reference/R1-final.md) reports both conditions and cites the evidence (`E001`) and claim (`C001`). The [critique record](examples/rebuttal_demo/reference/critiques.json) shows why the first draft was returned. These are fixture measurements, not paper results.
 
-From the repository root on macOS or Linux, install with **Python 3.11+** and **Git**:
+## 🧭 How it works
+
+1. **Route the question.** Keep the reviewer's exact words and source ID. After human triage, clarify from the paper, identify an edit, or request an experiment. Related questions can share a task without losing their identities.
+2. **Separate execution from evidence.** Lock metrics, seeds, and budget before running in a Git worktree. Archive failures too. A clean exit does not make a result citable: check seed coverage and finite metrics, then have a human confirm what the evidence supports.
+3. **Review the reply, then approve the exact text.** The Author drafts; the Critic checks for omissions and overclaims. Acceptance opens linting and a local preview. Publishing still requires a valid route and a separate, one-use approval bound to the content hash.
+
+External agents propose; **only the Python Controller writes workflow state**. No LLM runtime is embedded. Inspect protocols, runs, and drafts in `.rebuttal/`, or rebuild snapshots from the append-only event log. [Architecture](docs/development/architecture.md) · [State model](docs/development/data-models-and-state.md)
+
+<a name="quickstart"></a>
+
+## ▶️ Quickstart
+
+From the repository root on macOS or Linux, with **Python 3.11+** and **Git**:
 
 ```sh
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install -e .
-```
 
-Then run the offline demo. It uses scripted agents, needs no API key, GPU, TeX, or OpenReview account, and never posts a reply.
-
-```sh
 DEMO="$(mktemp -d)"
 python examples/rebuttal_demo/run.py --output "$DEMO"
-diff -u "$DEMO/deliverables/R1-v1.md" "$DEMO/deliverables/R1-final.md"
 ```
 
-**What to look for in the diff:** the first draft reports only the condition where its method wins. The simulated measurements reverse that ranking in the control condition. The Critic requests the missing comparison; the revised reply cites both conditions and narrows the claim. You can also inspect the [review record](examples/rebuttal_demo/reference/critiques.json) and [final reply](examples/rebuttal_demo/reference/R1-final.md) without running the demo.
+After installation the demo runs offline with scripted agents. No API key, GPU, TeX, or OpenReview account is needed. **Nothing is posted.**
 
-The [full walkthrough](examples/rebuttal_demo/README.md) covers 23 fictional questions, 10 locked protocols, and three dry-run payloads. In your output directory, `deliverables/verification.json` traces issues to tasks, runs, and evidence. The measurements exercise the workflow; they are not paper results.
-
-## Other workflows
-
-| Goal | Start here |
+| Look inside `$DEMO/deliverables/` | What to check |
 | --- | --- |
-| Explore without installing | Open the [Interactive Studio](https://zhoujun-ye.github.io/RebuttalFlow/) to step through triage, revision, and approval. |
-| Audit a draft against existing results | Use [`rebuttal draft evidence-audit`](docs/cli-guide.md#audit-a-draft-against-existing-results). The [public example](examples/public_evidence_audit/README.md) shows supported claims, counterexamples, and gaps without a model call. |
-| Rehearse with an external agent | Follow the [agent rehearsal guide](docs/cli-guide.md#run-an-external-agent-rehearsal) for the supported CLI adapters. The rehearsal ends in a dry-run. |
-| Work with your own OpenReview forum | Follow the [author workflow](docs/cli-guide.md#respond-to-an-author-visible-openreview-forum). Inspect and consent to sharing the review excerpts before agent dispatch. Experiments are proposed, not executed; this workflow stops at local submission preflight. |
-| Run the Studio locally | See the [local bridge guide](website/bridge/README.md). The bridge listens on loopback and does not expose live publishing. |
+| `R1-v1.md` and `R1-final.md` | Compare the two answers to R1-Q01 shown above. |
+| `verification.json` | Follow each issue to its task, run, and evidence record. |
+| `R1-dry-run.json` | Inspect the reply payload without submitting it. |
 
-## Roadmap
+[Full demo walkthrough →](examples/rebuttal_demo/README.md) &nbsp; 23 fictional questions · 10 locked protocols · 3 dry-run payloads
 
-The implemented stages cover review and response, external agents and experiments, evidence and resumable workflows, and approval and publication controls. Offline acceptance uses public fixtures and mock transports; a dry-run is not evidence of a live OpenReview post. MCP is planned, not shipped. See the [implementation roadmap](docs/development/implementation-roadmap.md) for phase boundaries.
+## 🛠 Choose a workflow
 
-## Development
+| I want to… | Start here |
+| --- | --- |
+| Try the workflow in a browser | [Interactive Studio](https://zhoujun-ye.github.io/RebuttalFlow/) · [Run the Studio locally](website/bridge/README.md) |
+| Check a draft against existing results | [Public evidence audit](examples/public_evidence_audit/README.md): see a supported claim, a counterexample, and a missing comparison. No model call. |
+| Rehearse with an external agent | [Agent rehearsal](docs/cli-guide.md#run-an-external-agent-rehearsal): use a supported CLI adapter and inspect the dry-run. |
+| Respond to my own OpenReview forum | [Author workflow](docs/cli-guide.md#respond-to-an-author-visible-openreview-forum): review excerpts before sharing them. Experiments are proposed, not run; the workflow ends at local submission preflight. |
 
-Start with the [developer guide](docs/README.md) and [project rules](AGENTS.md). The [verification guide](docs/development/verification-and-testing.md) covers fault scenarios including interrupted writes, protocol changes, incomplete evidence, and ambiguous publication receipts. For Studio development and deployment, see the [website guide](website/README.md).
+<a name="roadmap"></a>
 
-### Citation
+## 📍 Project status
+
+**Available:** review triage, experiment execution, evidence checks, resumable workflows, and approval and publication controls. **Planned:** MCP adapter. Offline acceptance uses fixtures and mock transports; a dry-run is not a live OpenReview receipt. [Implementation roadmap →](docs/development/implementation-roadmap.md)
+
+[Developer guide](docs/README.md) · [Project rules](AGENTS.md) · [Verification and fault tests](docs/development/verification-and-testing.md) · [Studio development](website/README.md) · [MIT license](LICENSE)
+
+<details>
+<summary><strong>Cite RebuttalFlow (BibTeX)</strong></summary>
 
 ```bibtex
 @software{rebuttalflow2026,
@@ -64,3 +84,5 @@ Start with the [developer guide](docs/README.md) and [project rules](AGENTS.md).
   url    = {https://github.com/Zhoujun-Ye/RebuttalFlow}
 }
 ```
+
+</details>

@@ -17,12 +17,7 @@ from rebuttalflow.outer_loop.paper import compile_paper
 FIX = Path(__file__).parent / "fixtures/golden_rebuttal"
 
 
-@pytest.fixture
-def ready_draft(golden, monkeypatch):
-    p = golden
-    monkeypatch.setenv(
-        "OPENREVIEW_PUBLISHER_TOKEN", "OFFLINE_SENTINEL_NOT_A_CREDENTIAL"
-    )
+def configure_test_rebuttal_target(p):
     cfg = p.validate_config().model_dump(mode="json")
     cfg["venue"].update(character_limit=600, verified_by_human=True)
     cfg["openreview"].update(
@@ -39,6 +34,15 @@ def ready_draft(golden, monkeypatch):
         },
     )
     (p.workspace.root / "config.yaml").write_text(yaml.safe_dump(cfg))
+
+
+@pytest.fixture
+def ready_draft(golden, monkeypatch):
+    p = golden
+    monkeypatch.setenv(
+        "OPENREVIEW_PUBLISHER_TOKEN", "OFFLINE_SENTINEL_NOT_A_CREDENTIAL"
+    )
+    configure_test_rebuttal_target(p)
     entry = fetch(p, LocalJsonReviewSource(FIX / "reviews.json"))
     triage = yaml.safe_load((FIX / "triage.yaml").read_text())
     triage["snapshot_id"] = entry["snapshot_id"]

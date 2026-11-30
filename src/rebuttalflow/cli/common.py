@@ -1,10 +1,13 @@
 import json
 from dataclasses import dataclass
+from typing import Annotated
 
 import typer
 from pydantic_core import to_jsonable_python
 
 from rebuttalflow.controller.project import Project
+
+Required = Annotated[str, typer.Option()]
 
 
 @dataclass
