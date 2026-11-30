@@ -69,6 +69,7 @@ def violations(source, package):
                 "enum",
                 "typing",
                 "datetime",
+                "decimal",
                 "pydantic",
             }:
                 yield f"line {node.lineno}: impure model dependency {name}"

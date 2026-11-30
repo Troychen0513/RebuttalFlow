@@ -1,0 +1,7 @@
+reviews:
+  - id: R1
+    excerpt: "correctness of the experimental comparison"
+    source: "Review 1 (Weaknesses), https://proceedings.neurips.cc/paper_files/paper/2020/file/ea6b2efbdd4255a9f1b3bbc6399b58f4-Review.html"
+  - id: R3
+    excerpt: "real noisy dataset e.g. SIDD, NAM, DND."
+    source: "Review 3 (Weaknesses), https://proceedings.neurips.cc/paper_files/paper/2020/file/ea6b2efbdd4255a9f1b3bbc6399b58f4-Review.html"

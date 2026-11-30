@@ -8,6 +8,10 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 
+def absolute_exec_path() -> str:
+    return os.pathsep.join(p for p in os.get_exec_path() if os.path.isabs(p))
+
+
 def environment(
     home: Path, prefixes: list[str], credentials: tuple[str, ...] = ()
 ) -> dict[str, str]:
@@ -18,7 +22,7 @@ def environment(
         if k in os.environ and not k.upper().startswith(blocked)
     }
     env.update(
-        PATH=os.pathsep.join(p for p in os.get_exec_path() if os.path.isabs(p)),
+        PATH=absolute_exec_path(),
         HOME=str(home),
         TMPDIR=str(home),
         PYTHONDONTWRITEBYTECODE="1",

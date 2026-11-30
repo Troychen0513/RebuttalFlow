@@ -11,7 +11,7 @@ from rebuttalflow.adapters import rehearsal
 from rebuttalflow.cli.main import app
 from rebuttalflow.controller.approval_ctrl import Approvals
 from rebuttalflow.controller.project import Project, StateError
-from rebuttalflow.orchestrator import codex_demo
+from rebuttalflow.orchestrator import agent_demo, proposals
 from rebuttalflow.outer_loop.linters import check
 from rebuttalflow.publisher.verifier import submit
 
@@ -28,14 +28,14 @@ def test_preview_does_not_start_workers_or_create_project(tmp_path, worker):
 
 
 def test_only_original_questions_are_packaged():
-    from rebuttalflow.orchestrator.codex_demo import comments
-
     old = yaml.safe_load(
         (
             Path(__file__).resolve().parents[2] / "examples/rebuttal_demo/reviews.yaml"
         ).read_text()
     )
-    assert comments() == {r: [q["quote"] for q in qs] for r, qs in old.items()}
+    assert agent_demo.comments() == {
+        r: [q["quote"] for q in qs] for r, qs in old.items()
+    }
 
 
 def test_refuses_existing_project_and_live_flag(tmp_path):
@@ -49,9 +49,29 @@ def test_refuses_existing_project_and_live_flag(tmp_path):
     assert [p.name for p in tmp_path.iterdir()] == ["keep.txt"]
 
 
+@pytest.mark.parametrize(
+    ("worker", "probe", "adapter"),
+    [("codex", "preflight", "codex"), ("claude", "claude_preflight", "claude_code")],
+)
+def test_unavailable_worker_fails_without_creating_a_project(
+    tmp_path, monkeypatch, worker, probe, adapter
+):
+    def unavailable():
+        raise ValueError("Cannot activate the sandbox")
+
+    monkeypatch.setattr(proposals, probe, unavailable)
+    path = tmp_path / "not created"
+    outcome = CliRunner().invoke(
+        app, ["--project-dir", str(path), "--json", "demo", worker]
+    )
+    assert outcome.exit_code == 2
+    assert json.loads(outcome.stderr)["error"]["code"] == f"{adapter}_unavailable"
+    assert not path.exists()
+
+
 @pytest.fixture
 def fake_codex(monkeypatch):
-    monkeypatch.setattr(codex_demo, "preflight", lambda: None)
+    monkeypatch.setattr(proposals, "preflight", lambda: None)
     calls = []
 
     def ask(role, instruction, data, schema, archive, timeout):
@@ -124,7 +144,7 @@ def test_standard_cli_mock_model_real_experiments(
     tmp_path, fake_codex, monkeypatch, worker
 ):
     if worker == "claude":
-        monkeypatch.setattr(codex_demo, "claude_preflight", lambda: None)
+        monkeypatch.setattr(proposals, "claude_preflight", lambda: None)
         monkeypatch.setattr(rehearsal, "claude_request", rehearsal.request)
         monkeypatch.setattr(
             rehearsal, "request", lambda *a: pytest.fail("Codex invoked")
@@ -174,7 +194,7 @@ def test_standard_cli_mock_model_real_experiments(
 
 
 def test_rejected_plan_is_archived_without_running_or_approving(tmp_path, monkeypatch):
-    monkeypatch.setattr(codex_demo, "preflight", lambda: None)
+    monkeypatch.setattr(proposals, "preflight", lambda: None)
     calls = []
 
     def malformed(*args):

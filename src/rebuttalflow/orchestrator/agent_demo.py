@@ -2,7 +2,6 @@
 
 import hashlib
 import json
-import subprocess
 import tempfile
 from collections.abc import Callable
 from importlib.resources import files
@@ -11,9 +10,6 @@ from typing import Any
 
 import yaml
 
-from rebuttalflow.adapters.claude_json import AUTH_HINT
-from rebuttalflow.adapters.claude_json import preflight as claude_preflight
-from rebuttalflow.adapters.codex_json import preflight
 from rebuttalflow.controller.approval_ctrl import Approvals
 from rebuttalflow.controller.evidence_ctrl import EvidenceController
 from rebuttalflow.controller.project import Project, StateError
@@ -24,6 +20,7 @@ from rebuttalflow.models.claim import Claim
 from rebuttalflow.models.config import PROPOSAL_BINARIES, PROPOSAL_LABELS, ProposalAgent
 from rebuttalflow.models.rehearsal import DEMO_ACTOR, DEMO_FORUM, Study
 from rebuttalflow.models.task import Dataset, ProtocolSpec
+from rebuttalflow.orchestrator.proposals import preflight_proposal_agent
 from rebuttalflow.orchestrator.review_flow import review_block
 from rebuttalflow.orchestrator.task_flow import TaskFlow
 from rebuttalflow.orchestrator.workflow import WorkflowRunner
@@ -226,25 +223,10 @@ def run_demo(
             "response_only": True,
             "submit": "dry-run only",
         }
-    try:
-        if adapter == "claude_code":
-            claude_preflight()
-        else:
-            preflight()
-    except (ValueError, OSError, subprocess.SubprocessError) as exc:
-        raise StateError(
-            f"{adapter}_unavailable",
-            PROPOSAL_BINARIES[adapter],
-            str(exc),
-            AUTH_HINT
-            if adapter == "claude_code"
-            else "Use macOS and a current Codex CLI signed in with ChatGPT.",
-            2,
-        ) from exc
+    preflight_proposal_agent(adapter, exit_code=2)
+    binary = PROPOSAL_BINARIES[adapter]
     if destination is None:
-        root = Path(
-            tempfile.mkdtemp(prefix=f"rebuttal-{PROPOSAL_BINARIES[adapter]}-demo-")
-        ).resolve()
+        root = Path(tempfile.mkdtemp(prefix=f"rebuttal-{binary}-demo-")).resolve()
     else:
         root = destination.resolve()
         root.mkdir(mode=0o700, parents=True, exist_ok=False)
@@ -256,9 +238,7 @@ def run_demo(
     out.mkdir()
     flow = WorkflowRunner(
         p,
-        Intent(
-            f"agent:{PROPOSAL_BINARIES[adapter]}-demo", f"External {label} rehearsal"
-        ),
+        Intent(f"agent:{binary}-demo", f"External {label} rehearsal"),
     )
     exercise(flow, local, out, progress)
     return finish(flow, out, submit_preview, progress)

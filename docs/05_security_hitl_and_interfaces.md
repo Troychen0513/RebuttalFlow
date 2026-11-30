@@ -116,6 +116,7 @@ RebuttalFlow 拉起 Claude Code / Codex 等外部 Agent 子进程时，必须强
 | **回复与审计** | `rebuttal paper compile` | 编译 LaTeX、提取 `.aux` 索引并计算 `pdf_hash` | 是 |
 | | `rebuttal draft generate` | 组装上下文或校验保存回复草稿 | 是 |
 | | `rebuttal draft audit` / `rebuttal audit` | 运行全部确定性 Linter 并输出 `audit_report.md` | 只读 |
+| | `rebuttal draft evidence-audit --reviews FILE --results FILE --draft FILE` | 不建工作区；输出已有结果的 Markdown 核对表（全局 `--json` 改为 JSON）。无未通过主张和未关联摘录时退出 0，否则退出 4。仅输出报告，不联网或发布。 | 只读 |
 | | `rebuttal preview` | 生成人工审阅与复制提交用的完整预览包 | 只读 |
 | **发布** | `rebuttal approval create` | 校验 Audit 通过后生成绑定 Hash 的审批单 | 是 |
 | | `rebuttal submit --approval <aid>` | 通过独立 Publisher 执行 OpenReview 正式写入 | 是（Phase 4） |

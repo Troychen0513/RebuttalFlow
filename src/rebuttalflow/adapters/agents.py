@@ -1,9 +1,8 @@
-import os
 import shutil
 from pathlib import Path
 from typing import Protocol
 
-from rebuttalflow.adapters.process import launch
+from rebuttalflow.adapters.process import absolute_exec_path, launch
 from rebuttalflow.adapters.rehearsal import dispatch_rehearsal
 from rebuttalflow.models.config import AdapterName, AgentsConfig, ProposalAgent
 
@@ -20,8 +19,7 @@ def executable(config: AgentsConfig, name: AdapterName, cwd: Path) -> str:
         "/" in binary and not Path(binary).is_absolute()
     ):
         raise ValueError(f"{name}: executable is not explicitly allowlisted")
-    search = os.pathsep.join(d for d in os.get_exec_path() if Path(d).is_absolute())
-    resolved = shutil.which(binary, path=search)
+    resolved = shutil.which(binary, path=absolute_exec_path())
     if not resolved or Path(resolved).resolve().is_relative_to(cwd):
         raise ValueError(f"{name}: missing or worktree-local executable")
     return resolved

@@ -146,11 +146,11 @@ Hero 精简为 3 行高冲击力文案（不超过 180px 高），紧接着直�
 
 | Endpoint | 方法 | 职责与安全要求 |
 | --- | --- | --- |
-| `/api/health` | `GET` | 返回 `{ok: true, mode: "local_bridge", openreview_installed: bool, codex_available: bool}` |
-| `/api/sessions` | `POST` | 在用户指定的本地工作目录（默认新临时目录）初始化 `.rebuttal/`，返回 `session_id` |
+| `/api/health` | `GET` | 返回桥接模式、OpenReview SDK 是否安装、当前 `adapter` 和 `agent_available`（只检查 CLI 是否在 PATH）；兼容字段 `codex_available` 仍保留 |
+| `/api/sessions` | `POST` | 只接受 `forum_url`；在 Bridge 配置的本机父目录下为会话创建私有工作区，返回 `session_id` 及锁定的 Agent 显示名 |
 | `/api/sessions/{id}/sync` | `POST` | 接收 `{forum_url, email, password, review_invitation?}`，**仅在内存中**调用 `rebuttalflow` 只读 OpenReview 同步，同步完立即清空局部密码变量，返回快照摘要与脱敏后的审稿列表（若未安装 `openreview-py` 或认证失败，返回清晰错误与安装指引） |
-| `/api/sessions/{id}/step` | `POST` | 执行受控工作流动作：`triage`、`confirm_issues`、`plan_and_run`、`review_drafts`、`audit`、`approve_dry_run`（全部委托给 `rebuttalflow` Controller / CLI；**禁止暴露 `submit --live`**） |
-| `/api/sessions/{id}/events` | `GET` | `text/event-stream`（SSE）实时流式推送当前会话的 `events.jsonl` 与节点状态变化 |
+| `/api/sessions/{id}/step` | `POST` | 执行当前会话允许的动作；`plan_and_run` 在此入口只推进实验设计与回复，不运行实验。允许核对路由和预检（`confirm_routes`、`approve_dry_run`），**不暴露 `submit --live`** |
+| `/api/sessions/{id}/events` | `GET` | `text/event-stream`（SSE）仅推送当前会话从 `events.jsonl` 提取的状态变化元数据，不推送原始事件载荷 |
 
 ---
 

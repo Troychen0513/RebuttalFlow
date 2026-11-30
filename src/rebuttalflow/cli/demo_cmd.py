@@ -2,14 +2,9 @@ import typer
 
 from rebuttalflow.cli.common import Options
 from rebuttalflow.cli.publish_cmd import dry_submission
-from rebuttalflow.orchestrator.codex_demo import run_demo
+from rebuttalflow.orchestrator.agent_demo import run_demo
 
 app = typer.Typer(help="Run isolated synthetic research rehearsals.")
-
-
-@app.callback()
-def demo() -> None:
-    pass
 
 
 @app.command("claude")

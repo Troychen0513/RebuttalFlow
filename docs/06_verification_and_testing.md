@@ -49,6 +49,7 @@
 2. **Toy Experiment 执行测试**：在临时 Git 仓库中运行一个 2 秒完成的 Python Toy 脚本（模拟输出 `metrics.json`），验证 Worktree 创建/清理、Local Scheduler 排队、Mock `nvidia-smi` GPU 分配、Run Manifest 归档与 Morning Digest 生成。
 3. **LaTeX 编译与引用一致性测试**：使用极简 Fixture `.tex` 文件（或 Mock `latexmk` 输出 `.aux`），验证正常编译、编译失败处理、以及回复中引用不存在表格编号时被拦截。
 4. **Approval & Publisher 集成测试**：验证正常 dry-run 与 Mock 提交回执；验证修改草稿 1 个字符后旧审批单立即失效。
+5. **独立回复证据审计**：无需初始化工作区即可复跑公开案例，对照报告原始数值、来源和输入 Hash；反例、缺失条件或单元格不得被跳过，重复输入键不得覆盖数据。
 
 ---
 

@@ -2,6 +2,39 @@
 
 [Project overview](../README.md) · [Offline example](../examples/rebuttal_demo/README.md) · [Design documents](README.md)
 
+## Audit a draft against existing results
+
+```sh
+rebuttal draft evidence-audit --reviews reviews.yaml --results results.yaml --draft draft.yaml
+```
+
+Run this without `rebuttal init`, an account, or a model. The command reads three
+local UTF-8 YAML/JSON files and writes only to stdout. See the [public case](../examples/public_evidence_audit/README.md)
+for ready-to-run inputs and links to the original review and paper.
+
+- `reviews.yaml`: `reviews` is a list of `id`, verbatim `excerpt`, and optional `source`.
+- `results.yaml`: `results` is a list of tables with `id`, `source` (e.g. a paper
+  table URL or run artifact), `scope`, `metric`, `unit`, and `conditions`.
+  Each condition maps method names to finite numbers. Leave a value out when
+  unavailable; do not fill it with zero. Keep different metrics or incompatible
+  setups in separate tables.
+- `draft.yaml`: paste the draft into `text: |`; add a `claims` list. Each entry
+  has an `id`, verbatim draft `quote`, `review_ids`, and `checks`. A check selects
+  a `result`, `method`, and `op` (`<`, `<=`, `==`, `!=`, `>=`, `>`) with either
+  a `baseline` method or literal `value`. Omit `condition` to check **every imported
+  condition** in the table; specify it for a scoped assertion. An empty `checks`
+  list is reported as insufficient.
+
+The Markdown table includes observations and sources (redirect stdout to save it);
+global `--json` emits the same report as data. Both include SHA-256 fingerprints
+of the exact inputs.
+Exit `0` means all annotated checks passed and all excerpts were linked. Exit
+`4` emits a report with contradictions, missing evidence, or unlinked excerpts.
+Malformed input exits `2`. Treat links as proposed coverage, not proof that the
+reviewer was answered. The caller supplies claim annotations, their interpretation,
+numbers and provenance; this does not inspect unannotated prose, certify the
+experiments, or grant publication authority.
+
 ## Respond to an author-visible OpenReview forum
 
 From a **personal macOS terminal**, install the OpenReview reader

@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Annotated
 
 import typer
 
@@ -9,6 +10,10 @@ from rebuttalflow.controller.task_ctrl import Intent
 from rebuttalflow.orchestrator.review_flow import review_block
 from rebuttalflow.outer_loop.drafting import context, load_draft
 from rebuttalflow.outer_loop.linters import audit, preview
+from rebuttalflow.outer_loop.linters.response_evidence import (
+    audit_existing,
+    render_evidence_audit,
+)
 
 app = typer.Typer(
     help="Export author context or register an external response proposal."
@@ -60,6 +65,24 @@ def audit_cmd(
     opts: Options = ctx.obj
     report = audit(opts.project, actor=actor, reason=reason, dry_run=opts.dry_run)
     opts.emit({"passed": report.passed, **report.model_dump()})
+    if not report.passed:
+        raise typer.Exit(4)
+
+
+@app.command("evidence-audit")
+def evidence_audit(
+    ctx: typer.Context,
+    reviews: Annotated[Path, typer.Option(exists=True, dir_okay=False)],
+    results: Annotated[Path, typer.Option(exists=True, dir_okay=False)],
+    draft: Annotated[Path, typer.Option(exists=True, dir_okay=False)],
+) -> None:
+    """Check annotated draft claims against existing local results without a workspace."""
+    opts: Options = ctx.obj
+    report = audit_existing(reviews, results, draft)
+    if opts.json:
+        opts.emit(report.model_dump(mode="json"))
+    else:
+        typer.echo(render_evidence_audit(report))
     if not report.passed:
         raise typer.Exit(4)
 

@@ -7,7 +7,7 @@ export function Roadmap() {
       "A",
       "0–4",
       t("Rebuttal workflow", "论文回复工作流"),
-      t("Implemented & Verified", "已实现并验证"),
+      t("Offline tested", "离线验收"),
       t(
         "Trace reviews through locked experiments, audited replies, and human approval.",
         "从审稿问题追踪到锁定实验、回复审计与人工审批。",

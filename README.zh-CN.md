@@ -100,7 +100,7 @@ RebuttalFlow 通过静态 AST 测试强制约束 **Layer 0–5 单向无环依�
 
 ```mermaid
 flowchart TB
-  CLI["L5 · CLI (rebuttal) / 受控 MCP"]
+  CLI["L5 · CLI (rebuttal)"]
   ORCH["L4 · 工作流编排器 (orchestrator/)\n阶段调度 · HITL 暂停 · 断点恢复 · 有界修复"]
   OUT["L3 · 外环 (outer_loop/)\n审稿同步 · 分流 · 起草 · 确定性 Linter · LaTeX"]
   IN["L3 · 内环 (inner_loop/)\n协议锁 · Worktree · GPU 调度 · 证据校验"]
@@ -164,6 +164,7 @@ diff -u "$DEMO/deliverables/R1-v1.md" "$DEMO/deliverables/R1-final.md"
 | :--- | :--- | :--- |
 | **浏览器零配置体验** | [**打开在线交互工作台 ↗**](https://zhoujun-ye.github.io/RebuttalFlow/) | 无需安装。交互体验 8 节点工作流、HITL 暂停审批、Critic Diff 与故障注入。 |
 | **细读离线演练产物** | [`examples/rebuttal_demo/README.md`](examples/rebuttal_demo/README.md) | 逐文件核对锁定协议、Run 清单、证据表、审校记录与 dry-run 载荷。 |
+| **用已有结果核对回复草稿** | `rebuttal draft evidence-audit`（[公开案例](examples/public_evidence_audit/README.md)） | 导入审稿摘录、结果和带主张标注的草稿，输出支持、反例与证据缺口；不调用模型。 |
 | **用外部 Agent 跑演练** | `rebuttal demo codex` 或 `rebuttal demo claude`（[文档](docs/cli-guide.md#run-an-external-agent-rehearsal)） | 在 macOS 沙箱中调用 Codex 或 Claude Code 处理 23 条虚构问题，止步于 dry-run。 |
 | **处理自己的 OpenReview 论文** | `rebuttal review codex URL` 或 `rebuttal review claude URL`（[文档](docs/cli-guide.md#respond-to-an-author-visible-openreview-forum)） | 终端只读登录 OpenReview；分享前先人工核对摘录与会议政策，并确认接收数据的 Agent。 |
 | **在本机启动可视化工作台** | `python website/bridge/server.py`（[文档](website/bridge/README.md)） | 仅监听本机 `127.0.0.1:8765`；密码仅存本机内存、绝不落盘或传给 Agent，无 live 发布接口。 |
@@ -208,9 +209,11 @@ RebuttalFlow 按三阶段务实推进——先可靠自动化已知流程（A）
 
 | 阶段 | 范围与交付 | 当前状态 |
 | :---: | :--- | :---: |
-| **A** | **Phase 0–4 · 论文 Rebuttal 全流程编排** — 状态内核、OpenReview 同步、Triage、外部 Agent 适配层、协议锁、Worktree/GPU 调度、Evidence 校验、LaTeX/PDF 审计、Author/Critic 闭环、隔离 Publisher 与交互式工作台。 | **已实现并验证** |
+| **A** | **Phase 0–4 · 论文 Rebuttal 全流程编排** — 状态内核、OpenReview 同步、Triage、外部 Agent 适配层、协议锁、Worktree/GPU 调度、Evidence 校验、LaTeX/PDF 审计、Author/Critic 闭环、隔离 Publisher 与交互式工作台。 | **已实现，离线验收** |
 | **B** | **Phase 5 · 主动科研诊断（Claim-Driven）** — 从正文提取核心 Claim、自动分析证据覆盖缺口、提出可证伪假设与反例测试。 | **下一阶段** |
 | **C** | **Phase 6 · 通用 Research Harness** — 将工作流抽象为插件，扩展支持论文复现、消融研究、Baseline 对比、鲁棒性评估与错误分析。 | **规划中** |
+
+离线验收覆盖公开案例、守卫和模拟传输。面向作者的 OpenReview 快捷流程只设计实验，止步于本地提交预检；预检不等于真实发帖成功。MCP 尚未实现。
 
 ---
 

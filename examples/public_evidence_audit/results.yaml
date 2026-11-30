@@ -1,0 +1,13 @@
+results:
+  - id: table-3
+    source: "Table 3, https://proceedings.neurips.cc/paper_files/paper/2020/file/ea6b2efbdd4255a9f1b3bbc6399b58f4-Paper.pdf#page=8"
+    scope: "Published self-supervised category without extra noise-model information; only the two named methods are transcribed."
+    metric: PSNR
+    unit: dB
+    conditions:
+      ImageNet: {Noise2Same: 22.26, Noise2Self-Donut: 8.62}
+      HanZi: {Noise2Same: 14.38, Noise2Self-Donut: 13.29}
+      Planaria-1: {Noise2Same: 29.48, Noise2Self-Donut: 27.63}
+      Planaria-2: {Noise2Same: 26.93, Noise2Self-Donut: 24.72}
+      Planaria-3: {Noise2Same: 22.41, Noise2Self-Donut: 21.73}
+      BSD68: {Noise2Same: 27.95, Noise2Self-Donut: 28.20}

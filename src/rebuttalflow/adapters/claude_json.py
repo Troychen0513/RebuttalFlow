@@ -2,7 +2,6 @@
 
 import json
 import os
-import shutil
 import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -11,6 +10,7 @@ from typing import Any
 from rebuttalflow.adapters.process import launch
 from rebuttalflow.adapters.proposal_session import (
     SANDBOX,
+    cli_binary,
     proposal_prompt,
     require_sandbox,
 )
@@ -22,11 +22,7 @@ AUTH_HINT = (
 
 
 def binary() -> Path:
-    search = os.pathsep.join(p for p in os.get_exec_path() if os.path.isabs(p))
-    found = shutil.which("claude", path=search)
-    if not found:
-        raise ValueError("Install the native Claude Code CLI on PATH")
-    return Path(found).resolve()
+    return cli_binary("claude", "Install the native Claude Code CLI on PATH")
 
 
 def credential() -> str:

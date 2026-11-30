@@ -10,5 +10,6 @@ build/
 /website/node_modules/
 .rebuttal/
 .env
-.env.local
+.env.*
+!.env.example
 .DS_Store

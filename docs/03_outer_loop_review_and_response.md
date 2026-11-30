@@ -104,3 +104,11 @@ Critic Agent 在独立 Prompt 角色下读取 `drafts/`、原始 Review 和 `Evi
 | `version_sync_linter` | 校验回复草稿绑定的 `pdf_hash` 与当前最新编译 PDF 的 `sha256` 一致 | `FAIL` |
 
 只有当所有 `FAIL` 级 Linter 全部通过后，Controller 才允许对应 `ResponseBlock` 与 `Issue` 进入 `audited` 状态，进而申请人工审批。
+
+### 5.1 已有结果的独立回复审计
+
+`rebuttal draft evidence-audit` 是独立的只读核对，不读取或修改工作流状态。三个本地 YAML/JSON 输入分别提供审稿原文摘录、带来源与适用条件的既有数值结果、以及草稿正文和逐字锚定的主张。作者显式标注每条主张对应的审稿摘录和数值比较。
+
+比较只在同一个结果表、同一指标单位、同一条件内进行；省略条件时，逐一检查该表所有已导入条件，不能静默跳过缺失结果。有一条反例即标记 `contradicted`；没有反例、但结果或映射缺失时标记 `insufficient`；所有映射比较成立才标记 `supported`。报告保留原始摘录、主张原文、来源、观测值及三个输入的 SHA-256。审稿映射仅表示已关联，不代表回复充分。
+
+这不抽取或解释任意自然语言，不检验统计显著性，也不把作者提供或论文发表的数字标记为框架内的 `validated` Evidence；报告不能用作发布审批。使用示例见 [CLI 指南](cli-guide.md#audit-a-draft-against-existing-results)。

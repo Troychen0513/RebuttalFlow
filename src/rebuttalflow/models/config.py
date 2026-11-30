@@ -67,7 +67,7 @@ Role = Literal["triage", "coding", "repair", "author", "critic"]
 
 
 def _binaries() -> dict[AdapterName, str]:
-    return {"claude_code": "claude", "codex": "codex"}
+    return {adapter: binary for adapter, binary in PROPOSAL_BINARIES.items()}
 
 
 class AgentsConfig(ConfigSection):
@@ -77,7 +77,9 @@ class AgentsConfig(ConfigSection):
     default_adapter: AdapterName = "manual"
     roles: dict[Role, AdapterName] = Field(default_factory=dict)
     binaries: dict[AdapterName, Text] = Field(default_factory=_binaries)
-    allowed_binaries: list[Text] = Field(default_factory=lambda: ["claude", "codex"])
+    allowed_binaries: list[Text] = Field(
+        default_factory=lambda: list(PROPOSAL_BINARIES.values())
+    )
     timeout_seconds: float = Field(default=600, gt=0, allow_inf_nan=False)
     scrub_prefixes: list[Text] = Field(default_factory=list)
 

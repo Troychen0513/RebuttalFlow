@@ -100,7 +100,7 @@ RebuttalFlow strictly enforces a **Layer 0–5 acyclic dependency graph** via AS
 
 ```mermaid
 flowchart TB
-  CLI["L5 · CLI (rebuttal) / Constrained MCP"]
+  CLI["L5 · CLI (rebuttal)"]
   ORCH["L4 · Workflow Orchestrator\n(Schedule · HITL Pause · Resume · Bounded Repair)"]
   OUT["L3 · Outer Loop\nReview Sync · Triage · Drafting · Linters · LaTeX"]
   IN["L3 · Inner Loop\nProtocol Lock · Worktree · GPU Scheduler · Evidence"]
@@ -166,6 +166,7 @@ diff -u "$DEMO/deliverables/R1-v1.md" "$DEMO/deliverables/R1-final.md"
 | :--- | :--- | :--- |
 | **Play in the browser** | [**Open Interactive Studio ↗**](https://zhoujun-ye.github.io/RebuttalFlow/) | Zero setup. Step through all 8 nodes, HITL pauses, Critic diff, and fault injection. |
 | **Inspect offline artifacts** | [`examples/rebuttal_demo/README.md`](examples/rebuttal_demo/README.md) | Full walkthrough of locked specs, run manifests, evidence tables, and dry-run payloads. |
+| **Check a draft against existing results** | `rebuttal draft evidence-audit` ([public case](examples/public_evidence_audit/README.md)) | Import review excerpts, results, and an annotated draft. See supported claims, counterexamples and evidence gaps without a model or workspace. |
 | **Rehearse with an external agent** | `rebuttal demo codex` or `rebuttal demo claude` ([guide](docs/cli-guide.md#run-an-external-agent-rehearsal)) | Runs 23 fictional questions through Codex or Claude Code in a macOS sandbox. Ends in dry-run. |
 | **Respond to your OpenReview paper** | `rebuttal review codex URL` or `rebuttal review claude URL` ([guide](docs/cli-guide.md#respond-to-an-author-visible-openreview-forum)) | Read-only OpenReview login in your terminal; inspect and confirm review prose before sharing with the selected agent. |
 | **Run the Web Studio locally** | `python website/bridge/server.py` ([guide](website/bridge/README.md)) | Loopback-only (`127.0.0.1:8765`) bridge; credentials stay in local memory, never disk or agents, no live publish. |
@@ -210,9 +211,11 @@ RebuttalFlow is built in three deliberate stages—automate known workflows reli
 
 | Stage | Scope | Status |
 | :---: | :--- | :---: |
-| **A** | **Phase 0–4 · Rebuttal Workflow Orchestration** — State kernel, OpenReview sync, Triage, external agent adapters, Protocol Lock, Worktree/GPU runner, Evidence validation, LaTeX/PDF audit, Author/Critic loop, isolated Publisher & Interactive Studio. | **Implemented & Verified** |
+| **A** | **Phase 0–4 · Rebuttal Workflow Orchestration** — State kernel, OpenReview sync, Triage, external agent adapters, Protocol Lock, Worktree/GPU runner, Evidence validation, LaTeX/PDF audit, Author/Critic loop, isolated Publisher & Interactive Studio. | **Implemented; offline acceptance** |
 | **B** | **Phase 5 · Proactive Research Diagnosis** — Claim extraction from manuscripts, claim-coverage gap detection, falsifiable hypothesis & counterexample experiment proposals. | **Next** |
 | **C** | **Phase 6 · General Research Harness** — Workflow plugin abstraction for paper reproduction, ablations, baseline comparisons, robustness evaluation & error analysis. | **Planned** |
+
+Offline acceptance covers the public fixtures, guardrails, and mock transports. The author-facing OpenReview workflow is design-only and ends at local submission preflight; that preflight does not imply a live OpenReview post succeeded. MCP is planned, not shipped.
 
 ---
 

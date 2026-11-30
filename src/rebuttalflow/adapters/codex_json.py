@@ -3,7 +3,6 @@
 import json
 import os
 import platform
-import shutil
 import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -12,18 +11,14 @@ from typing import Any
 from rebuttalflow.adapters.process import launch
 from rebuttalflow.adapters.proposal_session import (
     SANDBOX,
+    cli_binary,
     proposal_prompt,
     require_sandbox,
 )
 
 
 def binary() -> Path:
-    found = shutil.which(
-        "codex", path=os.pathsep.join(p for p in os.get_exec_path() if os.path.isabs(p))
-    )
-    if not found:
-        raise ValueError("Install Codex CLI and sign in with codex login")
-    path = Path(found).resolve()
+    path = cli_binary("codex", "Install Codex CLI and sign in with codex login")
     # npm's Node launcher needs broader file access than its native executable.
     if path.name == "codex.js":
         arch = {"arm64": "arm64", "x86_64": "x64"}.get(platform.machine())

@@ -15,13 +15,31 @@ from rebuttalflow.adapters.codex_json import preflight
 from rebuttalflow.controller.project import StateError
 from rebuttalflow.controller.workflow_ctrl import WorkflowControl
 from rebuttalflow.models.audit import Critique
-from rebuttalflow.models.config import PROPOSAL_BINARIES
+from rebuttalflow.models.config import PROPOSAL_BINARIES, ProposalAgent
 from rebuttalflow.models.dispatch import AgentDispatchRecord
 from rebuttalflow.models.issue import TriageProposal
 from rebuttalflow.models.response import DraftInput
 from rebuttalflow.outer_loop.drafting.author_review import official_context
 
 Proposal = TriageProposal | DraftInput | Critique
+
+
+def preflight_proposal_agent(adapter: ProposalAgent, *, exit_code: int) -> None:
+    try:
+        if adapter == "claude_code":
+            claude_preflight()
+        else:
+            preflight()
+    except (ValueError, OSError, subprocess.SubprocessError) as exc:
+        raise StateError(
+            f"{adapter}_unavailable",
+            PROPOSAL_BINARIES[adapter],
+            str(exc),
+            AUTH_HINT
+            if adapter == "claude_code"
+            else "Use a normal macOS terminal with a current Codex CLI signed in via ChatGPT.",
+            exit_code,
+        ) from exc
 
 
 def pending(action: str, review: bool = False) -> StateError:
@@ -92,21 +110,7 @@ def proposal(
                 f"The private review workflow requires the allowlisted {binary} CLI"
             )
         if wf.author_forum:
-            try:
-                if author_adapter == "claude_code":
-                    claude_preflight()
-                else:
-                    preflight()
-            except (ValueError, OSError, subprocess.SubprocessError) as exc:
-                raise StateError(
-                    f"{author_adapter}_unavailable",
-                    binary,
-                    str(exc),
-                    AUTH_HINT
-                    if author_adapter == "claude_code"
-                    else "Use a normal macOS terminal with Codex signed in via ChatGPT, then rerun review codex.",
-                    5,
-                ) from exc
+            preflight_proposal_agent(author_adapter, exit_code=5)
         adapter = (
             author_adapter
             if wf.author_forum

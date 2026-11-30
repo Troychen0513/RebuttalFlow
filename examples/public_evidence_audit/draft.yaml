@@ -1,0 +1,21 @@
+# An illustrative draft written for this audit, not the authors' rebuttal.
+text: |
+  Against Noise2Self-Donut on ImageNet, Noise2Same reports a higher PSNR.
+  Noise2Same outperforms Noise2Self-Donut on every condition reported in Table 3.
+  Noise2Same also outperforms Noise2Self-Donut on SIDD.
+claims:
+  - id: C1
+    quote: "Against Noise2Self-Donut on ImageNet, Noise2Same reports a higher PSNR."
+    review_ids: [R1]
+    checks:
+      - {result: table-3, condition: ImageNet, method: Noise2Same, op: ">", baseline: Noise2Self-Donut}
+  - id: C2
+    quote: "Noise2Same outperforms Noise2Self-Donut on every condition reported in Table 3."
+    review_ids: [R1]
+    checks:
+      - {result: table-3, method: Noise2Same, op: ">", baseline: Noise2Self-Donut}
+  - id: C3
+    quote: "Noise2Same also outperforms Noise2Self-Donut on SIDD."
+    review_ids: [R3]
+    checks:
+      - {result: table-3, condition: SIDD, method: Noise2Same, op: ">", baseline: Noise2Self-Donut}

@@ -1,11 +1,21 @@
 """Shared isolation preflight and prompt contract for proposal-only workers."""
 
 import json
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
+from rebuttalflow.adapters.process import absolute_exec_path
+
 SANDBOX = "/usr/bin/sandbox-exec"
+
+
+def cli_binary(name: str, hint: str) -> Path:
+    found = shutil.which(name, path=absolute_exec_path())
+    if not found:
+        raise ValueError(hint)
+    return Path(found).resolve()
 
 
 def require_sandbox() -> None:
