@@ -14,6 +14,7 @@ const mime = {
   js: "application/javascript",
   css: "text/css",
   svg: "image/svg+xml",
+  png: "image/png",
   woff: "font/woff",
   woff2: "font/woff2",
 };
@@ -47,7 +48,7 @@ async function layout(p) {
   const overflow = await p.evaluate(() => document.documentElement.scrollWidth > innerWidth);
   assert.equal(overflow, false, "horizontal overflow");
   for (const el of await p
-    .locator(".tile:visible strong,.tile:visible >code,.workspace-head h2")
+    .locator(".tile:visible strong,.tile:visible small,.phase-heading:visible,.workspace-head h2")
     .all()) {
     assert.ok(
       await el.evaluate(
@@ -279,6 +280,17 @@ try {
       await layout(p);
       const tiles = p.locator(".tile:visible");
       assert.equal(await tiles.count(), 8);
+      const stageLabels = p.locator(w === 375 ? ".mobile-stage .phase-heading" : ".phase-frame .phase-heading");
+      assert.equal(await stageLabels.count(), 3);
+      await tiles.nth(1).click();
+      assert.equal(await p.locator(".route-map li").count(), 3);
+      const figure = p.locator(".framework-spread img");
+      await figure.scrollIntoViewIfNeeded();
+      await figure.evaluate(img => img.decode());
+      assert.ok(await figure.evaluate(img => img.naturalWidth >= 1600));
+      await p.locator(".package-map summary").click();
+      assert.ok(await p.locator(".arch svg:visible").count() === 1);
+      await p.locator(".package-map summary").click();
       if (shots) {
         await p.evaluate(() => scrollTo(0, 0));
         await p.screenshot({ path: join(shots, w + "-" + lang + ".png") });
@@ -360,6 +372,21 @@ try {
     }
     await directCase(ctx);
     if (w === 1440) {
+      for (const width of [820, 375, 1024, w]) {
+        await p.setViewportSize({ width, height: h });
+        if (width === 375) {
+          await p.locator(".mobile-flow").waitFor();
+        } else {
+          await p.waitForFunction(() => {
+            const area = document.querySelector(".desktop-flow").getBoundingClientRect();
+            return area.width && [...document.querySelectorAll(".phase-frame")].every(el => {
+              const frame = el.getBoundingClientRect();
+              return frame.width && frame.left >= area.left - 1 && frame.right <= area.right + 1
+                && frame.top >= area.top - 1 && frame.bottom <= area.bottom + 1;
+            });
+          });
+        }
+      }
       for (const fault of ["FI-07", "FI-09", "FI-10"]) {
         await p.locator(".fault-select select").selectOption(fault);
         await p.locator(".launch .primary").click();

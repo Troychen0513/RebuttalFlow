@@ -4,7 +4,6 @@ import {
   ChevronRight,
   CircleHelp,
   FlaskConical,
-  FolderGit2,
   HardDrive,
   LockKeyhole,
   Play,
@@ -27,6 +26,7 @@ import { Graph } from "./Graph";
 import { Inspector } from "./Inspector";
 import { LocalInspector, localOrigin, useLocal } from "./Live";
 import { Command } from "../Controls";
+import { FigureIcon } from "../FigureIcon";
 
 const demoForum = "https://openreview.net/forum?id=OFFLINE-DEMO-NOT-A-SUBMISSION";
 
@@ -102,7 +102,7 @@ export function WorkflowStudio({ local, setLocal }: Props) {
     [forum, setForum] = useState(""),
     [fault, setFault] = useState<Fault>("none");
   const [state, dispatch] = useReducer(advance, initial),
-    [selected, pick] = useState(0),
+    [selected, pick] = useState(1),
     [checked, setChecked] = useState<string[]>([]),
     [error, setError] = useState("");
   const email = useRef<HTMLInputElement>(null),
@@ -123,7 +123,10 @@ export function WorkflowStudio({ local, setLocal }: Props) {
         .then((h) => {
           const ready = h.ok && h.mode === "local_bridge";
           setHealth(ready);
-          if (ready && location.hash === "#local") setLocal(true);
+          if (ready && location.hash === "#local") {
+            pick(0);
+            setLocal(true);
+          }
         })
         .catch(() => setHealth(false));
   }, []);
@@ -148,7 +151,7 @@ export function WorkflowStudio({ local, setLocal }: Props) {
   function reset() {
     epoch.current++;
     send("reset");
-    pick(0);
+    pick(1);
     setChecked([]);
     setFault("none");
     setError("");
@@ -164,6 +167,7 @@ export function WorkflowStudio({ local, setLocal }: Props) {
     }
     if (local !== on) {
       reset();
+      pick(on ? 0 : 1);
       setLocal(on);
     }
     setHint(false);
@@ -190,7 +194,7 @@ export function WorkflowStudio({ local, setLocal }: Props) {
       <div className="workspace-head">
         <div>
           <span className="work-icon">
-            <FolderGit2 size={21} />
+            <FigureIcon name="controller" />
           </span>
           <h2>{t("Rebuttal pipeline", "论文回复流水线")}</h2>
         </div>
@@ -313,9 +317,16 @@ export function WorkflowStudio({ local, setLocal }: Props) {
               <option value="FI-10">{t("FI-10 · Read credentials", "FI-10 · 读取凭证")}</option>
             </select>
           </label>
-          <button className="reset" type="button" disabled={live.busy} onClick={reset}>
+          <button
+            className="reset"
+            type="button"
+            disabled={live.busy}
+            onClick={reset}
+            aria-label={t("Reset", "重置")}
+            title={t("Reset", "重置")}
+          >
             <RotateCcw size={14} />
-            {t("Reset", "重置")}
+            <span>{t("Reset", "重置")}</span>
           </button>
           <small className="privacy">
             <LockKeyhole size={12} />

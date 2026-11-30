@@ -12,6 +12,12 @@ The optional [Local Live bridge](bridge/README.md) serves its own same-origin
 Studio for read-only author login, consent-bound Codex or Claude Code handoffs and dry-run only.
 Copying a command never executes it.
 
+The interactive canvas and framework section share the paper figure's stage colors
+and illustrations. The full-size PNG comes from `docs/assets/`; only the small
+SVG symbols ship with the canvas. After revising the editable drawing, refresh
+those symbols with `python3 website/scripts/export_workflow_icons.py` from the
+repository root.
+
 From this directory:
 
 ```sh

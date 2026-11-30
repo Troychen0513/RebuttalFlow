@@ -1,9 +1,45 @@
 import { useState } from "react";
-import { Braces, Check, Fingerprint, LockKeyhole, ShieldAlert } from "lucide-react";
+import {
+  ArrowRight,
+  Braces,
+  Check,
+  Fingerprint,
+  GitFork,
+  LockKeyhole,
+  ShieldAlert,
+} from "lucide-react";
 import { useText } from "../../data/i18n";
 import { audit, disclaimer, issues } from "../../data/trace";
 import { nodes, type State } from "../../data/engine";
 import { NodeIcon } from "./Graph";
+import { FigureIcon } from "../FigureIcon";
+
+function RouteMap() {
+  const t = useText();
+  const routes = [
+    ["clarify", t("Unclear term", "术语不清"), t("Clarify", "澄清说明")],
+    ["edit", t("Wording issue", "表述问题"), t("Revise text", "修订原文")],
+    ["test", t("Missing control", "缺少对照"), t("Plan a test", "设计实验")],
+  ] as const;
+  return (
+    <div className="route-map">
+      <div className="route-origin">
+        <GitFork size={16} />
+        {t("Confirmed issue", "已确认问题")}
+      </div>
+      <ul>
+        {routes.map(([icon, from, to]) => (
+          <li key={icon}>
+            <FigureIcon name={icon} />
+            <span>{from}</span>
+            <ArrowRight size={13} />
+            <strong>{to}</strong>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
 
 export function Inspector({
   node,
@@ -77,14 +113,18 @@ export function Inspector({
         )}
         {node === 1 && (
           <>
+            <RouteMap />
             {select}
             <dl>
-              <dt>{t("Route", "路由")}</dt>
-              <dd>empirical</dd>
+              <dt>{t("Fixture route", "示例所选路径")}</dt>
+              <dd>{t("Empirical test", "实证检验")}</dd>
               <dt>{t("Cluster", "聚类")}</dt>
               <dd>{i.run.plan}</dd>
             </dl>
-            <p>{i.hypothesis}</p>
+            <details>
+              <summary>{t("Test hypothesis", "实验假设")}</summary>
+              <p>{i.hypothesis}</p>
+            </details>
             <small>
               {t("Scripted offline role, not a model call.", "离线脚本角色，不调用模型。")}
             </small>

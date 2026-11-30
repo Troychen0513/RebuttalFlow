@@ -4,9 +4,7 @@
 
 [English](README.md) · 简体中文 | [在线工作台](https://zhoujun-ye.github.io/RebuttalFlow/) · [快速开始](#快速开始) · [CLI 指南](docs/cli-guide.md) · [MIT 许可证](LICENSE)
 
-[![RebuttalFlow 将已确认的问题分流至澄清、改写或实验；经校验的证据进入 Author/Critic 修订流程，发布前需单独人工批准。](docs/assets/rebuttalflow-architecture.png)](docs/assets/rebuttalflow-architecture.pdf)
-
-[查看矢量大图（PDF）](docs/assets/rebuttalflow-architecture.pdf) · [可编辑源图（Excalidraw）](docs/assets/rebuttalflow-architecture.excalidraw)
+![RebuttalFlow 将已确认的问题分流至澄清、改写或实验；经校验的证据进入 Author/Critic 修订流程，发布前需单独人工批准。](docs/assets/rebuttalflow-architecture.png)
 
 ## 工作原理
 

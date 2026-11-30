@@ -2,12 +2,13 @@ import { useEffect, useState } from "react";
 import { auditSection, LanguageContext, useText, type Language } from "./data/i18n";
 import { WorkflowStudio } from "./components/studio/WorkflowStudio";
 import { AuditCase } from "./components/AuditCase";
-import { BentoSection } from "./components/BentoSection";
+import { FrameworkSection } from "./components/FrameworkSection";
 import { QuickstartCard } from "./components/QuickstartCard";
 import { Header } from "./components/Header";
 import { Footer } from "./components/Footer";
 import { Roadmap } from "./components/Roadmap";
-import { GitBranch, Terminal } from "lucide-react";
+import { ScanLine, Terminal } from "lucide-react";
+import { ReviewSketch } from "./components/FigureIcon";
 
 const auditHash = "#" + auditSection;
 
@@ -15,22 +16,26 @@ function Intro() {
   const t = useText();
   return (
     <div className="intro">
-      <div>
-        <div className="breadcrumb">
-          <GitBranch size={14} /> RebuttalFlow <span>/</span> {t("Playground", "演练场")}
-        </div>
-        <h1>{t("Workflow Studio", "工作流 Studio")}</h1>
+      <ReviewSketch />
+      <div className="intro-title">
+        <h1>{t("RebuttalFlow Studio", "RebuttalFlow 工作台")}</h1>
         <p>
           {t(
-            "Trace a review from intake to a hash-bound reply, one human gate at a time.",
-            "从审稿接入到哈希绑定的回复，逐步核对每个需要人工确认的环节。",
+            "From reviewer comments to evidence-backed replies.",
+            "从审稿意见，到有证据支撑的回复。",
           )}
         </p>
       </div>
-      <a className="studio-quickstart" href="#quickstart">
-        <Terminal size={15} aria-hidden="true" />
-        {t("Local quickstart", "本地快速开始")}
-      </a>
+      <div className="intro-links">
+        <a className="studio-quickstart" href="#architecture">
+          <ScanLine size={15} />
+          {t("Framework figure", "框架图")}
+        </a>
+        <a className="studio-quickstart" href="#quickstart">
+          <Terminal size={15} />
+          {t("Local quickstart", "本地快速开始")}
+        </a>
+      </div>
     </div>
   );
 }
@@ -53,7 +58,8 @@ export function App() {
   useEffect(() => {
     if (casePage) {
       window.scrollTo(0, 0);
-      if (route.studioVisited) document.getElementById("audit-heading")?.focus({ preventScroll: true });
+      if (route.studioVisited)
+        document.getElementById("audit-heading")?.focus({ preventScroll: true });
     } else if (route.hash) {
       document.getElementById(route.hash.slice(1))?.scrollIntoView();
     }
@@ -76,7 +82,7 @@ export function App() {
           <div hidden={casePage}>
             <Intro />
             <WorkflowStudio {...{ local, setLocal }} />
-            <BentoSection />
+            <FrameworkSection />
             <QuickstartCard />
             <Roadmap />
           </div>

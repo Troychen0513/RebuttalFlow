@@ -2,7 +2,7 @@
 
 > **目标目录：** `website/`（前端静态站 + 可选本地 Bridge `website/bridge/`）  
 > **设计对标：** n8n、LangGraph Studio、Trigger.dev、Temporal、Linear  
-> **核心升级（v2.0）：** 彻底摒弃静态学术白皮书风格，升级为 **Dark Studio 交互式节点工作流画布（Interactive Node-Graph Workflow Studio）**——访客打开网页即可上手“玩转”完整科研 Rebuttal 编排流程；同时支持连接本机 `127.0.0.1` Local Bridge，真实输入 OpenReview 论文网址与账号密码拉取审稿并驱动本地 RebuttalFlow 全流程可视化执行。
+> **当前设计：** 与论文框架图共用图标和配色的浅色交互工作台。公开站在浏览器内演练；只有本机 Bridge 提供只读同步和审批预演。
 
 ---
 
@@ -31,50 +31,19 @@
 
 ---
 
-## 2. 视觉设计系统（Dark Interactive Workflow Studio）
+## 2. 视觉设计系统
 
-对标 **n8n / LangGraph Studio / Linear / Trigger.dev** 的现代开发者工作台美学：深邃、通透、高对比、有纵深感、节点与数据流本身就是视觉主角。
-
-### 2.1 色彩 Token（Dark-Mode First）
-
-| Token | Value | 用途 |
-| --- | --- | --- |
-| `--bg-canvas` | `#090B10` | 主背景（深曜石黑，配合细微径向点阵 `radial-gradient` 蓝图网格） |
-| `--bg-surface` | `#111622` | 节点卡片、面板、Bento 容器底色 |
-| `--bg-elevated` | `#171E2E` | 悬浮态、弹出栏、选中节点底色 |
-| `--border-subtle` | `rgba(255, 255, 255, 0.08)` | 1px 细腻暗色边框 |
-| `--border-active` | `rgba(59, 130, 246, 0.55)` | 激活节点 / 焦点微光边框 |
-| `--text-primary` | `#F1F5F9` | 主标题与高亮数据 |
-| `--text-secondary` | `#94A3B8` | 正文与节点副标题 |
-| `--text-muted` | `#64748B` | 时间戳、元数据与次要标签 |
-| `--accent-blue` | `#3B82F6` | 主品牌强调色与运行中脉冲光晕 |
-| `--accent-cyan` | `#06B6D4` | 数据流边线渐变终点（蓝 → 青流动感） |
-| `--status-pass` | `#10B981` | 翡翠绿：`succeeded` / `validated` / `accept` |
-| `--status-gate` | `#F59E0B` | 琥珀金：HITL 人工审批暂停门（带柔和呼吸光环） / `revise` |
-| `--status-block` | `#EF4444` | 猩红：Guard 拦截 / Hash 冲突 / `Isolated Publisher` 红色安全围栏 |
-
-### 2.2 字体与空间层次
-
-- **标题与 UI**：`Plus Jakarta Sans`（或 `Space Grotesk` + `Inter`）搭配 `PingFang SC` 中文无衬线，彻底告别沉闷的旧式衬线文档感；使用 `text-wrap: balance` 杜绝中英文孤字断行。
-- **代码 / 节点参数 / 哈希 / 日志**：`JetBrains Mono`。
-- **光影与质感**：
-  - 顶部背景仅在 Hero/Studio 区域后方加入一层极克制的深蓝/青色径向氛围光（subtle radial spotlight），增强画面层次而不刺眼；
-  - 活跃节点外圈带柔和状态发光（`box-shadow`），连线支持流动虚线动画（尊重 `prefers-reduced-motion`）。
-
-### 2.3 双语支持
-
-- 默认 **English**，顶栏提供丝滑的 **`EN / 中文`** 切换，所有按钮、节点标题、说明与 Bento 卡片完整双语化。
-
----
+- **阶段与状态分开编码**：蓝色虚线框表示审稿与分流，薄荷绿表示实验与验证，蜜桃色表示撰写与审计；阶段始终有字母和标题。审批、拦截与完成另外使用图标、文字和边框，不依赖颜色区分。
+- **图形优先**：节点沿用[论文框架图](../assets/rebuttalflow-architecture.png)的语义图标，搭配短动词或工件名。分流画出条件与去向，修订画出回路；不要用长文描述箭头，也不要把实验数字作为装饰。
+- **字体与层次**：标题、阶段和节点名优先使用本机 Comic Sans MS；无此字体时使用站内打包的 Comic Neue，中文回退苹方或系统无衬线。日志、哈希与代码使用等宽字体。白底近黑正文，只有终端用深底。色值及字体回退链以 [tokens.css](../../website/src/styles/tokens.css) 为准。
+- **响应式与双语**：桌面画布支持平移、缩放、点击检查；手机按运行顺序纵排三个阶段。两种布局共享节点内容和审批状态，支持键盘、减少动态效果及 EN / 中文切换。
 
 ## 3. 页面信息架构与核心交互设计
 
-整个页面大幅压缩纯文字篇幅，以 **「可玩画布为核心 + Bento 能力卡片 + 一键上手」** 的现代架构组织：
+首页以可运行的工作流为核心；框架图、快速开始和路线图随后展开。公开案例仍是独立视图。
 
-### 区块 1：极简浮动顶栏（Glass Sticky Navbar）
-- 左侧：`RebuttalFlow` 发光图标 + 字标 + `v0.1` 徽章。
-- 中间：精简导航 `Playground`、`Guardrails`、`Architecture`、`Quickstart` 与独立 `Case study` 入口。
-- 右侧：当前连接状态指示灯（`● Sandbox` 或 `● Local Live`）、`EN / 中文` 切换、`GitHub` 按钮。
+### 区块 1：顶栏
+保留项目标识、演练场 / 防护 / 架构 / 快速开始 / 案例导航，以及连接状态、语言切换和 GitHub 入口。
 
 ### 区块 2：紧凑 Hero + 一体化 Interactive Workflow Studio（首屏核心）
 
@@ -96,7 +65,7 @@
 8 个清晰编排节点，直观展现 **Outer Loop + Inner Loop + HITL Gates + Air-gapped Publisher**：
 
 1. **`01 · OpenReview Sync`**：输入 Forum URL，爬取原始 JSON 快照与 Invitation，吐出 3 位审稿人 / 23 条问题计数。
-2. **`02 · Agent: Triage`**：标注外部 Worker（`Codex / Claude Code`），输出带原文引用的原子 Issue 与聚类。
+2. **`02 · Agent: Triage`**：外部 Agent 拆分问题，保留引文和来源。检查器画出澄清、修稿、实验三条路径，并单独标明示例的实际路径。
 3. **`⏸ HITL Gate 1 · Confirm Triage`**（琥珀色高亮门节点）：
    - 运行到这里时**工作流真实暂停！**
    - 右侧 Inspector 弹出可勾选的 Issue 列表，用户亲自点 **`✓ Confirm & Resume`** 后脉冲才继续向下流动！
@@ -123,12 +92,8 @@
 
 顶栏「案例」打开独立的 `#evidence-audit` 视图，可直接分享或刷新，不需要静态托管重写路径。页面展示 Noise2Same 公开案例：用可键盘操作的主张切换查看支持、反例或证据不足，默认打开 BSD68 反例所在的主张。数值、判定与审稿原文来自 CLI 审计的静态 JSON 快照，并链接论文和公开评审。浏览器只读展示，明确区分演示草稿和历史作者回复，不接收用户文件；复制命令可在本地复跑。返回演练场不重置当前进度。
 
-### 区块 3：核心能力 Bento Grid（4–6 张高质感暗色功能卡）
-替代原先干瘪的纯文字段落，用非对称现代 Bento Grid 展示 RebuttalFlow 的核心护城河：
-- **大卡 1：Agent-Agnostic Orchestration**（Claude Code / Codex / Mock / Manual 统一子进程派发，0 内嵌 LLM SDK）
-- **大卡 2：Three Decoupled Judgments**（可视化 `Execution ≠ Evidence ≠ Claim` 三级闸门卡片）
-- **中卡 3：Layer 0–5 AST-Enforced Architecture**（精致暗色发光 SVG 分层图，带方向箭头、`adapters → models` 直连线与红色隔离 `publisher/`）
-- **中卡 4：Crash-Proof File-First Kernel**（`events.jsonl` + `filelock` + `fsync` + `os.replace`，一键 `state rebuild`）
+### 区块 3：框架图与依赖边界
+使用与项目 README 相同的框架图，可打开原尺寸查看。旁注只强调三个边界：Agent 提案与 Controller 写入分离、三个独立判断、从事件日志重建状态。需要实现细节时再展开 Layer 0–5 的软件包依赖图。
 
 ### 区块 4：Quickstart（一体化终端卡片） & Roadmap（A → B → C）
 - **Quickstart**：单块精致 Mac 风格终端窗（顶部 Tab 切换 `Offline Demo` / `Codex Rehearsal` / `Local Web Studio` / `OpenReview CLI`），统一等宽、一键复制。

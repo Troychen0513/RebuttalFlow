@@ -138,8 +138,11 @@
   margin-top: 8px;
 }
 .audit-review {
-  border-left: 1px solid var(--border-subtle);
-  padding-left: 18px;
+  align-self: start;
+  border: 1px dashed #bea7c6;
+  background: var(--paper-lilac);
+  border-radius: 6px;
+  padding: 14px;
 }
 .audit-review h3,
 .audit-cli h3 {
@@ -166,8 +169,7 @@
     gap: 12px;
   }
   .audit-review {
-    border-left: 0;
-    padding-left: 0;
+    padding: 12px;
   }
 }
 @media (max-width: 450px) {

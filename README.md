@@ -4,9 +4,7 @@
 
 English · [简体中文](README.zh-CN.md) | [Interactive Studio](https://zhoujun-ye.github.io/RebuttalFlow/) · [Quickstart](#quickstart) · [CLI guide](docs/cli-guide.md) · [MIT license](LICENSE)
 
-[![RebuttalFlow routes confirmed issues to clarification, writing, or experiments; validated evidence feeds the Author/Critic revision loop before human approval.](docs/assets/rebuttalflow-architecture.png)](docs/assets/rebuttalflow-architecture.pdf)
-
-[Full-size figure (PDF)](docs/assets/rebuttalflow-architecture.pdf) · [Editable figure (Excalidraw)](docs/assets/rebuttalflow-architecture.excalidraw)
+![RebuttalFlow routes confirmed issues to clarification, writing, or experiments; validated evidence feeds the Author/Critic revision loop before human approval.](docs/assets/rebuttalflow-architecture.png)
 
 ## How it works
 

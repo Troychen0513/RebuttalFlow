@@ -6,19 +6,16 @@ import {
   Position,
   ReactFlow,
   ReactFlowProvider,
+  useReactFlow,
+  useStore,
   type NodeProps,
   type EdgeProps,
   type Node,
 } from "@xyflow/react";
 import {
-  Cable,
-  ListFilter,
-  ShieldCheck,
-  LockKeyhole,
-  ChartNoAxesColumn,
-  Repeat2,
-  ListChecks,
-  Fingerprint,
+  Hand,
+  ScanLine,
+  RotateCw,
   Workflow,
   Maximize,
   Minus,
@@ -26,27 +23,38 @@ import {
   Check,
   Pause,
 } from "lucide-react";
-import { useReactFlow } from "@xyflow/react";
+import { useEffect } from "react";
 import { useText } from "../../data/i18n";
 import { nodes } from "../../data/engine";
+import { FigureIcon } from "../FigureIcon";
 
-const badges = [
-  [Cable, "core"],
-  [ListFilter, "agent"],
-  [ShieldCheck, "gate"],
-  [LockKeyhole, "core"],
-  [ChartNoAxesColumn, "pass"],
-  [Repeat2, "agent"],
-  [ListChecks, "pass"],
-  [Fingerprint, "block"],
+const symbols = [
+  "review",
+  "triage",
+  "confirm",
+  "protocol",
+  "evidence",
+  "critic",
+  "audit",
+  "publisher",
+] as const;
+const captions = [
+  ["Quote + source ID", "引文与来源 ID"],
+  ["Split & cluster", "拆分并聚类"],
+  ["Human gate 01", "人工审批 01"],
+  ["Spec + hash", "协议与哈希"],
+  ["Runs + evidence IDs", "运行记录与证据 ID"],
+  ["Draft · revise · accept", "起草 · 修订 · 接受"],
+  ["Coverage + citations", "覆盖与引用"],
+  ["Gate 02 · dry-run", "审批 02 · 发布预演"],
+] as const;
+const stages = [
+  { title: ["Review & route", "审稿与分流"], kind: "review", indices: [0, 1, 2] },
+  { title: ["Test & validate", "实验与验证"], kind: "evidence", indices: [3, 4] },
+  { title: ["Draft & audit", "撰写与审计"], kind: "reply", indices: [5, 6, 7] },
 ] as const;
 export function NodeIcon({ index }: { index: number }) {
-  const [Icon, role] = badges[index];
-  return (
-    <span className="node-icon" data-kind={role}>
-      <Icon size={18} aria-hidden="true" />
-    </span>
-  );
+  return <FigureIcon name={symbols[index]} />;
 }
 type Tile = {
   index: number;
@@ -78,23 +86,25 @@ function TileBody({ index: i, selected, active, complete, blocked, paused, pick 
       aria-pressed={selected}
       aria-current={active ? "step" : undefined}
     >
-      <span className="tile-top">
-        <NodeIcon index={i} />
-        <code>{String(i + 1).padStart(2, "0")}</code>
-        <span className="node-signal" aria-hidden="true">
-          {blocked ? (
-            t("Blocked", "拦截")
-          ) : paused ? (
-            <Pause size={11} />
-          ) : state === "complete" ? (
-            <Check size={12} />
-          ) : (
-            <i className="lamp" />
-          )}
+      <NodeIcon index={i} />
+      <span className="tile-copy">
+        <span className="tile-top">
+          <code>{String(i + 1).padStart(2, "0")}</code>
+          <span className="node-signal" aria-hidden="true">
+            {blocked ? (
+              t("Blocked", "拦截")
+            ) : paused ? (
+              <Pause size={11} />
+            ) : state === "complete" ? (
+              <Check size={12} />
+            ) : (
+              <i className="lamp" />
+            )}
+          </span>
         </span>
+        <strong>{i === 6 ? t("Reply audit", "回复审计") : t(...n.title)}</strong>
+        <small>{t(captions[i][0], captions[i][1])}</small>
       </span>
-      <strong>{t(...n.title)}</strong>
-      <code>{n.file}</code>
       <span className="sr">
         {blocked
           ? t("Blocked", "已拦截")
@@ -115,19 +125,19 @@ function FlowTile({ data }: NodeProps<Node<Tile>>) {
     <>
       <Handle
         type="target"
-        position={i === 4 ? Position.Top : i > 4 ? Position.Right : Position.Left}
+        position={i === 3 || i === 5 ? Position.Left : i === 4 ? Position.Bottom : Position.Top}
         isConnectable={false}
       />
       <TileBody {...data} />
       <Handle
         type="source"
-        position={i === 3 ? Position.Bottom : i > 3 ? Position.Left : Position.Right}
+        position={i === 2 || i === 4 ? Position.Right : i === 3 ? Position.Top : Position.Bottom}
         isConnectable={false}
       />
       {i === 5 && (
         <>
-          <Handle type="source" id="review" position={Position.Top} style={{ left: "30%" }} />
-          <Handle type="target" id="revision" position={Position.Top} style={{ left: "70%" }} />
+          <Handle type="source" id="review" position={Position.Right} style={{ top: "30%" }} />
+          <Handle type="target" id="revision" position={Position.Right} style={{ top: "70%" }} />
         </>
       )}
     </>
@@ -143,23 +153,46 @@ function ReturnEdge({
 }: EdgeProps) {
   return (
     <BaseEdge
-      path={`M${x} ${y} C${x} ${y - 40},${u} ${v - 40},${u} ${v}`}
+      path={`M${x} ${y} C${x + 30} ${y},${u + 30} ${v},${u} ${v}`}
       markerEnd={markerEnd}
       style={style}
     />
   );
 }
-const nodeTypes = { tile: FlowTile },
+function StageHeading({ index }: { index: number }) {
+  const t = useText();
+  const [en, zh] = stages[index].title;
+  return (
+    <span className="phase-heading">
+      <b>{String.fromCharCode(65 + index)}</b>
+      {t(en, zh)}
+    </span>
+  );
+}
+function PhaseFrame({ data }: NodeProps<Node<{ index: number }>>) {
+  return (
+    <div className="phase-frame" data-phase={stages[data.index].kind}>
+      <StageHeading index={data.index} />
+    </div>
+  );
+}
+const nodeTypes = { tile: FlowTile, phase: PhaseFrame },
   edgeTypes = { return: ReturnEdge };
+const framing = { padding: 0.09, maxZoom: 1.4 };
 function Zoom() {
   const { zoomIn, zoomOut, fitView } = useReactFlow(),
     t = useText();
+  const width = useStore((s) => s.width);
+  const height = useStore((s) => s.height);
+  useEffect(() => {
+    if (width && height) void fitView(framing);
+  }, [width, height, fitView]);
   return (
     <div className="zoom">
       {[
         [Plus, () => zoomIn(), t("Zoom in", "放大")],
         [Minus, () => zoomOut(), t("Zoom out", "缩小")],
-        [Maximize, () => fitView({ padding: 0.14 }), t("Fit graph", "适应画布")],
+        [Maximize, () => fitView(framing), t("Fit graph", "适应画布")],
       ].map((entry, n) => {
         const [Icon, fn, title] = entry as [typeof Plus, () => unknown, string];
         return (
@@ -193,29 +226,61 @@ export function Graph(p: Props) {
       blocked: p.blocked && i === p.active,
       pick: p.pick,
     }));
-  const flowNodes = tiles.map((data, i) => ({
-    id: String(i),
-    type: "tile",
-    data,
-    position: { x: (i < 4 ? i : 7 - i) * 214, y: i < 4 ? 0 : 183 },
-    width: 172,
-    height: 98,
-    draggable: false,
-    focusable: false,
-  }));
+  const positions = [
+    [0, 0],
+    [0, 1],
+    [0, 2],
+    [1, 2],
+    [1, 0],
+    [2, 0],
+    [2, 1],
+    [2, 2],
+  ];
+  const flowNodes: Node[] = [
+    ...stages.map((_, i) => ({
+      id: "phase-" + i,
+      type: "phase",
+      data: { index: i },
+      position: { x: i * 253 - 15, y: -44 },
+      width: i === 2 ? 238 : 218,
+      height: 326,
+      focusable: false,
+      selectable: false,
+      draggable: false,
+    })),
+    ...tiles.map((data, i) => ({
+      id: String(i),
+      type: "tile",
+      data,
+      position: { x: positions[i][0] * 253, y: positions[i][1] * 101 },
+      width: 188,
+      height: 68,
+      zIndex: 2,
+      draggable: false,
+      focusable: false,
+    })),
+  ];
   const edges = [
     ...Array.from({ length: 7 }, (_, i) => {
       const entering = !p.done && i + 1 === p.active && tiles[i].complete;
       const color = entering
-        ? "#2563eb"
+        ? "#286457"
         : tiles[i].complete && tiles[i + 1].complete
-          ? "#10b981"
-          : "#94a3b8";
+          ? "#32836d"
+          : "#687b76";
       return {
         id: "e" + i,
         source: String(i),
         target: String(i + 1),
         type: "smoothstep",
+        zIndex: 1,
+        ...(i === 3
+          ? {
+              label: t("Seeds · metric · budget", "种子 · 指标 · 预算"),
+              labelStyle: { fill: "#345c4c", fontSize: 12 },
+              labelBgStyle: { fill: "#e7f4eb" },
+            }
+          : {}),
         animated: p.moving && entering,
         style: { stroke: color, strokeWidth: 2 },
         markerEnd: { type: MarkerType.ArrowClosed, color, width: 14, height: 14 },
@@ -228,11 +293,12 @@ export function Graph(p: Props) {
       sourceHandle: "review",
       targetHandle: "revision",
       type: "return",
+      zIndex: 1,
       animated: p.loop,
-      style: { stroke: p.loop ? "#f59e0b" : "#8b5cf6", strokeWidth: 2 },
+      style: { stroke: p.loop ? "#98651b" : "#806c91", strokeWidth: 2 },
       markerEnd: {
         type: MarkerType.ArrowClosed,
-        color: p.loop ? "#f59e0b" : "#8b5cf6",
+        color: p.loop ? "#98651b" : "#806c91",
       },
     },
   ];
@@ -259,26 +325,40 @@ export function Graph(p: Props) {
             panOnDrag
             zoomOnScroll={false}
             fitView
-            fitViewOptions={{ padding: 0.14 }}
+            fitViewOptions={framing}
             minZoom={0.35}
             maxZoom={2}
             colorMode="light"
             proOptions={{ hideAttribution: false }}
           >
-            <Background color="#CBD5E1" gap={18} size={1.25} />
+            <Background color="#cdd6ce" gap={16} size={1} />
           </ReactFlow>
           <Zoom />
         </ReactFlowProvider>
       </div>
       <div className="mobile-flow" data-revising={p.loop || undefined}>
-        {tiles.map((tile) => (
-          <TileBody key={tile.index} {...tile} />
+        {stages.map((stage, i) => (
+          <div key={stage.kind} className="mobile-stage" data-phase={stage.kind}>
+            <StageHeading index={i} />
+            {stage.indices.map((n) => (
+              <TileBody key={n} {...tiles[n]} />
+            ))}
+          </div>
         ))}
       </div>
       <div className="canvas-legend">
-        <span>● {t("Worker", "工作节点")}</span>
-        <span>◆ {t("Human gate", "人工审批")}</span>
-        <span>▤ {t("Isolated writer", "隔离发布")}</span>
+        <span>
+          <Hand />
+          {t("Human gate", "人工审批")}
+        </span>
+        <span>
+          <RotateCw />
+          {t("Revision loop", "修订回路")}
+        </span>
+        <span>
+          <ScanLine />
+          {t("Isolated publisher", "隔离发布")}
+        </span>
       </div>
     </section>
   );
