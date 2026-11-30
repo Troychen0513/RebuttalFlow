@@ -1,4 +1,6 @@
-# 07. 分阶段实施路线图与里程碑规划
+# 实施路线图与里程碑
+
+本文记录分阶段设计与验收规划，不作为当前交付状态清单；已实现的阶段见[项目 README](../../README.zh-CN.md#演进路线图)。
 
 > **对应原设计稿章节：** 第 13、16、17 章  
 > **核心策略：** 严格按 Phase 逐阶段交付，先做稳本地单论文可用的 v1（Phase 0–3 / 4），再演进至主动科研诊断（Phase 5）与通用 Research Harness（Phase 6）。**禁止并行铺开所有高阶模块。**
@@ -95,7 +97,7 @@ Phase 0: 项目骨架与状态内核 (P0)
   - [ ] 实现 `rebuttal paper compile`（`latexmk`、`.aux` 标签解析、`pdf_hash`、`latexdiff`）。
   - [ ] 补齐 `evidence_ref_linter`、`latex_ref_linter`、`version_sync_linter`。
   - [ ] 实现 `orchestrator/workflow.py` 与 `rebuttal workflow run / resume`：将外环（Ingestion → Triage Dispatch → HITL Confirm → Draft Dispatch → Audit）与内环（Task Dispatch → Experiment Run → Evidence）串联为可断点恢复的编排流，遇人工审批门自动暂停。
-  - [ ] 跑通 `06_verification_and_testing.md` 第 5 节的 **Golden E2E 验收用例** 与故障注入 **FI-01、FI-05**。
+  - [ ] 跑通[工程验证](verification-and-testing.md)第 5 节的 **Golden E2E 验收用例** 与故障注入 **FI-01、FI-05**。
 - **v1 明确交付标准**：
   - 全部实验性回复 Claim 均绑定 `validated` Evidence 或显式标为无证据。
   - 失败/不完整 Run 无法自动升级为 `validated`。

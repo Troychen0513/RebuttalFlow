@@ -1,4 +1,4 @@
-# 03. 外环模块设计规范（Review、Triage、论文修改与 Response）
+# 外环：审稿、分流、论文修改与回复
 
 > **对应原设计稿章节：** 第 5、8 章  
 > **对应代码包：** `rebuttalflow.outer_loop`（`ingestion`、`triage`、`paper`、`drafting`、`linters`）
@@ -111,4 +111,4 @@ Critic Agent 在独立 Prompt 角色下读取 `drafts/`、原始 Review 和 `Evi
 
 比较只在同一个结果表、同一指标单位、同一条件内进行；省略条件时，逐一检查该表所有已导入条件，不能静默跳过缺失结果。有一条反例即标记 `contradicted`；没有反例、但结果或映射缺失时标记 `insufficient`；所有映射比较成立才标记 `supported`。报告保留原始摘录、主张原文、来源、观测值及三个输入的 SHA-256。审稿映射仅表示已关联，不代表回复充分。
 
-这不抽取或解释任意自然语言，不检验统计显著性，也不把作者提供或论文发表的数字标记为框架内的 `validated` Evidence；报告不能用作发布审批。使用示例见 [CLI 指南](cli-guide.md#audit-a-draft-against-existing-results)。
+这不抽取或解释任意自然语言，不检验统计显著性，也不把作者提供或论文发表的数字标记为框架内的 `validated` Evidence；报告不能用作发布审批。使用示例见 [CLI 指南](../cli-guide.md#audit-a-draft-against-existing-results)。

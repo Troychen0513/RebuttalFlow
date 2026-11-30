@@ -15,7 +15,7 @@
   <a href="#15-second-offline-demo">
     <img src="https://img.shields.io/badge/Python-3.11%2B-0F172A?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.11+" />
   </a>
-  <a href="docs/01_architecture.md">
+  <a href="docs/development/architecture.md">
     <img src="https://img.shields.io/badge/Embedded_LLM_SDKs-0-059669?style=for-the-badge" alt="Zero Embedded LLM SDKs" />
   </a>
   <a href="LICENSE">
@@ -32,7 +32,7 @@
   <a href="https://zhoujun-ye.github.io/RebuttalFlow/"><strong>🚀 Interactive Studio ↗</strong></a> ·
   <a href="#quickstart">⚡ Quickstart</a> ·
   <a href="docs/cli-guide.md">📖 CLI Guide</a> ·
-  <a href="docs/01_architecture.md">🏗️ Architecture</a>
+  <a href="docs/development/architecture.md">🏗️ Architecture</a>
 </p>
 
 <br />
@@ -180,7 +180,7 @@ diff -u "$DEMO/deliverables/R1-v1.md" "$DEMO/deliverables/R1-final.md"
 
 <br />
 
-RebuttalFlow's test suite verifies recovery and fail-closed blocks offline across 10 fault scenarios (`docs/06_verification_and_testing.md`):
+RebuttalFlow's test suite verifies recovery and fail-closed blocks offline across 10 [fault scenarios](docs/development/verification-and-testing.md):
 
 - **FI-01 / FI-02 (Crash Recovery):** Mid-workflow or mid-write crash leaves `events.jsonl` intact; `rebuttal state rebuild` reconstructs byte-identical snapshots.
 - **FI-03 (Concurrency):** Optimistic `--expected-version` + `filelock` prevents silent overwrites when two agents update the same issue.
@@ -207,13 +207,14 @@ RebuttalFlow's test suite verifies recovery and fail-closed blocks offline acros
 
 ## Roadmap
 
-RebuttalFlow is built in three deliberate stages—automate known workflows reliably first, then diagnose unknown gaps, then generalize:
+Four implemented stages build on the Phase 0 foundation: a file-first state kernel with an append-only event log and recoverable snapshots.
 
-| Stage | Scope | Status |
-| :---: | :--- | :---: |
-| **A** | **Phase 0–4 · Rebuttal Workflow Orchestration** — State kernel, OpenReview sync, Triage, external agent adapters, Protocol Lock, Worktree/GPU runner, Evidence validation, LaTeX/PDF audit, Author/Critic loop, isolated Publisher & Interactive Studio. | **Implemented; offline acceptance** |
-| **B** | **Phase 5 · Proactive Research Diagnosis** — Claim extraction from manuscripts, claim-coverage gap detection, falsifiable hypothesis & counterexample experiment proposals. | **Next** |
-| **C** | **Phase 6 · General Research Harness** — Workflow plugin abstraction for paper reproduction, ablations, baseline comparisons, robustness evaluation & error analysis. | **Planned** |
+| Stage | Implemented scope |
+| :---: | :--- |
+| **1** | **Review and response**: review ingestion, human-confirmed triage, draft checks, and local preview. |
+| **2** | **External agents and experiments**: CLI adapters, locked protocols, Git worktree isolation, resource guards, and immutable run records. |
+| **3** | **Evidence and workflow**: evidence validation, draft-to-evidence audit, paper/PDF checks, and resumable orchestration. |
+| **4** | **Approval and publication controls**: Author/Critic review, hash-bound human approval, isolated Publisher with dry-run, and the interactive Studio. |
 
 Offline acceptance covers the public fixtures, guardrails, and mock transports. The author-facing OpenReview workflow is design-only and ends at local submission preflight; that preflight does not imply a live OpenReview post succeeded. MCP is planned, not shipped.
 
@@ -224,7 +225,7 @@ Offline acceptance covers the public fixtures, guardrails, and mock transports. 
 | Document | Purpose |
 | :--- | :--- |
 | [`docs/cli-guide.md`](docs/cli-guide.md) | Complete CLI reference (`review`, `issue`, `task`, `evidence`, `paper`, `draft`, `workflow`, `approval`, `submit`) |
-| [`docs/README.md`](docs/README.md) | Architecture, data schemas, state machines, security model & testing specs (`01`–`08`) |
+| [`docs/README.md`](docs/README.md) | Developer setup, architecture, state, workflow contracts, and verification |
 | [`AGENTS.md`](AGENTS.md) | Golden invariants & Spec-Driven development rules for humans and Coding Agents |
 | [`website/README.md`](website/README.md) | Building, verifying, and deploying the Interactive Workflow Studio |
 

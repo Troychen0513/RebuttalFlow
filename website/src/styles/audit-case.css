@@ -1,53 +1,7 @@
-.audit-highlight {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px 24px;
-  margin-bottom: 16px;
-  padding: 10px 15px;
-  border-block: 1px solid var(--block-border);
-  border-inline-start: 3px solid var(--status-block);
-  background: var(--block-bg);
-}
-.audit-highlight-kicker {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  color: #9f1239;
-  font-size: 12px;
-  font-weight: 650;
-}
-.audit-highlight h2 {
-  color: var(--text-primary);
-  font-size: 17px;
-  font-weight: 700;
-}
-.audit-highlight-values {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 18px;
-  margin: 0;
-}
-.audit-highlight-values dt {
-  color: var(--text-secondary);
-  font-size: 12px;
-}
-.audit-highlight-values dd {
-  margin: 0;
-  color: var(--text-primary);
-  font: 650 14px/1.4 var(--mono);
-}
-.audit-highlight-values div + div {
-  padding-inline-start: 18px;
-  border-inline-start: 1px solid var(--block-border);
-}
-.audit-highlight .audit-link {
-  min-height: 28px;
-}
 .audit-case {
-  border-top: 1px solid var(--border-strong);
-  padding-top: 24px;
+  max-width: 1100px;
+  margin-inline: auto;
+  padding-block: 24px 40px;
 }
 .audit-case-head,
 .audit-cli > div:first-child {
@@ -57,11 +11,11 @@
   flex-wrap: wrap;
   gap: 6px 16px;
 }
-.audit-case .section-title {
-  margin-bottom: 8px;
+.audit-back {
+  margin-bottom: 12px;
 }
-.audit-case-head p strong {
-  color: var(--text-primary);
+.audit-case-head p {
+  margin-top: 5px;
 }
 .audit-link {
   display: inline-flex;
@@ -201,6 +155,11 @@
   margin-top: 18px;
   padding-top: 12px;
 }
+.audit-cli .copy-feedback {
+  min-inline-size: 42px;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
 @media (max-width: 780px) {
   .audit-detail {
     grid-template-columns: 1fr;
@@ -212,9 +171,8 @@
   }
 }
 @media (max-width: 450px) {
-  .audit-highlight {
-    gap: 6px 16px;
-    padding: 8px 10px;
+  .audit-case h1 {
+    font-size: 30px;
   }
   .audit-case .tabs button,
   .audit-case-table th,

@@ -15,7 +15,7 @@
   <a href="#15-秒离线演练">
     <img src="https://img.shields.io/badge/Python-3.11%2B-0F172A?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.11+" />
   </a>
-  <a href="docs/01_architecture.md">
+  <a href="docs/development/architecture.md">
     <img src="https://img.shields.io/badge/内嵌_LLM_SDK-0-059669?style=for-the-badge" alt="零内嵌 LLM SDK" />
   </a>
   <a href="LICENSE">
@@ -32,7 +32,7 @@
   <a href="https://zhoujun-ye.github.io/RebuttalFlow/"><strong>🚀 在线交互工作台 ↗</strong></a> ·
   <a href="#快速开始">⚡ 快速开始</a> ·
   <a href="docs/cli-guide.md">📖 CLI 指南</a> ·
-  <a href="docs/01_architecture.md">🏗️ 系统架构</a>
+  <a href="docs/development/architecture.md">🏗️ 系统架构</a>
 </p>
 
 <br />
@@ -178,7 +178,7 @@ diff -u "$DEMO/deliverables/R1-v1.md" "$DEMO/deliverables/R1-final.md"
 
 <br />
 
-测试套件在离线环境下覆盖了 10 类高风险故障注入场景（见 [`docs/06_verification_and_testing.md`](docs/06_verification_and_testing.md)）：
+测试套件在离线环境下验证 10 类高风险[故障注入场景](docs/development/verification-and-testing.md)：
 
 - **FI-01 / FI-02（崩溃恢复）：** 工作流或快照写入中途进程崩溃不损坏 `events.jsonl`，`rebuttal state rebuild` 可重建逐字节一致的快照。
 - **FI-03（并发冲突）：** `--expected-version` 乐观锁 + `filelock` 杜绝双 Agent 并发静默覆盖。
@@ -205,13 +205,14 @@ diff -u "$DEMO/deliverables/R1-v1.md" "$DEMO/deliverables/R1-final.md"
 
 ## 演进路线图
 
-RebuttalFlow 按三阶段务实推进——先可靠自动化已知流程（A），再主动发现论证缺口（B），最终沉淀为通用科研基础设施（C）：
+以下四个阶段已实现，建立在 Phase 0 的 File-First 状态内核之上：事件日志只追加，状态快照可重建。
 
-| 阶段 | 范围与交付 | 当前状态 |
-| :---: | :--- | :---: |
-| **A** | **Phase 0–4 · 论文 Rebuttal 全流程编排** — 状态内核、OpenReview 同步、Triage、外部 Agent 适配层、协议锁、Worktree/GPU 调度、Evidence 校验、LaTeX/PDF 审计、Author/Critic 闭环、隔离 Publisher 与交互式工作台。 | **已实现，离线验收** |
-| **B** | **Phase 5 · 主动科研诊断（Claim-Driven）** — 从正文提取核心 Claim、自动分析证据覆盖缺口、提出可证伪假设与反例测试。 | **下一阶段** |
-| **C** | **Phase 6 · 通用 Research Harness** — 将工作流抽象为插件，扩展支持论文复现、消融研究、Baseline 对比、鲁棒性评估与错误分析。 | **规划中** |
+| 阶段 | 已实现范围 |
+| :---: | :--- |
+| **1** | **审稿与回复**：同步审稿、人工确认分流、草稿检查与本地预览。 |
+| **2** | **外部 Agent 与实验**：CLI 适配器、协议锁、Git Worktree 隔离、资源保护与不可变运行记录。 |
+| **3** | **证据与编排**：证据校验、草稿与已有证据审计、论文/PDF 检查及可恢复的流程编排。 |
+| **4** | **审批与发布控制**：Author/Critic 审校、哈希绑定人工审批、隔离 Publisher 与 dry-run，以及交互式工作台。 |
 
 离线验收覆盖公开案例、守卫和模拟传输。面向作者的 OpenReview 快捷流程只设计实验，止步于本地提交预检；预检不等于真实发帖成功。MCP 尚未实现。
 
@@ -222,7 +223,7 @@ RebuttalFlow 按三阶段务实推进——先可靠自动化已知流程（A）
 | 文档 | 说明 |
 | :--- | :--- |
 | [`docs/cli-guide.md`](docs/cli-guide.md) | 完整 CLI 使用指南（`review` / `issue` / `task` / `evidence` / `paper` / `draft` / `workflow` / `approval` / `submit`） |
-| [`docs/README.md`](docs/README.md) | 架构、数据模型、状态机、安全边界与测试规范总索引（`01`–`08`） |
+| [`docs/README.md`](docs/README.md) | 本地开发、架构、状态、工作流契约与验证规范 |
 | [`AGENTS.md`](AGENTS.md) | 面向人类开发者与 Coding Agent 的全局不变量与开发工作流 |
 | [`website/README.md`](website/README.md) | 交互式工作台的本地构建、验证与 GitHub Pages 部署说明 |
 

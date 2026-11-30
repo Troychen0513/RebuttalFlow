@@ -1,4 +1,6 @@
-# Rebuttal & Research Harness：系统设计与实施规范
+# Rebuttal & Research Harness：原始系统设计
+
+这是项目的历史设计基线。当前开发契约以[开发文档](../README.md#开发规范)为准。
 
 > **文档版本：** v0.1\
 > **状态：** Design Draft\

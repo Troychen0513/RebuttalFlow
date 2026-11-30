@@ -1,4 +1,4 @@
-# 04. 内环模块设计规范（实验引擎、资源调度与 Evidence 管理）
+# 内环：实验协议、隔离执行与证据管理
 
 > **对应原设计稿章节：** 第 6、7 章  
 > **对应代码包：** `rebuttalflow.inner_loop`（`protocol`、`isolation`、`scheduler`、`runner`、`evidence`、`digest`）

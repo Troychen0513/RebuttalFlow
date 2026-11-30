@@ -1,4 +1,4 @@
-# 06. Harness 工程质量门禁、测试策略与故障注入规范
+# 工程验证、测试与故障注入
 
 > **对应原设计稿章节：** 第 14、15 章  
 > **适用对象：** 开发者、测试工程师、Coding Agent
@@ -11,7 +11,7 @@
 
 1. **错误消息对 Agent 友好（Actionable Diagnostics）**：所有 Schema 校验错误、状态转移错误、Linter 失败和 Protocol Lock 拦截，必须返回结构化的「失败原因 + 违规字段/路径 + 建议修复动作」，避免模糊异常堆栈。
 2. **确定性优先于 LLM 判断**：凡是能用确定性规则验证的（JSON Schema、状态机、Protocol Hash、Git diff 路径、LaTeX `.aux` 引用、字符数、Hash 一致性），一律用 Python 代码写死并配单元测试，不交给 Prompt 约束。
-3. **架构适应度检查（Architectural Fitness Checks）**：在测试套件中加入静态 import 分层检查，确保 `01_architecture.md` 第 5 节的依赖 DAG 永不被破坏。
+3. **架构适应度检查（Architectural Fitness Checks）**：在测试套件中加入静态 import 分层检查，确保[系统架构](architecture.md)第 5 节的依赖 DAG 永不被破坏。
 4. **测试与实现同步演进**：每个 Phase 结束前，必须跑通该 Phase 对应的单元测试、集成测试与故障注入用例，不允许跳过验证直接进入下一 Phase。
 
 ---

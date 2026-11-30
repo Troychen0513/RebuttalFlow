@@ -1,6 +1,6 @@
 import { Github, Menu, X } from "lucide-react";
 import { useState } from "react";
-import { sections, useText, type Language } from "../data/i18n";
+import { auditSection, sections, useText, type Language } from "../data/i18n";
 import { site } from "../data/site";
 
 export function Brand() {
@@ -15,16 +15,18 @@ export function Header({
   lang,
   change,
   local,
+  casePage,
 }: {
   lang: Language;
   change: (lang: Language) => void;
   local: boolean;
+  casePage: boolean;
 }) {
   const t = useText(),
     [menu, setMenu] = useState(false);
   return (
     <header>
-      <a className="skip" href="#main">
+      <a className="skip" href={casePage ? "#" + auditSection : "#main"}>
         {t("Skip to content", "跳至正文")}
       </a>
       <div className="wrap header-inner">
@@ -38,16 +40,23 @@ export function Header({
           className={menu ? "open" : ""}
         >
           {sections.map(([id, en, zh]) => (
-            <a key={id} onClick={() => setMenu(false)} href={"#" + id}>
+            <a
+              key={id}
+              onClick={() => setMenu(false)}
+              href={"#" + id}
+              aria-current={casePage && id === auditSection ? "page" : undefined}
+            >
               {t(en, zh)}
             </a>
           ))}
         </nav>
         <div className="head-actions">
-          <span className="connection">
-            <i />
-            {local ? t("Local Live", "本地实跑") : t("Sandbox", "沙盒")}
-          </span>
+          {!casePage && (
+            <span className="connection">
+              <i />
+              {local ? t("Local Live", "本地实跑") : t("Sandbox", "沙盒")}
+            </span>
+          )}
           <div className="lang" role="group" aria-label={t("Language", "语言")}>
             <button lang="en" aria-pressed={lang === "en"} onClick={() => change("en")}>
               EN

@@ -1,23 +1,41 @@
-# RebuttalFlow 开发文档索引与导航
+# RebuttalFlow 文档
 
-[项目使用说明](../README.md) · [开发约束](../AGENTS.md) · [原始设计与长期愿景](rebuttal_research_harness_design.md)
+## 使用项目
+
+- [CLI 指南](cli-guide.md)：运行演练、导入材料、核对已有证据与使用 OpenReview。
+- [交互工作台](../website/README.md)：构建双语沙盒、运行浏览器测试与发布 GitHub Pages。
+- [可复核的证据审计案例](../examples/public_evidence_audit/README.md)：样例输入、预期判定与复跑命令。
+
+## 本地开发
+
+先读 [AGENTS.md](../AGENTS.md) 了解开发约束。从仓库根目录安装开发依赖并运行检查：
+
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -e '.[dev]'
+pytest -q
+ruff check .
+mypy src
+```
+
+## 开发规范
+
+`development/` 按开发任务组织当前契约和验收标准。`design/` 保存[原始系统设计](design/research-harness-v0.1.md)，用于了解背景，不作为当前实现说明。
 
 | 开发任务 | 专题规范 |
 | --- | --- |
-| 包结构、接口边界与依赖方向 | [01 总体架构](01_architecture.md) |
-| 状态机、文件格式与恢复 | [02 数据模型与状态](02_data_models_and_state.md) |
-| 审稿、问题分流、回复与审计 | [03 外环](03_outer_loop_review_and_response.md) |
-| 实验协议、隔离执行与证据 | [04 内环](04_inner_loop_experiment_and_evidence.md) |
-| 人工审批、凭据隔离与发布 | [05 安全与接口](05_security_hitl_and_interfaces.md) |
-| 测试策略、故障注入与验收 | [06 验证与测试](06_verification_and_testing.md) |
-| 各阶段范围与里程碑 | [07 实施路线图](07_implementation_roadmap.md) |
-| 双语展示站、沙盒与本地桥接 | [08 网站规范](08_project_website.md)；[构建与部署](../website/README.md) |
+| 包结构、接口边界与依赖方向 | [系统架构](development/architecture.md) |
+| 状态机、文件格式与恢复 | [数据模型与状态](development/data-models-and-state.md) |
+| 审稿、问题分流、回复与审计 | [审稿与回复外环](development/review-and-response.md) |
+| 实验协议、隔离执行与证据 | [实验与证据内环](development/experiments-and-evidence.md) |
+| 人工审批、凭据隔离与发布 | [安全与接口](development/security-and-interfaces.md) |
+| 测试策略、故障注入与验收 | [工程验证](development/verification-and-testing.md) |
+| 各阶段设计范围与验收标准 | [实施路线图](development/implementation-roadmap.md) |
+| 双语展示站、沙盒与本地桥接 | [网站规范](development/website.md) |
 
 ## 文档维护规范
 
 1. **单一事实来源（SSOT）**：每个 Schema、状态机或 CLI 契约只在归属文档中定义一次，其他文档通过链接引用，不复制粘贴。
-2. **变更同步原则**：
-   - 任何涉及实体字段或状态转移的修改，必须先更新 `02_data_models_and_state.md`。
-   - 任何涉及新 CLI 命令或权限边界的修改，必须先更新 `05_security_hitl_and_interfaces.md`。
-   - 任何新增的架构约束或故障场景，必须同步补充到 `06_verification_and_testing.md` 的检查项中。
+2. **变更同步**：先更新字段、状态或接口的归属规范；新增架构约束或故障场景时，同时补充[工程验证](development/verification-and-testing.md)的检查项。
 3. **版本演进**：原始设计用作历史基线；重大接口调整应同步更新对应专题规范与验收用例。

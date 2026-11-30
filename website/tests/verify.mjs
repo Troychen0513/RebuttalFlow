@@ -74,11 +74,15 @@ async function consent(p) {
 }
 async function evidenceCase(p, lang, width) {
   await p.evaluate(() => scrollTo(0, 0));
-  const highlight = p.locator(".audit-highlight");
-  const box = await highlight.boundingBox();
+  const section = p.locator("#evidence-audit");
+  assert.equal(await section.count(), 0);
+  assert.doesNotMatch(await p.locator("main").innerText(), /Noise2Same/);
+  const quickstartLink = p.locator('.intro a[href="#quickstart"]');
+  const box = await quickstartLink.boundingBox();
   assert.ok(box && box.y >= 0 && box.y + box.height <= p.viewportSize().height);
-  assert.match(await highlight.innerText(), /Noise2Same[\s\S]*BSD68[\s\S]*27\.95 dB[\s\S]*28\.20 dB/);
-  const jump = highlight.locator('a[href="#evidence-audit"]');
+  const forum = p.locator('input[type="url"]');
+  await p.locator(".input-line button").click();
+  const demoForum = await forum.inputValue();
   const navigation = p.locator('#navigation a[href="#evidence-audit"]');
   const menu = p.locator(".menu");
   if (await menu.isVisible()) {
@@ -86,8 +90,11 @@ async function evidenceCase(p, lang, width) {
     await layout(p);
   }
   await navigation.click();
+  await section.waitFor();
   assert.match(p.url(), /#evidence-audit$/);
-  const section = p.locator("#evidence-audit");
+  assert.equal(await navigation.getAttribute("aria-current"), "page");
+  assert.equal(await p.locator("h1:visible").innerText(), "Noise2Same");
+  assert.equal(await p.locator("#playground").isVisible(), false);
   assert.equal(await section.locator("input").count(), 0);
   const tabs = section.getByRole("tab");
   assert.equal(await tabs.count(), 3);
@@ -109,12 +116,43 @@ async function evidenceCase(p, lang, width) {
   assert.match(await command.locator("code").textContent(), /rebuttal draft evidence-audit/);
   assert.match(await section.locator('a[href*="-Paper.pdf"]').getAttribute("href"), /#page=8$/);
   assert.equal(await section.locator('a[href*="-Review.html"]').count(), 1);
-  await jump.click();
-  assert.match(p.url(), /#evidence-audit$/);
-  assert.equal(await tabs.nth(1).getAttribute("aria-selected"), "true");
-  assert.ok(await counterexample.isVisible());
+  await tabs.nth(1).click();
   await layout(p);
   if (shots) await section.screenshot({ path: join(shots, width + "-" + lang + "-audit.png") });
+  await p.goBack();
+  await forum.waitFor();
+  assert.equal(await section.count(), 0);
+  assert.equal(await forum.inputValue(), demoForum);
+  await p.goForward();
+  await section.waitFor();
+  await section.locator('a[href="#playground"]').click();
+  await forum.waitFor();
+  assert.match(p.url(), /#playground$/);
+  assert.equal(await forum.inputValue(), demoForum);
+  await p.locator(".reset").click();
+}
+async function directCase(ctx) {
+  const p = await ctx.newPage();
+  try {
+    await p.goto(origin + prefix + "#evidence-audit");
+    await p.reload();
+    await p.locator("#audit-heading").waitFor();
+    assert.equal(await p.locator("#playground").count(), 0);
+    assert.match(await p.title(), /Noise2Same/);
+    await p.locator(".skip").focus();
+    await p.keyboard.press("Enter");
+    assert.match(p.url(), /#evidence-audit$/);
+    assert.equal(await p.locator(":focus").getAttribute("id"), "evidence-audit");
+    const menu = p.locator(".menu");
+    if (await menu.isVisible()) await menu.click();
+    await p.locator('#navigation a[href="#quickstart"]').click();
+    await p.locator("#quickstart").waitFor();
+    const section = await p.locator("#quickstart").boundingBox();
+    assert.ok(section && section.y >= 0 && section.y < p.viewportSize().height);
+    assert.equal(await p.locator("#evidence-audit").count(), 0);
+  } finally {
+    await p.close();
+  }
 }
 async function localConsent(agent, width) {
   const liveOrigin = "http://127.0.0.1:8765";
@@ -320,6 +358,7 @@ try {
         await layout(p);
       }
     }
+    await directCase(ctx);
     if (w === 1440) {
       for (const fault of ["FI-07", "FI-09", "FI-10"]) {
         await p.locator(".fault-select select").selectOption(fault);

@@ -1,4 +1,4 @@
-# 08. 项目交互式展示与工作流体验站规范（v2.0 · Interactive Workflow Studio）
+# 交互式工作台：网站与部署规范
 
 > **目标目录：** `website/`（前端静态站 + 可选本地 Bridge `website/bridge/`）  
 > **设计对标：** n8n、LangGraph Studio、Trigger.dev、Temporal、Linear  
@@ -73,12 +73,12 @@
 
 ### 区块 1：极简浮动顶栏（Glass Sticky Navbar）
 - 左侧：`RebuttalFlow` 发光图标 + 字标 + `v0.1` 徽章。
-- 中间：精简导航 `Playground`、`Guardrails`、`Architecture`、`Quickstart`。
+- 中间：精简导航 `Playground`、`Guardrails`、`Architecture`、`Quickstart` 与独立 `Case study` 入口。
 - 右侧：当前连接状态指示灯（`● Sandbox` 或 `● Local Live`）、`EN / 中文` 切换、`GitHub` 按钮。
 
 ### 区块 2：紧凑 Hero + 一体化 Interactive Workflow Studio（首屏核心）
 
-Hero 精简为 3 行文案（不超过 180px 高）；工作台上方突出 Noise2Same 的 BSD68 反例，直接展示论文表 3 的 PSNR 对比，并链接到案例中的对应主张。其后直接展开 **Interactive Workflow Studio**：
+首页简介保留指向本地 Quickstart 的入口，随后直接展开 **Interactive Workflow Studio**。公开案例及其数字不在首页陈列。
 
 #### A. 顶部控制台（Launch & Credentials Bar）
 - **模式切换胶囊**：`Sandbox Demo`（免密试玩，默认） | `Local Live (127.0.0.1)`（检测到本地 Bridge 在线时亮绿可用；离线时点击弹出 1 行启动命令 `python website/bridge/server.py`）。
@@ -119,18 +119,18 @@ Hero 精简为 3 行文案（不超过 180px 高）；工作台上方突出 Nois
   - Dry-run OpenReview JSON Payload 预览 + 审批/篡改测试按钮（HITL Gate 2）
 - **下半区（Live `events.jsonl` Terminal Stream）**：暗黑终端风格，随着流程推进实时滚动追加真实格式的事件流（带时间戳、actor、状态转移、SHA-256），让“可审计、可重建”肉眼可见！
 
-### 区块 3：已有证据审计与公开案例
+### 独立页面：已有证据审计与公开案例
 
-在工作台下方展示 Noise2Same 公开案例：用可键盘操作的主张切换查看支持、反例或证据不足，默认打开 BSD68 反例所在的主张。数值、判定与审稿原文来自 CLI 审计的静态 JSON 快照，并链接论文和公开评审。浏览器只读展示，明确区分演示草稿和历史作者回复，不接收用户文件；复制命令可在本地复跑。
+顶栏「案例」打开独立的 `#evidence-audit` 视图，可直接分享或刷新，不需要静态托管重写路径。页面展示 Noise2Same 公开案例：用可键盘操作的主张切换查看支持、反例或证据不足，默认打开 BSD68 反例所在的主张。数值、判定与审稿原文来自 CLI 审计的静态 JSON 快照，并链接论文和公开评审。浏览器只读展示，明确区分演示草稿和历史作者回复，不接收用户文件；复制命令可在本地复跑。返回演练场不重置当前进度。
 
-### 区块 4：核心能力 Bento Grid（4–6 张高质感暗色功能卡）
+### 区块 3：核心能力 Bento Grid（4–6 张高质感暗色功能卡）
 替代原先干瘪的纯文字段落，用非对称现代 Bento Grid 展示 RebuttalFlow 的核心护城河：
 - **大卡 1：Agent-Agnostic Orchestration**（Claude Code / Codex / Mock / Manual 统一子进程派发，0 内嵌 LLM SDK）
 - **大卡 2：Three Decoupled Judgments**（可视化 `Execution ≠ Evidence ≠ Claim` 三级闸门卡片）
 - **中卡 3：Layer 0–5 AST-Enforced Architecture**（精致暗色发光 SVG 分层图，带方向箭头、`adapters → models` 直连线与红色隔离 `publisher/`）
 - **中卡 4：Crash-Proof File-First Kernel**（`events.jsonl` + `filelock` + `fsync` + `os.replace`，一键 `state rebuild`）
 
-### 区块 5：Quickstart（一体化终端卡片） & Roadmap（A → B → C）
+### 区块 4：Quickstart（一体化终端卡片） & Roadmap（A → B → C）
 - **Quickstart**：单块精致 Mac 风格终端窗（顶部 Tab 切换 `Offline Demo` / `Codex Rehearsal` / `Local Web Studio` / `OpenReview CLI`），统一等宽、一键复制。
 - **Roadmap**：三阶段横向/纵向进度条（`A · Phase 0–4 Implemented` → `B · Phase 5 Proactive Diagnosis` → `C · Phase 6 General Harness`），每阶段附 1 行精炼能力说明。
 
@@ -143,7 +143,7 @@ Hero 精简为 3 行文案（不超过 180px 高）；工作台上方突出 Nois
 
 为满足「在网页里输入自己的 OpenReview Email、Password 和文章 URL 真实爬取并跑完流程」的需求，新增极简本机桥接服务 `website/bridge/server.py`（仅用 Python 标准库或轻量依赖，不修改 `src/rebuttalflow/`）：
 
-实现入口：[本地桥接与安全边界](../website/bridge/README.md)、[交互工作台](../website/src/components/studio/)、[演练状态机](../website/src/data/engine.ts)。
+实现入口：[本地桥接与安全边界](../../website/bridge/README.md)、[交互工作台](../../website/src/components/studio/)、[演练状态机](../../website/src/data/engine.ts)。
 
 ### Local Bridge 最小 API 契约（`127.0.0.1:8765`）
 
@@ -163,9 +163,9 @@ Hero 精简为 3 行文案（不超过 180px 高）；工作台上方突出 Nois
 2. **Sandbox 完整可玩验收**（离线、无 Bridge 时）：
    - 点击 `Load Demo` → `▶ Run Workflow` → 自动执行到 **HITL Gate 1** 真实暂停 → 用户点击确认后继续跑完 Protocol Lock / Evidence / Author↔Critic 退修回流 / Audit → 停在 **HITL Gate 2** → 点击 `Tamper 1 Char (FI-09)` 验证红灯拒发，再重置点击 `Sign & Dry-Run` 验证成功生成载荷。
    - 测试 3 种 Fault Injection 开关（`FI-09`、`FI-07`、`FI-10`）均能在画布与日志台中直观体现拦截效果。
-   - 首页首屏可见 BSD68 的两项 PSNR 数值；反例链接打开对应主张，即使之前选过其他主张。默认沙盒、载入示例后以及在静态站点击 `Local Live` 时均不渲染凭证字段；本地 Bridge 模式切换时验证字段显示、移除与清空。
+   - 首页不出现 Noise2Same；案例链接、直达链接、刷新及返回可用，返回不重置已载入的沙盒。默认沙盒、载入示例后以及在静态站点击 `Local Live` 时均不渲染凭证字段；本地 Bridge 模式切换时验证字段显示、移除与清空。
    - 桌面端（1440px）、笔记本（1024px）、移动端（375px）与 `EN / 中文` 切换均零控制台错误、零横向溢出、零文字重叠或孤字断行。
 3. **Local Bridge 安全与功能单测**：
    - 编写针对 `website/bridge/server.py` 的本地单元测试（使用 Mock OpenReview 客户端）：验证仅绑定 `127.0.0.1`、验证同步请求后密码绝不出现在任何落盘文件（`config.yaml` / `events.jsonl` / `raw_reviews/`）或日志中、验证 SSE 事件流与 `dry-run` 正常返回且不存在 live publish 路径。
 4. **Python 核心零回归**：根目录运行 `.venv/bin/pytest -q tests/unit/test_architecture_layers.py` 通过，确认未触碰 `src/rebuttalflow/`。
-5. **公开部署边界**：只发布 `website/dist/` 的静态资源；本机 Bridge、凭据和私有工作区不进入 Pages。发布步骤见 [website/README.md](../website/README.md)。
+5. **公开部署边界**：只发布 `website/dist/` 的静态资源；本机 Bridge、凭据和私有工作区不进入 Pages。发布步骤见 [网站 README](../../website/README.md)。

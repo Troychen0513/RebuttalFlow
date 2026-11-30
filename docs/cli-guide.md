@@ -1,6 +1,6 @@
 # RebuttalFlow CLI Guide
 
-[Project overview](../README.md) · [Offline example](../examples/rebuttal_demo/README.md) · [Design documents](README.md)
+[Project overview](../README.md) · [Offline example](../examples/rebuttal_demo/README.md) · [Documentation](README.md)
 
 ## Audit a draft against existing results
 

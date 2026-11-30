@@ -7,10 +7,11 @@ export const useText = () => {
   const language = useContext(LanguageContext);
   return (en: string, zh: string) => (language === "en" ? en : zh);
 };
+export const auditSection = "evidence-audit";
 export const sections = [
   ["playground", "Playground", "演练场"],
-  ["evidence-audit", "Evidence audit", "证据审计"],
   ["guardrails", "Guardrails", "防护"],
   ["architecture", "Architecture", "架构"],
   ["quickstart", "Quickstart", "快速开始"],
+  [auditSection, "Case study", "公开案例"],
 ] as const;

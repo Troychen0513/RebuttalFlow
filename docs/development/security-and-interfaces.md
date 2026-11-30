@@ -1,4 +1,4 @@
-# 05. 安全模型、HITL 审批、独立 Publisher 与 CLI/MCP 接口规范
+# 安全边界、人工审批与接口契约
 
 > **对应原设计稿章节：** 第 9、11 章  
 > **对应代码包：** `rebuttalflow.controller.approval_ctrl`、`rebuttalflow.publisher`、`rebuttalflow.cli`、`rebuttalflow.mcp`

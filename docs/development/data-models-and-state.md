@@ -1,4 +1,4 @@
-# 02. 核心数据模型、状态机与 File-First 存储规范
+# 数据模型、状态机与 File-First 存储
 
 > **对应原设计稿章节：** 第 3、4 章  
 > **对应代码包：** `rebuttalflow.models`、`rebuttalflow.state`、`rebuttalflow.controller`
