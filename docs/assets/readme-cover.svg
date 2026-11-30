@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="208" viewBox="0 0 1000 208" role="img" aria-labelledby="title desc">
+  <title id="title">RebuttalFlow</title>
+  <desc id="desc">A review note, a table of evidence, and a checked reply, connected by the project's branching mark.</desc>
+  <defs>
+    <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
+      <path d="M20 0H0V20" fill="none" stroke="#426365" stroke-width=".8"/>
+    </pattern>
+  </defs>
+  <rect width="1000" height="208" rx="8" fill="#173638"/>
+  <path d="M520 0h472q8 0 8 8v192q0 8-8 8H520Z" fill="url(#grid)"/>
+  <g transform="translate(40 27) scale(.7)" stroke="#f3f5eb" stroke-width="2" stroke-linejoin="round">
+    <path d="M10 20h8V9h11m-11 11v11h11" fill="none"/>
+    <rect x="2" y="13" width="13" height="14" rx="3" fill="#b3d8eb"/>
+    <rect x="24" y="3" width="13" height="12" rx="3" fill="#c5e5cf"/>
+    <rect x="24" y="25" width="13" height="12" rx="3" fill="#f7cdb3"/>
+  </g>
+  <text x="82" y="46" font-family="Menlo,Consolas,monospace" font-size="13" fill="#cae5d9">EXTERNAL RESEARCH HARNESS</text>
+  <text x="36" y="136" font-family="Georgia,'Times New Roman',serif" font-weight="bold" font-size="67" fill="#fffdf5">Rebuttal<tspan font-weight="normal" font-style="italic" fill="#b8e6c4">Flow</tspan></text>
+  <path d="M41 165h434" stroke="#60817a"/>
+  <path d="M41 165h69" stroke="#b8e6c4" stroke-width="3"/>
+  <g fill="none" stroke="#a5d1be" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M579 70h51q12 0 12 12v32q0 12 12 12h41"/>
+    <path d="M760 126h33q12 0 12-12V86q0-12 12-12h36"/>
+    <path d="m687 121 8 5-8 5m158-62 8 5-8 5"/>
+  </g>
+  <g transform="translate(523 32) rotate(-7 40 45)" stroke="#19373b" stroke-width="2.5" stroke-linejoin="round">
+    <path d="M0 0h75q7 0 7 7v57q0 7-7 7H32L16 86V71H6q-6 0-6-7Z" fill="#bfdfeb"/>
+    <text x="12" y="28" font-family="Menlo,Consolas,monospace" font-size="18" font-weight="bold" fill="#19373b" stroke="none">R1</text>
+    <path d="M13 42h52m-52 11h33" fill="none" stroke-linecap="round"/>
+  </g>
+  <g transform="translate(684 84) rotate(4 45 41)" stroke="#19373b" stroke-width="2.5" stroke-linejoin="round">
+    <rect width="90" height="82" rx="4" fill="#f4d1b4"/>
+    <text x="11" y="24" font-family="Menlo,Consolas,monospace" font-size="15" font-weight="bold" fill="#19373b" stroke="none">E001</text>
+    <path d="M12 35h66v34H12Zm0 12h66m-66 11h66M39 35v34" fill="none" stroke-width="2"/>
+  </g>
+  <g transform="translate(858 29) rotate(6 43 60)" stroke="#19373b" stroke-width="2.5" stroke-linejoin="round">
+    <path d="M8 7h72l14 15v101H8Z" fill="#82aca0"/>
+    <path d="M0 0h69l17 17v98H0Z" fill="#f9f8eb"/>
+    <path d="M69 0v17h17M14 30h39m-39 13h57m-57 13h45m-45 13h52" fill="none" stroke-linecap="round"/>
+    <circle cx="73" cy="97" r="19" fill="#b8e6c4"/>
+    <path d="m63 97 7 7 13-15" fill="none" stroke-width="3.5" stroke-linecap="round"/>
+  </g>
+</svg>

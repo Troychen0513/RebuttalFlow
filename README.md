@@ -1,7 +1,7 @@
-<h1 align="center"><img src="website/public/mark.svg" width="38" height="38" alt=""> RebuttalFlow</h1>
+<h1 align="center"><img src="docs/assets/readme-cover.svg" width="100%" alt="RebuttalFlow"></h1>
 
-<p align="center"><strong>From reviewer comments to replies you can defend.</strong><br>
-A file-first harness for academic rebuttals. Trace each reviewer question to the paper, the experiment, and the reply.</p>
+<p align="center"><strong>Every rebuttal claim should have a paper trail.</strong><br>
+Turn reviewer comments into tracked issues, link replies to evidence, and keep authors in control of what gets submitted.</p>
 
 <p align="center">
   <a href="https://zhoujun-ye.github.io/RebuttalFlow/"><strong>Explore the interactive Studio ↗</strong></a> ·
@@ -10,26 +10,15 @@ A file-first harness for academic rebuttals. Trace each reviewer question to the
   <a href="README.zh-CN.md" lang="zh-CN">简体中文</a>
 </p>
 
-[![Workflow diagram: reviewer questions split into clarification, writing, or experiments. Evidence and critique feed the reply; a separate human approval gates publication.](docs/assets/rebuttalflow-architecture.png)](docs/assets/rebuttalflow-architecture.png)
-
-## 🔍 One question, two very different answers
-
-In the offline demo, a reviewer asks: **Would the method still win if order didn't matter?** The first draft reports only the ordered case. The Critic sends it back for the missing control.
-
-| Simulated accuracy | Bucketed offset | Continuous offset |
-| :--- | ---: | ---: |
-| Ordered pairs | **82.3%** | 74.9% |
-| Unordered pairs | 73.7% | **78.0%** |
-
-The ranking reverses. The [final reply](examples/rebuttal_demo/reference/R1-final.md) reports both conditions and cites the evidence (`E001`) and claim (`C001`). The [critique record](examples/rebuttal_demo/reference/critiques.json) shows why the first draft was returned. These are fixture measurements, not paper results.
-
 ## 🧭 How it works
 
-1. **Route the question.** Keep the reviewer's exact words and source ID. After human triage, clarify from the paper, identify an edit, or request an experiment. Related questions can share a task without losing their identities.
-2. **Separate execution from evidence.** Lock metrics, seeds, and budget before running in a Git worktree. Archive failures too. A clean exit does not make a result citable: check seed coverage and finite metrics, then have a human confirm what the evidence supports.
-3. **Review the reply, then approve the exact text.** The Author drafts; the Critic checks for omissions and overclaims. Acceptance opens linting and a local preview. Publishing still requires a valid route and a separate, one-use approval bound to the content hash.
+1. **Triage the review.** Keep the original quote. Decide whether it needs a citation, a paper edit, or a new experiment.
+2. **Test the claim.** Lock the protocol before running. Keep failed runs as well as successes, check the measurements, and record which conclusions they support.
+3. **Review the reply.** The Author drafts; the Critic checks for omissions and overclaims. A reviewed draft is still local: submission needs a valid route and separate human approval for that exact content.
 
-External agents propose; **only the Python Controller writes workflow state**. No LLM runtime is embedded. Inspect protocols, runs, and drafts in `.rebuttal/`, or rebuild snapshots from the append-only event log. [Architecture](docs/development/architecture.md) · [State model](docs/development/data-models-and-state.md)
+[![Full workflow: confirmed issues branch into clarification, writing, or experiments. Validated evidence feeds the reply before human approval.](docs/assets/rebuttalflow-architecture.png)](docs/assets/rebuttalflow-architecture.png)
+
+**External agents propose; the controller records.** RebuttalFlow doesn't embed an LLM. Protocols, runs, drafts, and approvals live in `.rebuttal/`; an append-only log lets the Python Controller rebuild state after an interruption. [Architecture](docs/development/architecture.md) · [State model](docs/development/data-models-and-state.md)
 
 <a name="quickstart"></a>
 
@@ -48,13 +37,7 @@ python examples/rebuttal_demo/run.py --output "$DEMO"
 
 After installation the demo runs offline with scripted agents. No API key, GPU, TeX, or OpenReview account is needed. **Nothing is posted.**
 
-| Look inside `$DEMO/deliverables/` | What to check |
-| --- | --- |
-| `R1-v1.md` and `R1-final.md` | Compare the two answers to R1-Q01 shown above. |
-| `verification.json` | Follow each issue to its task, run, and evidence record. |
-| `R1-dry-run.json` | Inspect the reply payload without submitting it. |
-
-[Full demo walkthrough →](examples/rebuttal_demo/README.md) &nbsp; 23 fictional questions · 10 locked protocols · 3 dry-run payloads
+Open `$DEMO/deliverables/` for the replies and their evidence trail, or [read a finished reply](examples/rebuttal_demo/reference/R1-final.md) without installing. [Full walkthrough →](examples/rebuttal_demo/README.md)
 
 ## 🛠 Choose a workflow
 

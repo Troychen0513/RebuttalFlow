@@ -1,7 +1,7 @@
-<h1 align="center"><img src="website/public/mark.svg" width="38" height="38" alt=""> RebuttalFlow</h1>
+<h1 align="center"><img src="docs/assets/readme-cover.svg" width="100%" alt="RebuttalFlow"></h1>
 
-<p align="center"><strong>从审稿人的追问，到有据可查的回复。</strong><br>
-面向论文 rebuttal 的外部工作流框架：把审稿意见和对应的论文段落、实验记录、回复草稿连起来。</p>
+<p align="center"><strong>回复里的每个结论，都能找到来处。</strong><br>
+把审稿意见拆成问题，为回复附上证据，最后由作者决定提交哪一版。</p>
 
 <p align="center">
   <a href="https://zhoujun-ye.github.io/RebuttalFlow/"><strong>交互工作台 ↗</strong></a> ·
@@ -10,26 +10,15 @@
   <a href="README.md" lang="en">English</a>
 </p>
 
-[![工作流图：审稿问题分流到澄清、改写或实验；证据和审校意见进入回复，发布前另需人工审批。](docs/assets/rebuttalflow-architecture.png)](docs/assets/rebuttalflow-architecture.png)
-
-## 🔍 为什么这份初稿被退回？
-
-在离线演练里，评审问：**如果顺序无关，分桶偏置还比连续偏置好吗？** 初稿只报告了有序条件。负责审校的 Critic 要求作者补上被跳过的对照：
-
-| 模拟准确率 | 分桶偏置 | 连续偏置 |
-| :--- | ---: | ---: |
-| 有序样本对 | **82.3%** | 74.9% |
-| 无序样本对 | 73.7% | **78.0%** |
-
-换成无序样本，两种方法的排名就反了。[最终回复](examples/rebuttal_demo/reference/R1-final.md)分别报告两组结果，并标出证据编号 `E001` 和主张编号 `C001`；[审校记录](examples/rebuttal_demo/reference/critiques.json)保留了退修理由。这些数字来自演练，不是论文实验结果。
-
 ## 🧭 工作原理
 
-1. **先判断问题需要什么。** 保留评审原话和来源 ID，人工确认后再分流：概念不清就引用原文，表述有误就定位修改，缺少对照才安排实验。相似问题可以共享一个实验，但仍分别作答。
-2. **把「跑通」和「能证明什么」分开。** 先锁定指标、种子和预算，再到独立 Git 工作树运行；失败也归档。即使进程正常退出，缺失种子或指标不是有限值，结果仍不能引用。证据通过校验后，再由人确认它支持哪项主张。
-3. **审校回复，不替作者发布。** Author 起草，Critic 检查漏答和过度概括。审校通过后进入自动检查和本地预览；正式提交还需要有效的提交渠道，以及绑定本次内容哈希的一次性人工审批。
+1. **读准问题。** 保留评审原话，再决定怎么答：引用论文就能澄清，还是需要修改表述、补做实验？
+2. **核对证据。** 实验前锁定协议，成功和失败的运行都归档。跑通不代表结论成立，还要核对测量结果，并由人确认它们支持什么。
+3. **审定回复。** Author 起草，Critic 查漏答和过度概括。审校通过的草稿仍留在本地；正式提交需要有效渠道，以及作者对这版内容的单独批准。
 
-外部 Agent 只提方案，**只有 Python Controller 能写入工作流状态**。框架不内嵌大模型运行时。实验协议、运行记录和草稿都能在 `.rebuttal/` 中查阅；状态快照可从只追加的事件日志重建。[系统架构](docs/development/architecture.md) · [状态模型](docs/development/data-models-and-state.md)
+[![完整工作流：已确认的问题分流到澄清、改写或实验；经校验的证据进入回复，发布前由人审批。](docs/assets/rebuttalflow-architecture.png)](docs/assets/rebuttalflow-architecture.png)
+
+**外部 Agent 提方案，控制器记账。** RebuttalFlow 不内嵌大模型。协议、运行记录、草稿和审批都在 `.rebuttal/` 中；发生中断时，Python Controller 可以从只追加的日志重建状态。[系统架构](docs/development/architecture.md) · [状态模型](docs/development/data-models-and-state.md)
 
 <a name="快速开始"></a>
 
@@ -48,13 +37,7 @@ python examples/rebuttal_demo/run.py --output "$DEMO"
 
 安装后即可完全离线运行。Agent 由脚本模拟，不需要 API Key、GPU、TeX 或 OpenReview 账号，**不会发帖**。
 
-| 打开 `$DEMO/deliverables/` 下的文件 | 可以核对什么 |
-| --- | --- |
-| `R1-v1.md` 和 `R1-final.md` | 对照上面 R1-Q01 的初稿和定稿，看作者具体改了哪一句。 |
-| `verification.json` | 从审稿问题一路追到任务、运行和证据编号。 |
-| `R1-dry-run.json` | 查看准备提交的回复载荷，不执行提交。 |
-
-[完整演练 →](examples/rebuttal_demo/README.md) &nbsp; 23 个虚构问题 · 10 个锁定协议 · 3 份模拟提交载荷
+打开 `$DEMO/deliverables/` 即可查看回复和对应证据。不安装也可以[直接读一封定稿](examples/rebuttal_demo/reference/R1-final.md)。[完整演练 →](examples/rebuttal_demo/README.md)
 
 ## 🛠 按用途选择入口
 
