@@ -1,12 +1,27 @@
-# RebuttalFlow
+# <img src="website/public/mark.svg" width="32" height="32" alt=""> RebuttalFlow
 
-Trace a reviewer’s question from the original quote to the exact reply an author approves. RebuttalFlow is a file-first research harness: external coding agents propose experiments and draft responses, while a Python controller locks protocols, records runs and checks approvals.
+**English** · [中文](README.zh-CN.md)
 
-**[Open Workflow Studio ↗](https://zhoujun-ye.github.io/RebuttalFlow/)** · [Offline quickstart](#run-the-offline-demo) · [CLI guide](docs/cli-guide.md) · [Architecture](docs/01_architecture.md)
+**Trace a rebuttal from the reviewer’s question to the evidence behind the author’s reply.** External coding agents propose experiments and draft responses. A Python controller locks protocols, records each run and checks that the approved text is the text being submitted.
+
+**[Try the interactive demo ↗](https://zhoujun-ye.github.io/RebuttalFlow/)** · [Run locally](#run-the-offline-demo) · [CLI guide](docs/cli-guide.md) · [Architecture](docs/01_architecture.md)
 
 [![Workflow Studio paused at Confirm Triage, with the eight workflow nodes on the left and the reviewer questions on the right](docs/assets/workflow-studio.png)](https://zhoujun-ye.github.io/RebuttalFlow/)
 
-*In the Studio, check the reviewer’s quote before letting the workflow proceed. Later, change one character in an approved reply to see why the original approval no longer applies. The sandbox runs in English or Chinese, needs no account and cannot post to OpenReview.*
+*The Studio pauses here for you to confirm the reviewer’s question. At the final gate, try changing one character of an approved reply. No account required; the sandbox cannot post to OpenReview.*
+
+## The comparison a first draft missed
+
+> Would offsets binned into ranges beat continuous offsets even if order were irrelevant?
+
+The first draft for reviewer R1 reported only the ordered pairs. The Critic asked for the missing control. Here is what the author had to account for in the [revised reply](examples/rebuttal_demo/reference/R1-final.md):
+
+| Pair condition | Binned offset accuracy | Continuous offset accuracy |
+| --- | ---: | ---: |
+| Ordered | **82.3%** | 74.9% |
+| Unordered | 73.7% | **78.0%** |
+
+The ranking reverses. The right revision was to narrow the claim, not to argue harder for the original one. These are **offline simulated observations**, not paper results. [Read the Critic’s reviews](examples/rebuttal_demo/reference/critiques.json).
 
 ## Run the offline demo
 
@@ -20,9 +35,7 @@ DEMO="$(mktemp -d)"
 python examples/rebuttal_demo/run.py --output "$DEMO"
 ```
 
-Once installed, the demo runs without a network connection, model, GPU or manuscript. It processes 23 fictional review questions, runs 10 seeded CPU experiments and produces three dry-run replies. The observations are **simulated**, not paper results.
-
-**One reply worth inspecting:** the first draft for R1 reported only the favorable comparison. The Critic requested the missing control; the [final reply](examples/rebuttal_demo/reference/R1-final.md) reports that the ranking reverses under the other condition. After running the demo, see exactly what changed:
+Once installed, the demo runs without a network connection, model, GPU or manuscript. It processes 23 fictional review questions, runs 10 seeded CPU experiments and produces three replies for dry-run submission. Compare R1’s first and final drafts:
 
 ```sh
 diff -u "$DEMO/deliverables/R1-v1.md" "$DEMO/deliverables/R1-final.md"
