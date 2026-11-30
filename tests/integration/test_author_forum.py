@@ -12,6 +12,8 @@ from rebuttalflow.cli.main import app
 from rebuttalflow.controller import approval_ctrl
 from rebuttalflow.controller.approval_ctrl import Approvals
 from rebuttalflow.controller.project import Project, StateError
+from rebuttalflow.controller.task_ctrl import Intent
+from rebuttalflow.controller.workflow_ctrl import WorkflowControl
 from rebuttalflow.models.review import ReviewData
 from rebuttalflow.orchestrator import author_forum, proposals
 from rebuttalflow.outer_loop.linters import check
@@ -21,7 +23,7 @@ URL = "https://openreview.net/forum?id=Paper123#discussion"
 TARGET = "Conference/Submission123/Reviewer_dE"
 
 
-def command(path, *options, url=URL):
+def command(path, *options, url=URL, worker="codex"):
     return CliRunner().invoke(
         app,
         [
@@ -30,7 +32,7 @@ def command(path, *options, url=URL):
             "--json",
             *options,
             "review",
-            "codex",
+            worker,
             url,
             "--actor",
             "human:operator",
@@ -194,9 +196,17 @@ def test_failed_audit_records_blocked_stage(service, monkeypatch):
         assert not s.approvals.items
 
 
-def test_private_forum_to_bound_dry_run_and_resume(service):
+@pytest.mark.parametrize("worker", ["codex", "claude"])
+def test_private_forum_to_bound_dry_run_and_resume(service, monkeypatch, worker):
     path, roles, logins, gates = service
-    r = command(path)
+    if worker == "claude":
+        monkeypatch.setattr(proposals, "claude_preflight", lambda: None)
+        monkeypatch.setattr(author_review, "claude_request", author_review.request)
+        monkeypatch.setattr(
+            author_review, "request", lambda *a, **kw: pytest.fail("Codex invoked")
+        )
+    adapter = "claude_code" if worker == "claude" else "codex"
+    r = command(path, worker=worker)
     assert r.exit_code == 5 and "openreview.targets" in r.output, (
         r.output,
         r.exception,
@@ -206,6 +216,8 @@ def test_private_forum_to_bound_dry_run_and_resume(service):
             "preview",
             "paused",
         )
+        assert s.research.workflow.author_adapter == adapter
+        assert {d.adapter for d in s.dispatches.items.values()} == {adapter}
     assert logins == ["Paper123"] and roles == [
         "triage",
         "author",
@@ -214,8 +226,13 @@ def test_private_forum_to_bound_dry_run_and_resume(service):
         "critic",
     ]
     assert len(gates) == 2
+    assert ("Claude Code" if worker == "claude" else "Codex") in gates[0]
+    other = "codex" if worker == "claude" else "claude"
+    blocked = command(path, worker=other)
+    assert blocked.exit_code == 5 and "different agent" in blocked.output
+    assert len(roles) == 5 and len(gates) == 2
     route(path)
-    r = command(path)
+    r = command(path, worker=worker)
     assert r.exit_code == 0, (r.output, r.exception)
     out = json.loads(r.stdout)
     [receipt] = out["submissions"]
@@ -238,19 +255,42 @@ def test_private_forum_to_bound_dry_run_and_resume(service):
         submit(
             Approvals(p, check), receipt["approval"], lambda _: pytest.fail("live post")
         )
-    assert command(path).exit_code == 0 and len(roles) == 5 and len(gates) == 3
-    assert command(path, url="OtherForum").exit_code == 5 and len(logins) == 1
+    assert (
+        command(path, worker=worker).exit_code == 0
+        and len(roles) == 5
+        and len(gates) == 3
+    )
+    assert (
+        command(path, url="OtherForum", worker=worker).exit_code == 5
+        and len(logins) == 1
+    )
 
 
-def test_no_consent_no_external_call(service, monkeypatch):
+def test_legacy_codex_workspace_cannot_resume_with_claude(service):
+    path, roles, logins, gates = service
+    path.mkdir()
+    project = Project(path)
+    project.init(forum_id="Paper123")
+    ctrl = WorkflowControl(project, Intent("controller", "Legacy workflow"))
+    ctrl.checkpoint(author_forum="Paper123", response_only=True)
+    assert ctrl.view().research.workflow.author_adapter is None
+    r = command(path, worker="claude")
+    assert r.exit_code == 5 and "different agent" in r.output
+    assert not roles and not logins and not gates
+
+
+@pytest.mark.parametrize(
+    ("worker", "label"), [("codex", "Codex"), ("claude", "Claude Code")]
+)
+def test_no_consent_no_external_call(service, monkeypatch, worker, label):
     path, roles, logins, _ = service
 
     def decline(question, data):
-        assert "external Codex" in question
+        assert f"external {label}" in question
         raise author_forum.pause("Declined")
 
     monkeypatch.setattr(review_cmd, "human_confirm", decline)
-    assert command(path).exit_code == 5 and logins and not roles
+    assert command(path, worker=worker).exit_code == 5 and logins and not roles
     assert not list((path / ".rebuttal/dispatches").iterdir())
 
 

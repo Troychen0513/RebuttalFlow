@@ -12,6 +12,7 @@ from rebuttalflow.controller.project import Project, StateError
 from rebuttalflow.controller.reviews import Reviews
 from rebuttalflow.controller.task_ctrl import Intent
 from rebuttalflow.controller.workflow_ctrl import WorkflowControl
+from rebuttalflow.models.config import PROPOSAL_LABELS, ProposalAgent
 from rebuttalflow.orchestrator.review_flow import review_block
 from rebuttalflow.orchestrator.workflow import WorkflowRunner
 from rebuttalflow.outer_loop.drafting.author_review import official_context
@@ -96,15 +97,19 @@ class Reader(OpenReviewReadOnlyClient):
 
 
 class Session:
-    def __init__(self, root: Path, forum: str):
+    def __init__(self, root: Path, forum: str, *, adapter: ProposalAgent):
         self.root = root
         self.forum = forum_id(forum)
+        self.adapter = adapter
+        self.agent_label = PROPOSAL_LABELS[adapter]
         self.project = Project(root)
         self.project.init(forum_id=self.forum)
         self.flow = WorkflowRunner(
             self.project, Intent("controller", "Local author studio; design only")
         )
-        self.flow.ctrl.checkpoint(author_forum=self.forum, response_only=True)
+        self.flow.ctrl.checkpoint(
+            author_forum=self.forum, author_adapter=adapter, response_only=True
+        )
         self.lock = threading.Lock()
         self.snapshot = ""
         self.routes = None
@@ -119,6 +124,7 @@ class Session:
             "material": material,
             "revision": secrets.token_urlsafe(16),
             "workspace": str(self.root),
+            "agent": self.agent_label,
         }
         return self.view
 
@@ -145,7 +151,7 @@ class Session:
             1,
             {
                 "reviews": {n["alias"]: n["fields"] for n in bundle["official"]},
-                "max_subscription_calls": 1 + 4 * len(bundle["official"]),
+                "max_worker_dispatches": 1 + 4 * len(bundle["official"]),
                 "experiments": "design only",
             },
         )
@@ -167,13 +173,16 @@ class Session:
                 if (
                     bundle["snapshot_id"] != self.snapshot
                     or fields != self.view["material"]["reviews"]
+                    or f.ctrl.view().research.workflow.author_adapter != self.adapter
                 ):
-                    raise Denied("The review material changed. Start a new session.")
+                    raise Denied(
+                        "The review material or agent changed. Start a new session."
+                    )
                 WorkflowControl(
                     p,
                     Intent(
                         actor,
-                        "Authorized external Codex for the displayed review fields",
+                        f"Authorized external {self.agent_label} for the displayed review fields",
                     ),
                 ).checkpoint(author_snapshot=self.snapshot)
             try:

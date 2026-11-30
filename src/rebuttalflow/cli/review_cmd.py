@@ -1,6 +1,7 @@
 import json
 import sys
 from pathlib import Path
+from typing import Literal
 
 import typer
 
@@ -31,8 +32,9 @@ def human_confirm(question: str, contents: object) -> None:
         raise pause("Not authorized; stopped at the human review gate")
 
 
+@app.command("claude")
 @app.command("codex")
-def codex_cmd(
+def author_review_cmd(
     ctx: typer.Context,
     forum: str,
     actor: str = typer.Option(
@@ -42,11 +44,15 @@ def codex_cmd(
 ) -> None:
     """Read official reviews with your author login; plan, draft and critique. Never post."""
     opts: Options = ctx.obj
+    adapter: Literal["claude_code", "codex"] = (
+        "claude_code" if ctx.info_name == "claude" else "codex"
+    )
     fid = forum_id(forum)
     if opts.dry_run:
         opts.emit(
             {
                 "forum": fid,
+                "adapter": adapter,
                 "dry_run": True,
                 "network_accessed": False,
                 "roles": ["planner", "author", "critic"],
@@ -70,6 +76,7 @@ def codex_cmd(
             ),
             human_confirm,
             dry_submission,
+            adapter=adapter,
         )
     )
 

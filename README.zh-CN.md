@@ -164,8 +164,8 @@ diff -u "$DEMO/deliverables/R1-v1.md" "$DEMO/deliverables/R1-final.md"
 | :--- | :--- | :--- |
 | **浏览器零配置体验** | [**打开在线交互工作台 ↗**](https://zhoujun-ye.github.io/RebuttalFlow/) | 无需安装。交互体验 8 节点工作流、HITL 暂停审批、Critic Diff 与故障注入。 |
 | **细读离线演练产物** | [`examples/rebuttal_demo/README.md`](examples/rebuttal_demo/README.md) | 逐文件核对锁定协议、Run 清单、证据表、审校记录与 dry-run 载荷。 |
-| **用真实 Codex CLI 跑演练** | `rebuttal demo codex`（[文档](docs/cli-guide.md#run-a-codex-rehearsal)） | 在 macOS 沙箱中调用已登录的 Codex CLI 处理 23 条虚构问题，止步于 dry-run。 |
-| **处理自己的 OpenReview 论文** | `rebuttal review codex 'https://openreview.net/forum?id=...'`（[文档](docs/cli-guide.md#respond-to-an-author-visible-openreview-forum)） | 终端只读登录 OpenReview；分享给 Codex 前先人工核对摘录与会议政策。 |
+| **用外部 Agent 跑演练** | `rebuttal demo codex` 或 `rebuttal demo claude`（[文档](docs/cli-guide.md#run-an-external-agent-rehearsal)） | 在 macOS 沙箱中调用 Codex 或 Claude Code 处理 23 条虚构问题，止步于 dry-run。 |
+| **处理自己的 OpenReview 论文** | `rebuttal review codex URL` 或 `rebuttal review claude URL`（[文档](docs/cli-guide.md#respond-to-an-author-visible-openreview-forum)） | 终端只读登录 OpenReview；分享前先人工核对摘录与会议政策，并确认接收数据的 Agent。 |
 | **在本机启动可视化工作台** | `python website/bridge/server.py`（[文档](website/bridge/README.md)） | 仅监听本机 `127.0.0.1:8765`；密码仅存本机内存、绝不落盘或传给 Agent，无 live 发布接口。 |
 
 ---

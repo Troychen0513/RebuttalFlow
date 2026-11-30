@@ -1,4 +1,4 @@
-"""Bounded contracts for the synthetic Codex exercise, never live approvals."""
+"""Bounded contracts for the synthetic rehearsal, never live approvals."""
 
 from typing import Annotated, Literal
 

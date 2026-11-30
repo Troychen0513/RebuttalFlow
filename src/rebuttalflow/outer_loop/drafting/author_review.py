@@ -79,7 +79,7 @@ def official_context(project: Project) -> dict[str, Any]:
             "unsupported_review_set",
             "reviews",
             "Expected 1-12 distinct official author-visible reviewers and at most 120000 narrative characters",
-            "Check account, review invitation and snapshot before involving Codex.",
+            "Check account, review invitation and snapshot before involving an external agent.",
             5,
         )
     return {"snapshot_id": entry.snapshot_id, "official": notes}

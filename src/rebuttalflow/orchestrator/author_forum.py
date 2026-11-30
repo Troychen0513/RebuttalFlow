@@ -9,6 +9,7 @@ from rebuttalflow.controller.project import Project, StateError
 from rebuttalflow.controller.reviews import Reviews
 from rebuttalflow.controller.task_ctrl import Intent
 from rebuttalflow.controller.workflow_ctrl import WorkflowControl
+from rebuttalflow.models.config import PROPOSAL_LABELS, ProposalAgent
 from rebuttalflow.orchestrator.review_flow import review_block
 from rebuttalflow.orchestrator.workflow import WorkflowRunner
 from rebuttalflow.outer_loop.drafting.author_review import official_context
@@ -19,9 +20,9 @@ Confirm = Callable[[str, object], None]
 
 def pause(
     reason: str,
-    hint: str = "Inspect the private workspace and rerun the same review codex command.",
+    hint: str = "Inspect the private workspace and rerun the original review command.",
 ) -> StateError:
-    return StateError("author_forum_paused", "review.codex", reason, hint, 5)
+    return StateError("author_forum_paused", "review", reason, hint, 5)
 
 
 def run_author_forum(
@@ -31,6 +32,8 @@ def run_author_forum(
     sync: Callable[[], object],
     confirm: Confirm,
     submit_preview: Callable[[Project, str], dict[str, Any]],
+    *,
+    adapter: ProposalAgent = "codex",
 ) -> dict[str, Any]:
     if not actor.startswith("human:") or not actor[6:].strip():
         raise pause("Supply your own --actor human:NAME for the human review gates")
@@ -43,7 +46,9 @@ def run_author_forum(
     if not root.exists():
         root.mkdir(mode=0o700, parents=True, exist_ok=False)
         p.init(forum_id=forum)
-        flow.ctrl.checkpoint(author_forum=forum, response_only=True)
+        flow.ctrl.checkpoint(
+            author_forum=forum, author_adapter=adapter, response_only=True
+        )
     elif not p.workspace.log.is_file():
         raise pause(
             "Use a NEW private --project-dir, outside the paper and its Git repository"
@@ -61,11 +66,15 @@ def run_author_forum(
         raise pause(
             "Not a design-only workspace for this forum; use a new --project-dir"
         )
+    if (wf.author_adapter or "codex") != adapter:
+        raise pause(
+            "This workspace is bound to a different agent; use a new --project-dir"
+        )
     if not wf.author_snapshot and (
         not s.outer.reviews or not s.outer.reviews[-1].reviewers
     ):
         try:
-            sync()  # The read-only author session closes before any Codex call.
+            sync()  # The read-only author session closes before any model call.
         except StateError as exc:
             # These reader diagnostics contain only fixed labels and HTTP status.
             # Do not persist arbitrary SDK exceptions, URLs or response bodies.
@@ -86,23 +95,28 @@ def run_author_forum(
     snap = bundle["snapshot_id"]
     with flow.ctrl.exclusive():
         wf = flow.ctrl.view().research.workflow
+        if (wf.author_adapter or "codex") != adapter:
+            raise pause(
+                "This workspace is bound to a different agent; use a new --project-dir"
+            )
         if wf.author_snapshot and wf.author_snapshot != snap:
             raise pause(
                 "Reviews changed since consent; start a fresh private workspace"
             )
         if not wf.author_snapshot:
+            label = PROPOSAL_LABELS[adapter]
             confirm(
-                "Authorize sending these review fields and derived drafts to external Codex "
-                f"(up to {1 + 4 * len(bundle['official'])} subscription calls), under your venue's confidentiality rules?",
+                f"Authorize sending these review fields and derived drafts to external {label} "
+                f"(up to {1 + 4 * len(bundle['official'])} worker dispatches), under your venue's confidentiality rules?",
                 {n["alias"]: n["fields"] for n in bundle["official"]},
             )
             WorkflowControl(
                 p,
                 Intent(
                     actor,
-                    "Authorized external Codex for the displayed official review fields",
+                    f"Authorized external {label} for the displayed official review fields",
                 ),
-            ).checkpoint(author_snapshot=snap)
+            ).checkpoint(author_snapshot=snap, author_adapter=adapter)
     try:
         flow.execute(author_snapshot=snap, response_only=True)
     except StateError as exc:
@@ -198,6 +212,7 @@ def run_author_forum(
     )
     return {
         "project": str(root),
+        "adapter": adapter,
         "snapshot": snap,
         "preview": material,
         "submissions": receipts,

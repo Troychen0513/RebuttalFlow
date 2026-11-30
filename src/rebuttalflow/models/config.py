@@ -1,6 +1,6 @@
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, HttpUrl, field_validator
+from pydantic import AliasChoices, BaseModel, Field, HttpUrl, field_validator
 
 Text = Annotated[str, Field(pattern=r"\S")]
 
@@ -54,6 +54,15 @@ class ResourceConfig(ConfigSection):
 
 
 AdapterName = Literal["claude_code", "codex", "manual", "mock"]
+ProposalAgent = Literal["claude_code", "codex"]
+PROPOSAL_BINARIES: dict[ProposalAgent, str] = {
+    "claude_code": "claude",
+    "codex": "codex",
+}
+PROPOSAL_LABELS: dict[ProposalAgent, str] = {
+    "claude_code": "Claude Code",
+    "codex": "Codex",
+}
 Role = Literal["triage", "coding", "repair", "author", "critic"]
 
 
@@ -62,7 +71,9 @@ def _binaries() -> dict[AdapterName, str]:
 
 
 class AgentsConfig(ConfigSection):
-    codex_mode: Literal["workspace", "synthetic_rehearsal"] = "workspace"
+    worker_mode: Literal["workspace", "synthetic_rehearsal"] = Field(
+        default="workspace", validation_alias=AliasChoices("worker_mode", "codex_mode")
+    )
     default_adapter: AdapterName = "manual"
     roles: dict[Role, AdapterName] = Field(default_factory=dict)
     binaries: dict[AdapterName, Text] = Field(default_factory=_binaries)

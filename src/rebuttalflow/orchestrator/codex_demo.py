@@ -11,6 +11,8 @@ from typing import Any
 
 import yaml
 
+from rebuttalflow.adapters.claude_json import AUTH_HINT
+from rebuttalflow.adapters.claude_json import preflight as claude_preflight
 from rebuttalflow.adapters.codex_json import preflight
 from rebuttalflow.controller.approval_ctrl import Approvals
 from rebuttalflow.controller.evidence_ctrl import EvidenceController
@@ -19,6 +21,7 @@ from rebuttalflow.controller.reviews import Reviews
 from rebuttalflow.controller.task_ctrl import Intent
 from rebuttalflow.inner_loop.isolation import git
 from rebuttalflow.models.claim import Claim
+from rebuttalflow.models.config import PROPOSAL_BINARIES, PROPOSAL_LABELS, ProposalAgent
 from rebuttalflow.models.rehearsal import DEMO_ACTOR, DEMO_FORUM, Study
 from rebuttalflow.models.task import Dataset, ProtocolSpec
 from rebuttalflow.orchestrator.review_flow import review_block
@@ -30,7 +33,6 @@ FIXTURE = Intent(
     DEMO_ACTOR,
     "Synthetic rehearsal gate only; not a human endorsement or authorization to post.",
 )
-AGENT = Intent("agent:codex-demo", "External Codex subscription rehearsal")
 
 
 def comments() -> dict[str, list[str]]:
@@ -48,7 +50,7 @@ def save(path: Path, data: object) -> None:
 
 def fail(root: Path, reason: str, code: int = 4) -> StateError:
     return StateError(
-        "codex_demo",
+        "rehearsal_failed",
         str(root),
         reason,
         "Inspect the preserved workspace and dispatch logs; start a new rehearsal in a fresh directory.",
@@ -56,7 +58,7 @@ def fail(root: Path, reason: str, code: int = 4) -> StateError:
     )
 
 
-def configure(project: Project, root: Path) -> Path:
+def configure(project: Project, root: Path, adapter: ProposalAgent) -> Path:
     project.init()
     (root / "experiment-code").mkdir()
     config = project.validate_config().model_dump(mode="json")
@@ -96,10 +98,10 @@ def configure(project: Project, root: Path) -> Path:
         name="Synthetic fixture", character_limit=9500, verified_by_human=True
     )
     config["agents"].update(
-        default_adapter="codex",
-        codex_mode="synthetic_rehearsal",
-        binaries={"codex": "codex"},
-        allowed_binaries=["codex"],
+        default_adapter=adapter,
+        worker_mode="synthetic_rehearsal",
+        binaries={adapter: PROPOSAL_BINARIES[adapter]},
+        allowed_binaries=[PROPOSAL_BINARIES[adapter]],
         timeout_seconds=360,
     )
     config["paths"]["code_root"] = "experiment-code"
@@ -205,6 +207,8 @@ def run_demo(
     dry: bool,
     submit_preview: Callable[[Project, str], dict[str, Any]],
     progress: Callable[[str], None],
+    *,
+    adapter: ProposalAgent = "codex",
 ) -> dict[str, Any]:
     if destination is not None and destination.exists():
         raise fail(
@@ -216,32 +220,46 @@ def run_demo(
         return {
             "dry_run": True,
             "forum": DEMO_FORUM,
+            "adapter": adapter,
             "project": str(destination) if destination else None,
             "roles": ["planner", "coding", "author", "critic"],
             "response_only": True,
             "submit": "dry-run only",
         }
     try:
-        preflight()
+        if adapter == "claude_code":
+            claude_preflight()
+        else:
+            preflight()
     except (ValueError, OSError, subprocess.SubprocessError) as exc:
         raise StateError(
-            "codex_unavailable",
-            "codex",
+            f"{adapter}_unavailable",
+            PROPOSAL_BINARIES[adapter],
             str(exc),
-            "Use macOS and a current Codex CLI signed in with ChatGPT.",
+            AUTH_HINT
+            if adapter == "claude_code"
+            else "Use macOS and a current Codex CLI signed in with ChatGPT.",
             2,
         ) from exc
     if destination is None:
-        root = Path(tempfile.mkdtemp(prefix="rebuttal-codex-demo-")).resolve()
+        root = Path(
+            tempfile.mkdtemp(prefix=f"rebuttal-{PROPOSAL_BINARIES[adapter]}-demo-")
+        ).resolve()
     else:
         root = destination.resolve()
         root.mkdir(mode=0o700, parents=True, exist_ok=False)
-    progress(f"Codex rehearsal: {root}")
+    label = PROPOSAL_LABELS[adapter]
+    progress(f"{label} rehearsal: {root}")
     p = Project(root)
-    local = configure(p, root)
+    local = configure(p, root, adapter)
     out = root / "deliverables"
     out.mkdir()
-    flow = WorkflowRunner(p, AGENT)
+    flow = WorkflowRunner(
+        p,
+        Intent(
+            f"agent:{PROPOSAL_BINARIES[adapter]}-demo", f"External {label} rehearsal"
+        ),
+    )
     exercise(flow, local, out, progress)
     return finish(flow, out, submit_preview, progress)
 
@@ -314,7 +332,7 @@ def exercise(
                     supporting_evidence_ids=[e.evidence_id],
                     confidence_status="Synthetic observations; not real-paper performance",
                 )
-                rec = ec.mapping(claim, 0, AGENT)
+                rec = ec.mapping(claim, 0, flow.intent)
                 ec.confirm(rec.claim_id, rec.version, FIXTURE)
             else:
                 raise fail(root, f"{stage}: {exc.reason}", 5) from exc
@@ -369,7 +387,7 @@ def finish(
     for block in blocks:
         (out / f"{block}-v1.md").write_bytes(s.outer.drafts[block].text.encode())
         progress(f"Independent Critic review: {block}")
-        r = review_block(p, block, 1, 2, AGENT)
+        r = review_block(p, block, 1, 2, flow.intent)
         if r["verdict"] != "accept" or not r["passed"]:
             raise fail(
                 root,
@@ -407,6 +425,7 @@ def finish(
         raise fail(root, "A fixture approval was unexpectedly consumed")
     report = {
         "project": str(root),
+        "adapter": p.validate_config().agents.default_adapter,
         "deliverables": str(out),
         "issues": len(s.issues.items),
         "tasks": len(s.tasks.items),

@@ -291,7 +291,7 @@ class Approvals:
         if not dry_run and (
             t.approved_by == DEMO_ACTOR or t.target_forum == DEMO_FORUM
         ):
-            raise gate("Synthetic Codex rehearsal approvals are dry-run only")
+            raise gate("Synthetic rehearsal approvals are dry-run only")
         try:
             if not t.approved_at <= datetime.now(UTC) < t.expires_at:
                 raise gate("Approval expired or not yet valid")

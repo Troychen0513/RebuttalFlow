@@ -12,6 +12,9 @@ import pytest
 import server
 from workflow import Reader
 
+from rebuttalflow.adapters import author_review
+from rebuttalflow.orchestrator import proposals
+
 # Reuse the core's design-only role responses and fictional author-visible snapshot.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tests/integration"))
 from test_author_forum import service, snapshot  # noqa: F401
@@ -92,10 +95,10 @@ def reader(monkeypatch):
 
 
 @pytest.fixture
-def bridge(tmp_path, monkeypatch):
+def bridge(tmp_path, monkeypatch, request):
     # Production has no configurable listen address. Use an ephemeral port only in tests.
     monkeypatch.setattr(server, "PORT", 0)
-    srv = server.Bridge(tmp_path)
+    srv = server.Bridge(tmp_path, agent=getattr(request, "param", "codex"))
     addr, port = srv.server_address
     assert addr == "127.0.0.1"
     monkeypatch.setattr(server, "AUTHORITY", f"{addr}:{port}")
@@ -150,10 +153,23 @@ def sync(bridge, path):
 
 
 @pytest.mark.usefixtures("service")
-def test_full_design_only_flow(bridge, reader, tmp_path, capsys, caplog):
+@pytest.mark.parametrize("bridge", ["codex", "claude"], indirect=True)
+def test_full_design_only_flow(bridge, reader, capsys, caplog, monkeypatch):
+    adapter = bridge.adapter
+    label = "Claude Code" if adapter == "claude_code" else "Codex"
+    if adapter == "claude_code":
+        monkeypatch.setattr(proposals, "claude_preflight", lambda: None)
+        monkeypatch.setattr(author_review, "claude_request", author_review.request)
+        monkeypatch.setattr(
+            author_review, "request", lambda *a, **kw: pytest.fail("Codex invoked")
+        )
+    assert request(bridge, "/api/health")[1]["adapter"] == adapter
+    assert (
+        request(bridge, "/api/sessions", {"forum_url": URL, "agent": "other"})[0] == 409
+    )
     path = new(bridge)
     code, v = sync(bridge, path)
-    assert code == 200 and v["next"] == "triage"
+    assert code == 200 and v["next"] == "triage" and v["agent"] == label
     assert "PRIVATE_" not in json.dumps(v)
     assert (
         request(
@@ -224,6 +240,10 @@ def test_full_design_only_flow(bridge, reader, tmp_path, capsys, caplog):
     assert r.readline().startswith(b"id: 1")
     event = json.loads(r.readline().removeprefix(b"data: "))
     root = Path(v["workspace"]) / ".rebuttal"
+    session = bridge.sessions[path.rsplit("/", 1)[1]]
+    state = session.flow.ctrl.view()
+    assert state.research.workflow.author_adapter == adapter
+    assert {d.adapter for d in state.dispatches.items.values()} == {adapter}
     expected = json.loads((root / "state/events.jsonl").read_bytes().splitlines()[0])
     assert (
         event["event_id"] == expected["event_id"]

@@ -32,7 +32,7 @@ def test_reject_duplicate_design_axes_and_over_budget_grid():
 
 
 def test_demo_fails_closed_without_an_experiment_sandbox(monkeypatch):
-    monkeypatch.setattr(codex_json.sys, "platform", "not-supported")
+    monkeypatch.setattr(sys, "platform", "not-supported")
     with pytest.raises(ValueError, match="refusing unsandboxed"):
         codex_json.preflight()
 

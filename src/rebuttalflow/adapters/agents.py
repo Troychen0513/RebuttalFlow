@@ -5,7 +5,7 @@ from typing import Protocol
 
 from rebuttalflow.adapters.process import launch
 from rebuttalflow.adapters.rehearsal import dispatch_rehearsal
-from rebuttalflow.models.config import AdapterName, AgentsConfig
+from rebuttalflow.models.config import AdapterName, AgentsConfig, ProposalAgent
 
 
 class AgentAdapter(Protocol):
@@ -54,8 +54,19 @@ class CliAdapter:
         )
 
 
-class ClaudeCodeAdapter(CliAdapter):
-    name: AdapterName = "claude_code"
+class RehearsalCliAdapter(CliAdapter):
+    name: ProposalAgent
+
+    def execute(
+        self, config: AgentsConfig, cwd: Path, archive: Path
+    ) -> tuple[int | None, str]:
+        if config.worker_mode == "synthetic_rehearsal":
+            return dispatch_rehearsal(config, cwd, archive, self.name)
+        return super().execute(config, cwd, archive)
+
+
+class ClaudeCodeAdapter(RehearsalCliAdapter):
+    name = "claude_code"
     credentials = ("ANTHROPIC_API_KEY",)
 
     def arguments(self, bundle: Path) -> list[str]:
@@ -68,16 +79,9 @@ class ClaudeCodeAdapter(CliAdapter):
         ]
 
 
-class CodexAdapter(CliAdapter):
-    name: AdapterName = "codex"
+class CodexAdapter(RehearsalCliAdapter):
+    name = "codex"
     credentials = ("CODEX_API_KEY",)
-
-    def execute(
-        self, config: AgentsConfig, cwd: Path, archive: Path
-    ) -> tuple[int | None, str]:
-        if config.codex_mode == "synthetic_rehearsal":
-            return dispatch_rehearsal(config, cwd, archive)
-        return super().execute(config, cwd, archive)
 
     def arguments(self, bundle: Path) -> list[str]:
         return [

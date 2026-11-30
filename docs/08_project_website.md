@@ -24,6 +24,7 @@
    - Local Bridge 必须**强制仅监听 `127.0.0.1`**（拒绝非本机来源请求，严格校验 CORS origin 为本地端口）。
    - 用户输入的 OpenReview Email/Password 仅用于当次 `openreview-py` 只读拉取，拉取结束后立即销毁，**严禁写入 `.rebuttal/`、日志文件、环境变量或传递给 Claude Code / Codex 子进程**。
    - Web 端不提供一键 `submit --live` 无保护发布按钮，默认止步于 `submit --dry-run` 载荷预览与 Hash 校验。
+   - Local Bridge 启动时由可信终端选择 `--agent codex` 或 `--agent claude`。每个会话锁定该 Agent，网页在发送审稿摘录前显示接收方，浏览器请求不能更改 Agent。
 2. **不破坏 Python 核心架构**：
    - 禁止修改 `src/rebuttalflow/` 的 Layer 0–5 依赖边界；`website/bridge/` 作为独立于核心包的外部薄适配层，仅通过 `rebuttalflow` 公开 CLI / Controller 接口交互。
 3. **数据诚实**：Sandbox 模式的观测数字来自 `examples/rebuttal_demo/`，须清晰标注 `Offline Simulation Fixture`。

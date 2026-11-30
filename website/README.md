@@ -5,7 +5,7 @@ in the browser with two human gates, an Author/Critic loop, and three simulated
 faults. It needs no backend, external fonts, model calls or OpenReview account.
 Signing checks the reviewed text with Web Crypto SHA-256 (use HTTPS or loopback).
 The optional [Local Live bridge](bridge/README.md) serves its own same-origin
-Studio for read-only author login, consent-bound Codex handoffs and dry-run only.
+Studio for read-only author login, consent-bound Codex or Claude Code handoffs and dry-run only.
 Copying a command never executes it.
 
 From this directory:

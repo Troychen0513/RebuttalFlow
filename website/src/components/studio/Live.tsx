@@ -11,9 +11,10 @@ export type View = {
   revision: string;
   material: Record<string, unknown>;
   workspace: string;
+  agent: "Codex" | "Claude Code";
 };
 const actions: Record<string, Pair> = {
-  triage: ["Authorize Codex triage", "授权 Codex 分流"],
+  triage: ["Authorize triage", "授权分流"],
   confirm_issues: ["Confirm reviewed issues", "确认已核对的问题"],
   plan_and_run: ["Draft design-only replies", "起草仅含设计的回复"],
   review_drafts: ["Request independent critique", "请求独立审校"],
@@ -147,8 +148,8 @@ export function LocalInspector({
         {v?.next === "triage" && (
           <p className="warn">
             {t(
-              "Only authorize sharing the exact fields above with Codex if venue rules permit it. Subscription calls are billed to your account.",
-              "仅在会议规则允许时将上述确切字段交给 Codex。调用消耗你的订阅额度。",
+              `Only authorize sharing the exact fields above with ${v.agent} if venue rules permit it. Model calls use your account's quota or incur API charges.`,
+              `仅在会议规则允许时将上述确切字段交给 ${v.agent}。调用会消耗账户额度或产生 API 费用。`,
             )}
           </p>
         )}
@@ -179,7 +180,9 @@ export function LocalInspector({
               disabled={live.busy || !consent || checked.length !== records.length || !!live.error}
               onClick={() => live.step(checked)}
             >
-              {t(...actions[v.next])}
+              {v.next === "triage"
+                ? t(`Authorize ${v.agent} triage`, `授权 ${v.agent} 分流`)
+                : t(...actions[v.next])}
             </button>
           </>
         )}

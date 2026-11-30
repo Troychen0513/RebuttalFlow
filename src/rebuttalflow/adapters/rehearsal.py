@@ -1,4 +1,4 @@
-"""Translate registered harness handoffs into separate, read-only Codex sessions."""
+"""Translate registered harness handoffs into separate proposal-only sessions."""
 
 import json
 import re
@@ -7,8 +7,9 @@ from html import unescape
 from pathlib import Path
 from typing import TypeVar
 
+from rebuttalflow.adapters.claude_json import request as claude_request
 from rebuttalflow.adapters.codex_json import request
-from rebuttalflow.models.config import AgentsConfig
+from rebuttalflow.models.config import PROPOSAL_BINARIES, AgentsConfig, ProposalAgent
 from rebuttalflow.models.rehearsal import (
     DEMO_FORUM,
     Implementation,
@@ -21,13 +22,14 @@ Answer = TypeVar("Answer", Study, Implementation, Letter, Verdict)
 
 
 def dispatch_rehearsal(
-    config: AgentsConfig, cwd: Path, archive: Path
+    config: AgentsConfig, cwd: Path, archive: Path, adapter: ProposalAgent
 ) -> tuple[int | None, str]:
     packet = json.loads((archive / "context.json").read_bytes())
     role = packet["role"]
 
     def ask(contract: type[Answer], instruction: str, data: object) -> Answer:
-        raw = request(
+        worker = claude_request if adapter == "claude_code" else request
+        raw = worker(
             role,
             instruction,
             data,
@@ -38,11 +40,12 @@ def dispatch_rehearsal(
         return contract.model_validate_json(raw)
 
     try:
+        binary = PROPOSAL_BINARIES[adapter]
         if (
-            config.binaries.get("codex") != "codex"
-            or "codex" not in config.allowed_binaries
+            config.binaries.get(adapter) != binary
+            or binary not in config.allowed_binaries
         ):
-            raise ValueError("The subscription demo requires allowlisted codex on PATH")
+            raise ValueError(f"The rehearsal requires allowlisted {binary} on PATH")
         if role == "coding":
             task = packet["task"]
             if task["code"]["allowed_edit_paths"] != ["algorithm.py"]:

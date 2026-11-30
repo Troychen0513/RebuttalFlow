@@ -4,12 +4,25 @@
 
 ## Respond to an author-visible OpenReview forum
 
-From a **personal macOS terminal**, sign in to Codex CLI with your ChatGPT account
-and install the OpenReview reader (`python -m pip install -e '.[openreview]'`).
+From a **personal macOS terminal**, install the OpenReview reader
+(`python -m pip install -e '.[openreview]'`) and prepare your CLI of choice:
+
+- **Codex**: Run `codex login` and sign in with your ChatGPT account.
+- **Claude Code**: Install a current native Claude Code CLI (`claude` on PATH).
+  In the same terminal, set exactly one of `CLAUDE_CODE_OAUTH_TOKEN` (from
+  [`claude setup-token`](https://code.claude.com/docs/en/authentication#generate-a-long-lived-token), using your subscription)
+  or `ANTHROPIC_API_KEY` (Anthropic API billing). A normal interactive Claude
+  login alone isn't used: the worker runs with a fresh home and no user settings.
+  Keep the credential out of project files, command arguments, and chat.
+
 Choose a **new directory outside Git**; this is where private material will stay.
 
 ```sh
 rebuttal --project-dir "$HOME/rebuttal-private/my-paper" review codex \
+  'https://openreview.net/forum?id=YOUR_FORUM_ID#discussion' --actor human:YOUR_NAME
+
+# Alternatively, use Claude Code (choose another directory if you already used Codex).
+rebuttal --project-dir "$HOME/rebuttal-private/my-paper-claude" review claude \
   'https://openreview.net/forum?id=YOUR_FORUM_ID#discussion' --actor human:YOUR_NAME
 ```
 
@@ -21,9 +34,9 @@ rebuttal --project-dir "$HOME/rebuttal-private/my-paper" review codex \
    Confirm **only if your venue and confidentiality obligations permit it**.
    Ratings, reviewer signatures, restricted/unknown fields, discussion, and historical
    rebuttals are not forwarded. Free text itself can still be identifying.
-3. Codex proposes quote-anchored issues and experiment designs. After your confirmation,
+3. The selected agent proposes quote-anchored issues and experiment designs. After your confirmation,
    separate Author and Critic sessions draft and check one letter per reviewer, with
-   at most one revision each (at most `1 + 4 × reviewers` subscription calls).
+   at most one revision each (at most `1 + 4 × reviewers` worker dispatches).
    These are **designs, not results**: no paper repository, GPU job, LaTeX or PDF is used.
 4. Verify the proposed invitation, visibility and character limit when unambiguous.
    Otherwise the letters and critiques remain available: verify `openreview.targets`
@@ -35,32 +48,38 @@ rebuttal --project-dir "$HOME/rebuttal-private/my-paper" review codex \
    this workspace cannot be used with `submit --live`. This preflight checks the
    archived rules and binding; it is not confirmation that the server would accept a post.
 
-Rerun with the same directory and forum to use the pinned snapshot and completed
-handoffs. To process updated reviews, use a new private directory. Drafts are in
+Rerun with the same directory, forum and agent to use the pinned snapshot and completed
+handoffs. Use a new private directory and review the disclosure again to process updated
+reviews or switch agents. Drafts are in
 `.rebuttal/drafts/`, Critic reports in `.rebuttal/audits/`, and the quoted issues
 and designs are available with `issue list` / `issue show`. Use `preview` after a
 passing audit to see the exact text. Keep the workspace and any redirected output
-private. Adding the **global** `--dry-run` before `review codex` only prints a plan:
+private. Adding the **global** `--dry-run` before either review command only prints a plan:
 it does not sign in, send data, create a directory or run a model.
 
-## Run a Codex rehearsal
+## Run an external agent rehearsal
+
+<a id="run-a-codex-rehearsal"></a>
 
 ```sh
 rebuttal demo codex
+# Or, with Claude Code credentials set as described above:
+rebuttal demo claude
 ```
 
 After installing the package (`python -m pip install -e .`), this command works outside the checkout.
 It uses the same 23 **fictional questions** as the offline example, not its designs, role scripts, scores
-or answers. Prerequisites: macOS with `sandbox-exec`, Python 3.11+, Git, and a current `codex` CLI
-on PATH signed in via `codex login` (ChatGPT). Model calls use the account's default model with high
-reasoning and consume subscription quota; no API key or OpenReview login is needed.
+or answers. Prerequisites: macOS with `sandbox-exec`, Python 3.11+, Git, and
+the selected authenticated CLI. Codex uses ChatGPT quota with high reasoning.
+Claude Code uses its default model in a tool-free session and consumes subscription
+quota or incurs API charges depending on the credential supplied. No OpenReview login is needed.
 Launch from a normal terminal: if a parent sandbox prevents creating the experiment sandbox, the
 command stops before starting any model session.
 
-Codex proposes bounded CPU experiments before seeing results. The harness locks each protocol, runs
+The agent proposes bounded CPU experiments before seeing results. The harness locks each protocol, runs
 the generated Python in an OS sandbox, checks the measured grid, and sends evidence to separate
 Author and Critic sessions. Each reviewer gets at most one revision; rejection is not turned into
-acceptance. Allow up to 16 model calls (1 planner, up to 3 implementations, 3 authors and up to 9
+acceptance. Allow up to 16 worker dispatches (1 planner, up to 3 implementations, 3 authors and up to 9
 review/revision calls), with no automatic retries on worker failure. No GPU or TeX is used.
 
 The command prints the new workspace path. To keep it somewhere specific, use
@@ -71,7 +90,8 @@ metrics in `.rebuttal/runs/`, including on failure. Designs, numbers and verdict
 
 The synthetic fixture exercises the normal gates with explicitly labeled test attestations. **It cannot
 publish**: there is no live option and the Publisher rejects these approvals for live use. The final
-step is the same preflight as `submit --dry-run`. In contrast, `rebuttal --dry-run demo codex` just
+step is the same preflight as `submit --dry-run`. In contrast, `rebuttal --dry-run demo codex`
+or `rebuttal --dry-run demo claude` just
 describes the workflow without calls, subprocesses, or writes.
 
 ## Run the offline example

@@ -19,11 +19,14 @@ HOST, PORT = "127.0.0.1", 8765
 AUTHORITY = f"{HOST}:{PORT}"
 ORIGIN = f"http://{AUTHORITY}"
 DIST = Path(__file__).resolve().parents[1] / "dist"
+AGENTS = {"codex": "codex", "claude": "claude_code"}
 
 
 class Bridge(ThreadingHTTPServer):
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, *, agent="codex"):
         self.sessions = {}
+        self.agent = agent
+        self.adapter = AGENTS[agent]
         self.parent = Path(parent or tempfile.gettempdir()).resolve()
         if any((p / ".git").exists() for p in (self.parent, *self.parent.parents)):
             raise ValueError("Private workspace parent must be outside Git")
@@ -97,6 +100,8 @@ class Handler(BaseHTTPRequestHandler):
                     "mode": "local_bridge",
                     "openreview_installed": find_spec("openreview") is not None,
                     "codex_available": bool(shutil.which("codex")),
+                    "adapter": self.server.adapter,
+                    "agent_available": bool(shutil.which(self.server.agent)),
                 },
             )
         sess, action = self.session()
@@ -146,7 +151,7 @@ class Handler(BaseHTTPRequestHandler):
                 root = Path(
                     tempfile.mkdtemp(prefix="rebuttal-studio-", dir=self.server.parent)
                 )
-                sess = Session(root, fid)
+                sess = Session(root, fid, adapter=self.server.adapter)
                 self.server.sessions[key] = sess
                 return self.reply(201, {"session_id": key, **sess.view})
             sess, action = self.session()
@@ -173,6 +178,7 @@ class Handler(BaseHTTPRequestHandler):
                 hint = {
                     "author_login_declined": "OpenReview login declined. Check the account in your personal terminal.",
                     "interactive_login_required": "Interactive login or MFA is required. Use the personal terminal CLI.",
+                    "claude_code_unavailable": "Start the bridge in a normal macOS terminal with native Claude Code and exactly one of CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY.",
                 }.get(exc.code, exc.code)
                 return self.reply(409, {"error": hint, "workspace": str(sess.root)})
             finally:
@@ -244,8 +250,14 @@ if __name__ == "__main__":
         "--workspace-parent",
         help="Existing private parent outside Git; every session gets a fresh directory.",
     )
+    parser.add_argument(
+        "--agent",
+        choices=AGENTS,
+        default="codex",
+        help="Agent used for each new session.",
+    )
     opts = parser.parse_args()
     os.umask(0o077)
-    with Bridge(opts.workspace_parent) as http:
+    with Bridge(opts.workspace_parent, agent=opts.agent) as http:
         print("Local Workflow Studio: " + ORIGIN, flush=True)
         http.serve_forever()

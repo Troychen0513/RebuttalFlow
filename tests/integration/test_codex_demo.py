@@ -16,10 +16,11 @@ from rebuttalflow.outer_loop.linters import check
 from rebuttalflow.publisher.verifier import submit
 
 
-def test_preview_does_not_start_workers_or_create_project(tmp_path):
+@pytest.mark.parametrize("worker", ["codex", "claude"])
+def test_preview_does_not_start_workers_or_create_project(tmp_path, worker):
     path = tmp_path / "not created"
     r = CliRunner().invoke(
-        app, ["--project-dir", str(path), "--json", "--dry-run", "demo", "codex"]
+        app, ["--project-dir", str(path), "--json", "--dry-run", "demo", worker]
     )
     assert r.exit_code == 0, r.output
     assert json.loads(r.stdout)["submit"] == "dry-run only"
@@ -118,10 +119,19 @@ def fake_codex(monkeypatch):
 @pytest.mark.skipif(
     sys.platform != "darwin", reason="Actual generated-code sandbox requires macOS"
 )
-def test_standard_cli_mock_model_real_experiments(tmp_path, fake_codex):
+@pytest.mark.parametrize("worker", ["codex", "claude"])
+def test_standard_cli_mock_model_real_experiments(
+    tmp_path, fake_codex, monkeypatch, worker
+):
+    if worker == "claude":
+        monkeypatch.setattr(codex_demo, "claude_preflight", lambda: None)
+        monkeypatch.setattr(rehearsal, "claude_request", rehearsal.request)
+        monkeypatch.setattr(
+            rehearsal, "request", lambda *a: pytest.fail("Codex invoked")
+        )
     root = tmp_path / "new project"
     result = CliRunner().invoke(
-        app, ["--project-dir", str(root), "--json", "demo", "codex"]
+        app, ["--project-dir", str(root), "--json", "demo", worker]
     )
     assert result.exit_code == 0, (result.output, result.exception)
     report = json.loads(result.stdout)
@@ -138,6 +148,9 @@ def test_standard_cli_mock_model_real_experiments(tmp_path, fake_codex):
     out = root / "deliverables"
     assert (out / "R1-v1.md").read_bytes() != (out / "R1-final.md").read_bytes()
     ctrl = Approvals(Project(root), check)
+    with ctrl.project.session(dry_run=True) as s:
+        adapter = "claude_code" if worker == "claude" else "codex"
+        assert {d.adapter for d in s.dispatches.items.values()} == {adapter}
     before = (root / ".rebuttal/state/events.jsonl").read_bytes()
     for r in ("R1", "R2", "R3"):
         receipt = json.loads((out / f"{r}-dry-run.json").read_bytes())

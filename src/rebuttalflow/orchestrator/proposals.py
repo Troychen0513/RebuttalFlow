@@ -9,10 +9,13 @@ from pydantic import ValidationError
 
 from rebuttalflow.adapters.agents import ADAPTERS
 from rebuttalflow.adapters.author_review import dispatch as dispatch_author_review
+from rebuttalflow.adapters.claude_json import AUTH_HINT
+from rebuttalflow.adapters.claude_json import preflight as claude_preflight
 from rebuttalflow.adapters.codex_json import preflight
 from rebuttalflow.controller.project import StateError
 from rebuttalflow.controller.workflow_ctrl import WorkflowControl
 from rebuttalflow.models.audit import Critique
+from rebuttalflow.models.config import PROPOSAL_BINARIES
 from rebuttalflow.models.dispatch import AgentDispatchRecord
 from rebuttalflow.models.issue import TriageProposal
 from rebuttalflow.models.response import DraftInput
@@ -44,6 +47,7 @@ def proposal(
     """Reserve a handoff before launch. Never blindly repeat an ambiguous external call."""
     s = ctrl.view()
     wf = s.research.workflow
+    author_adapter = wf.author_adapter or "codex"  # Legacy consent was Codex-only.
     if wf.author_forum:
         latest = s.outer.reviews[-1] if s.outer.reviews else None
         if not (
@@ -53,7 +57,7 @@ def proposal(
             and wf.response_only
         ):
             raise pending(
-                "Review source changed or external processing was not authorized. Start a fresh review codex workspace."
+                "Review source changed or external processing was not authorized. Start a fresh private workspace."
             )
         context = {
             k: v
@@ -79,25 +83,34 @@ def proposal(
     if not did:
         did = "dispatch_" + uuid4().hex
         cfg = ctrl.project.validate_config().agents
+        binary = PROPOSAL_BINARIES[author_adapter]
         if wf.author_forum and (
-            cfg.binaries.get("codex") != "codex" or "codex" not in cfg.allowed_binaries
+            cfg.binaries.get(author_adapter) != binary
+            or binary not in cfg.allowed_binaries
         ):
             raise pending(
-                "The private review workflow requires the allowlisted codex CLI"
+                f"The private review workflow requires the allowlisted {binary} CLI"
             )
         if wf.author_forum:
             try:
-                preflight()
+                if author_adapter == "claude_code":
+                    claude_preflight()
+                else:
+                    preflight()
             except (ValueError, OSError, subprocess.SubprocessError) as exc:
                 raise StateError(
-                    "codex_unavailable",
-                    "codex",
+                    f"{author_adapter}_unavailable",
+                    binary,
                     str(exc),
-                    "Use a normal macOS terminal with Codex signed in via ChatGPT, then rerun review codex.",
+                    AUTH_HINT
+                    if author_adapter == "claude_code"
+                    else "Use a normal macOS terminal with Codex signed in via ChatGPT, then rerun review codex.",
                     5,
                 ) from exc
         adapter = (
-            "codex" if wf.author_forum else cfg.roles.get(role, cfg.default_adapter)
+            author_adapter
+            if wf.author_forum
+            else cfg.roles.get(role, cfg.default_adapter)
         )
         updates: dict[str, object] = {"handoffs": {**wf.handoffs, key: did}}
         if not review:
@@ -129,7 +142,7 @@ def proposal(
         code: int | None
         if wf.author_forum:
             code, status = dispatch_author_review(
-                role, context, cwd, archive, cfg.timeout_seconds
+                role, context, cwd, archive, cfg.timeout_seconds, author_adapter
             )
         else:
             code, status = ADAPTERS[adapter].execute(cfg, cwd, archive)

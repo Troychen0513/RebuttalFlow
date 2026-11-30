@@ -71,6 +71,72 @@ async function consent(p) {
   for (const c of await checks.all()) await c.check();
   await p.locator(".inspector .primary").click();
 }
+async function localConsent(agent, width) {
+  const liveOrigin = "http://127.0.0.1:8765";
+  const session = "/api/sessions/mock-session";
+  const view = {
+    agent,
+    workspace: "/private/fixture",
+    node: 1,
+    next: "triage",
+    revision: "review-1",
+    material: { reviews: { R1: ["Fixture review only."] }, max_worker_dispatches: 5 },
+  };
+  const ctx = await browser.newContext({ viewport: { width, height: 900 } });
+  let steps = 0;
+  try {
+    await ctx.route("**/*", async (r) => {
+      const url = new URL(r.request().url());
+      if (url.origin !== liveOrigin) {
+        external.push(url.href);
+        return r.abort();
+      }
+      const path = url.pathname;
+      if (path === "/api/health") return r.fulfill({ json: { ok: true, mode: "local_bridge" } });
+      if (path === "/api/sessions")
+        return r.fulfill({ json: { ...view, node: 0, next: "sync", session_id: "mock-session" } });
+      if (path === session + "/sync") return r.fulfill({ json: view });
+      if (path === session + "/events")
+        return r.fulfill({ contentType: "text/event-stream", body: ": fixture\n\n" });
+      if (path === session + "/step") {
+        steps++;
+        assert.deepEqual(r.request().postDataJSON(), {
+          action: "triage",
+          revision: view.revision,
+          confirm: true,
+          issues: [],
+        });
+        return r.fulfill({ json: { ...view, next: "confirm_issues", node: 2, revision: "review-2" } });
+      }
+      const file = path === "/" ? "index.html" : path.slice(1);
+      return r.fulfill({
+        path: join(root, file),
+        contentType: mime[file.split(".").pop()] || "application/octet-stream",
+      });
+    });
+    const p = await ctx.newPage();
+    await p.goto(liveOrigin + "/#local");
+    await p.locator('.modes button[aria-pressed="true"]').filter({ hasText: "Local Live" }).waitFor();
+    await p.locator('input[type="url"]').fill("https://openreview.net/forum?id=FixtureOnly");
+    await p.locator('input[type="email"]').fill("fixture@example.invalid");
+    await p.locator('input[type="password"]').fill("fixture");
+    await p.locator(".launch .primary").click();
+    const approve = p.getByRole("button", { name: `Authorize ${agent} triage` });
+    await approve.waitFor();
+    assert.ok(await approve.isDisabled());
+    assert.match(await p.locator(".inspector .warn").innerText(), new RegExp(agent));
+    assert.equal(steps, 0);
+    await p.locator(".lang button").last().click();
+    await p.getByRole("button", { name: `授权 ${agent} 分流` }).waitFor();
+    await layout(p);
+    await p.locator(".inspector .checkrow input").check();
+    await p.getByRole("button", { name: `授权 ${agent} 分流` }).click();
+    await phase(p, "confirm_issues");
+    assert.equal(steps, 1);
+  } finally {
+    await ctx.close();
+  }
+}
 try {
   browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || undefined });
   for (const [w, h] of [
@@ -209,13 +275,15 @@ try {
     await ctx.close();
     console.log(w + "px: EN + 中文 passed (playthrough, nodes, gates, commands, layout)");
   }
+  await localConsent("Codex", 1440);
+  await localConsent("Claude Code", 375);
   assert.deepEqual(errors, []);
   assert.deepEqual(external, []);
   console.log(
     playthroughs +
       " full playthroughs; 3 fault modes; " +
       copies +
-      " clipboard checks; 0 console/runtime/HTTP errors; 0 external requests.",
+      " clipboard checks; Codex and Claude Code consent checks; 0 console/runtime/HTTP errors; 0 external requests.",
   );
 } finally {
   await browser?.close();

@@ -23,6 +23,8 @@ RebuttalFlow 拉起 Claude Code / Codex 等外部 Agent 子进程时，必须强
 3. **目录与超时约束**：编码/修复角色强制在独立 Worktree 目录启动；只读角色（Triage / Critic）不授予主代码库写目录；超时立即 `SIGTERM → SIGKILL` 整个进程组。
 4. **不可信产出校验**：外部 Agent 退出后，其产生的文件与 `git diff` 必须经过 Pydantic Schema / Protocol Lock / Sensitive Path Guard 校验，校验失败记录为 `rejected_by_guard` 并转入 `needs_human_review`。
 
+私有审稿入口 `review codex` / `review claude` 将审稿快照和获准接收数据的 Agent 一同锁定；旧有授权仅适用于 Codex。换 Agent 必须创建新的私有工作区并重新确认。两个入口只允许结构化提案与本地发布预检。Claude Code 提案在 macOS 沙箱里的空目录执行，关闭工具和外部配置，不读取宿主登录文件；只接收明确提供的 Claude 凭证，不继承 OpenReview 凭证。
+
 ---
 
 ## 2. 人工审批门（HITL Approval Gates）

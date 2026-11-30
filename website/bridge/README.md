@@ -7,6 +7,8 @@ python -m pip install -e '.[openreview]'
 npm --prefix website install
 npm --prefix website run build
 python website/bridge/server.py
+# Or, with Claude Code credentials configured in this terminal:
+python website/bridge/server.py --agent claude
 ```
 
 Open **http://127.0.0.1:8765/** and select Local Live. This exact origin serves
@@ -28,9 +30,11 @@ the sync; use the personal terminal CLI. Request logging is disabled. Python
 and JavaScript cannot guarantee physical zeroization of immutable strings.
 Private review snapshots **are intentionally archived**, unlike login inputs.
 
-After sync, inspect the exact narrative fields and model-call ceiling before
-authorizing Codex. A signed-in Codex CLI and its supported local environment
-are required. Each mutation requires the current session revision; human
+After sync, inspect the selected agent, exact narrative fields and dispatch ceiling
+before authorizing their disclosure. The bridge defaults to Codex; `--agent claude`
+uses the [Claude Code CLI and credentials](../../docs/cli-guide.md#respond-to-an-author-visible-openreview-forum)
+from the terminal, never from the browser. Each session pins the selected agent.
+Each mutation requires the current session revision; human
 consent cannot be reused for different material. The private author path is
 design-only: no GPU runs, simulated scores, or manuscript edits. Review issues,
 designs, Critic results, venue routes, and each exact sealed payload. Missing

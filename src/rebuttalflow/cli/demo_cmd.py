@@ -12,9 +12,10 @@ def demo() -> None:
     pass
 
 
-@app.command()
-def codex(ctx: typer.Context) -> None:
-    """Use external Codex on simulated reviews through verified submission dry-runs.
+@app.command("claude")
+@app.command("codex")
+def rehearsal(ctx: typer.Context) -> None:
+    """Use an external agent on simulated reviews through verified submission dry-runs.
 
     Uses a fresh temporary directory unless --project-dir specifies a new path.
     """
@@ -27,6 +28,10 @@ def codex(ctx: typer.Context) -> None:
     )
     opts.emit(
         run_demo(
-            dest, opts.dry_run, dry_submission, lambda msg: typer.echo(msg, err=True)
+            dest,
+            opts.dry_run,
+            dry_submission,
+            lambda msg: typer.echo(msg, err=True),
+            adapter="claude_code" if ctx.info_name == "claude" else "codex",
         )
     )

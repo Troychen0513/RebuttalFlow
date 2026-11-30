@@ -62,7 +62,7 @@ class WorkflowRunner:
             ):
                 raise problem(
                     "workflow",
-                    "Resume this private, design-only project with review codex and its original forum.",
+                    "Resume this private, design-only project with its original review command and forum.",
                     5,
                 )
             if expected_version is not None:

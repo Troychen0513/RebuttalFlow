@@ -26,4 +26,5 @@ class Workflow(BaseModel, extra="forbid"):
     response_only: bool = False
     author_forum: str | None = None
     author_snapshot: str | None = None
+    author_adapter: Literal["claude_code", "codex"] | None = None
     handoffs: dict[str, str] = Field(default_factory=dict)

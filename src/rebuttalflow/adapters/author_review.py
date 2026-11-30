@@ -1,4 +1,4 @@
-"""External Codex receives only aliased review prose and proposal data, not the archive."""
+"""Proposal workers receive only aliased review prose and derived proposal data."""
 
 import json
 import re
@@ -7,18 +7,26 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+from rebuttalflow.adapters.claude_json import request as claude_request
 from rebuttalflow.adapters.codex_json import request
 from rebuttalflow.models.author_review import Reply, ReviewPlan
+from rebuttalflow.models.config import ProposalAgent
 from rebuttalflow.models.rehearsal import Verdict
 
 DISCLOSURE = "These proposed experiments have not been run."
 
 
 def dispatch(
-    role: str, ctx: dict[str, Any], cwd: Path, archive: Path, timeout: float
+    role: str,
+    ctx: dict[str, Any],
+    cwd: Path,
+    archive: Path,
+    timeout: float,
+    adapter: ProposalAgent,
 ) -> tuple[int, str]:
     def ask(instruction: str, data: object, schema: dict[str, Any]) -> str:
-        return request(
+        worker = claude_request if adapter == "claude_code" else request
+        return worker(
             role, instruction, data, schema, archive, timeout, fictional=False
         )
 

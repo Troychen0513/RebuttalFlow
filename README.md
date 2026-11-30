@@ -166,8 +166,8 @@ diff -u "$DEMO/deliverables/R1-v1.md" "$DEMO/deliverables/R1-final.md"
 | :--- | :--- | :--- |
 | **Play in the browser** | [**Open Interactive Studio ↗**](https://zhoujun-ye.github.io/RebuttalFlow/) | Zero setup. Step through all 8 nodes, HITL pauses, Critic diff, and fault injection. |
 | **Inspect offline artifacts** | [`examples/rebuttal_demo/README.md`](examples/rebuttal_demo/README.md) | Full walkthrough of locked specs, run manifests, evidence tables, and dry-run payloads. |
-| **Rehearse with real Codex CLI** | `rebuttal demo codex` ([guide](docs/cli-guide.md#run-a-codex-rehearsal)) | Dispatches a signed-in Codex CLI in a macOS OS sandbox on 23 fictional questions. Ends in dry-run. |
-| **Respond to your OpenReview paper** | `rebuttal review codex 'https://openreview.net/forum?id=...'` ([guide](docs/cli-guide.md#respond-to-an-author-visible-openreview-forum)) | Read-only OpenReview login in your terminal; inspect & confirm review prose before sharing with Codex. |
+| **Rehearse with an external agent** | `rebuttal demo codex` or `rebuttal demo claude` ([guide](docs/cli-guide.md#run-an-external-agent-rehearsal)) | Runs 23 fictional questions through Codex or Claude Code in a macOS sandbox. Ends in dry-run. |
+| **Respond to your OpenReview paper** | `rebuttal review codex URL` or `rebuttal review claude URL` ([guide](docs/cli-guide.md#respond-to-an-author-visible-openreview-forum)) | Read-only OpenReview login in your terminal; inspect and confirm review prose before sharing with the selected agent. |
 | **Run the Web Studio locally** | `python website/bridge/server.py` ([guide](website/bridge/README.md)) | Loopback-only (`127.0.0.1:8765`) bridge; credentials stay in local memory, never disk or agents, no live publish. |
 
 ---
