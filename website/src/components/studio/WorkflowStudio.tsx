@@ -30,6 +30,34 @@ import { Command } from "../Controls";
 
 const demoForum = "https://openreview.net/forum?id=OFFLINE-DEMO-NOT-A-SUBMISSION";
 
+function EventFields({ event }: { event: Log }) {
+  const { entity_id, old_state, new_state, payload } = event;
+  const tone = /blocked|tampered|reject|fail/i.test(new_state)
+    ? "danger"
+    : /gate|revise|pending/i.test(new_state)
+      ? "warn"
+      : /done|accept|pass|complete/i.test(new_state)
+        ? "pass"
+        : "";
+  return (
+    <code>
+      {"{"}
+      {Object.entries({ entity_id, old_state, new_state, payload })
+        .filter(([, value]) => value !== undefined)
+        .map(([key, value], i) => (
+          <span key={key}>
+            {i > 0 && ","}
+            <span className="json-key">{JSON.stringify(key)}</span>:
+            <span className={key === "new_state" ? "state-tag " + tone : undefined}>
+              {JSON.stringify(value)}
+            </span>
+          </span>
+        ))}
+      {"}"}
+    </code>
+  );
+}
+
 function Console({ logs }: { logs: Log[] }) {
   const t = useText(),
     box = useRef<HTMLDivElement>(null);
@@ -58,14 +86,7 @@ function Console({ logs }: { logs: Log[] }) {
             <div className="log-line" key={i}>
               <time>{l.timestamp.slice(11, 23)}</time>
               <b>{l.actor}</b>
-              <code>
-                {JSON.stringify({
-                  entity_id: l.entity_id,
-                  old_state: l.old_state,
-                  new_state: l.new_state,
-                  payload: l.payload,
-                })}
-              </code>
+              <EventFields event={l} />
             </div>
           ))
         )}
@@ -309,6 +330,9 @@ export function WorkflowStudio({ local, setLocal }: Props) {
           active={active}
           done={status === "done"}
           blocked={blocked}
+          paused={
+            gate || (local && !live.busy && ["confirm_issues", "approve_dry_run"].includes(status))
+          }
           loop={phase === "revise" || phase === "author_v2"}
           moving={moving}
           visited={local ? Object.keys(live.history).map(Number) : undefined}

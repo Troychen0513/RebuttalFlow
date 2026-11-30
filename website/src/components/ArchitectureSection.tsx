@@ -46,8 +46,8 @@ export function Diagram({ compact = false }: { compact?: boolean }) {
         width={width}
         height={lane}
         rx="2"
-        fill={special ? "#18273b" : "#131b29"}
-        stroke={special ? "#3d6390" : "#394559"}
+        fill={special ? "#212039" : "#14161f"}
+        stroke={special ? "var(--accent-primary)" : "#393943"}
       />
       <text x={x + width / 2} y={y + 20} textAnchor="middle">
         {label}
@@ -79,11 +79,14 @@ export function Diagram({ compact = false }: { compact?: boolean }) {
             markerHeight="6"
             orient="auto"
           >
-            <path d="M0 0L8 4L0 8Z" fill={kind === "normal" ? "#6f8aa8" : "#ef666c"} />
+            <path
+              d="M0 0L8 4L0 8Z"
+              fill={kind === "normal" ? "var(--text-secondary)" : "var(--status-block)"}
+            />
           </marker>
         ))}
       </defs>
-      <g fill="none" stroke="#6f8aa8" strokeWidth="1.5">
+      <g fill="none" stroke="var(--text-secondary)" strokeWidth="1.5">
         {edges.map((d) => (
           <path key={d} d={d} markerEnd={`url(#${arrow}normal)`} />
         ))}
@@ -100,7 +103,7 @@ export function Diagram({ compact = false }: { compact?: boolean }) {
       <path
         d={`M${core + 3} ${ys[0] + lane / 2}H${(w + pub) / 2}V${ys[2]}`}
         fill="none"
-        stroke="#ef666c"
+        stroke="var(--status-block)"
         strokeDasharray="5 4"
         markerEnd={`url(#${arrow}isolation)`}
       />
@@ -141,11 +144,11 @@ export function Diagram({ compact = false }: { compact?: boolean }) {
         width={w - pub - 3}
         height={compact ? 98 : 92}
         rx="3"
-        fill="#251921"
-        stroke="#ef666c"
+        fill="#26151c"
+        stroke="var(--status-block)"
         strokeDasharray="5 4"
       />
-      <text x={(w + pub) / 2} y={ys[2] + 30} textAnchor="middle" fill="#ef666c">
+      <text x={(w + pub) / 2} y={ys[2] + 30} textAnchor="middle" fill="#fda4af">
         publisher/
       </text>
       <text className="diagram-note" x={(w + pub) / 2} y={ys[2] + 55} textAnchor="middle">

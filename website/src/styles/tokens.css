@@ -1,18 +1,21 @@
 :root {
   color-scheme: dark;
-  --bg-canvas: #090b10;
-  --bg-surface: #111622;
-  --bg-elevated: #171e2e;
+  --bg-canvas: #09090b;
+  --bg-surface: #111218;
+  --bg-elevated: #181a24;
+  --bg-inset: #0c0d12;
   --border-subtle: rgba(255, 255, 255, 0.08);
-  --border-active: rgba(59, 130, 246, 0.55);
-  --text-primary: #f1f5f9;
-  --text-secondary: #94a3b8;
-  --text-muted: #64748b;
-  --accent-blue: #3b82f6;
-  --accent-cyan: #06b6d4;
+  --border-strong: rgba(255, 255, 255, 0.14);
+  --top-light: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --text-primary: #f4f4f5;
+  --text-secondary: #a1a1aa;
+  --text-muted: #71717a;
+  --accent-primary: #6366f1;
+  --accent-ink: #c2c3ff;
+  --accent-cyan: #22d3ee;
   --status-pass: #10b981;
   --status-gate: #f59e0b;
-  --status-block: #ef4444;
+  --status-block: #f43f5e;
   --sans: "Plus Jakarta Sans Variable", "PingFang SC", system-ui, sans-serif;
   --mono: "JetBrains Mono", ui-monospace, monospace;
 }

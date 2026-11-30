@@ -1,15 +1,15 @@
 import { issues } from "./trace";
 import type { Pair } from "./i18n";
 
-export const nodes: { title: Pair; file: string; tone: string }[] = [
-  { title: ["OpenReview Sync", "OpenReview 同步"], file: "forum.json", tone: "blue" },
-  { title: ["Agent: Triage", "Agent：问题分流"], file: "issue triage", tone: "violet" },
-  { title: ["Confirm Triage", "确认分流"], file: "HITL gate 01", tone: "amber" },
-  { title: ["Protocol Lock", "协议锁定"], file: "task_spec.yaml", tone: "cyan" },
-  { title: ["Runner & Evidence", "执行与证据"], file: "metrics.json", tone: "green" },
-  { title: ["Author ↔ Critic", "撰写 ↔ 审校"], file: "critiques.json", tone: "violet" },
-  { title: ["Deterministic Audit", "确定性审计"], file: "audit_report.json", tone: "cyan" },
-  { title: ["Isolated Publisher", "隔离发布器"], file: "HITL gate 02", tone: "red" },
+export const nodes: { title: Pair; file: string }[] = [
+  { title: ["OpenReview Sync", "OpenReview 同步"], file: "forum.json" },
+  { title: ["Agent: Triage", "Agent：问题分流"], file: "issue triage" },
+  { title: ["Confirm Triage", "确认分流"], file: "HITL gate 01" },
+  { title: ["Protocol Lock", "协议锁定"], file: "task_spec.yaml" },
+  { title: ["Runner & Evidence", "执行与证据"], file: "metrics.json" },
+  { title: ["Author ↔ Critic", "撰写 ↔ 审校"], file: "critiques.json" },
+  { title: ["Deterministic Audit", "确定性审计"], file: "audit_report.json" },
+  { title: ["Isolated Publisher", "隔离发布器"], file: "HITL gate 02" },
 ];
 export const phaseNode = {
   idle: 0,

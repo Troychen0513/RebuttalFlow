@@ -55,7 +55,7 @@ export function Inspector({
         <code>{String(node + 1).padStart(2, "0")} / 08</code>
       </div>
       <div className="inspect-scroll" key={node}>
-        <div className={"inspect-id " + nodes[node].tone}>
+        <div className="inspect-id">
           <span className="node-icon">
             <Icon size={19} />
           </span>
@@ -177,7 +177,12 @@ export function Inspector({
                       return (
                         <div className="bar-row" key={arm}>
                           <small>{arm}</small>
-                          <i style={{ width: v + "%", background: j ? "#7890ad" : "#3b82f6" }} />
+                          <i
+                            style={{
+                              width: v + "%",
+                              background: j ? "var(--text-secondary)" : "var(--accent-primary)",
+                            }}
+                          />
                           <code>{v.toFixed(1)}%</code>
                         </div>
                       );

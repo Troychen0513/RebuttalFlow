@@ -27,6 +27,7 @@ export function BentoSection() {
           <small>0 {t("embedded LLM SDKs", "个内嵌 LLM SDK")}</small>
         </article>
         <article className="layer-card">
+          <Layers3 aria-hidden="true" />
           <h3>{t("Architecture boundaries", "架构依赖边界")}</h3>
           <small>{t("AST-enforced dependencies", "AST 强制检查依赖")} · Layer 0–5</small>
           <div className="arch">
@@ -37,7 +38,9 @@ export function BentoSection() {
         <article>
           <GitCompareArrows />
           <h3>{t("Three independent judgments", "三个独立判断")}</h3>
-          <strong>Execution ≠ Evidence ≠ Claim</strong>
+          <strong className="judgments">
+            Execution <span>≠</span> Evidence <span>≠</span> Claim
+          </strong>
           <p>
             {t(
               "A successful run can omit a seed. A valid grid can reverse the expected ranking.",

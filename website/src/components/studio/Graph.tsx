@@ -23,6 +23,8 @@ import {
   Maximize,
   Minus,
   Plus,
+  Check,
+  Pause,
 } from "lucide-react";
 import { useReactFlow } from "@xyflow/react";
 import { useText } from "../../data/i18n";
@@ -44,34 +46,61 @@ type Tile = {
   active: boolean;
   complete: boolean;
   blocked: boolean;
+  paused: boolean;
   pick: (i: number) => void;
 };
-function TileBody({ index: i, selected, active, complete, blocked, pick }: Tile) {
+function TileBody({ index: i, selected, active, complete, blocked, paused, pick }: Tile) {
   const t = useText(),
     n = nodes[i],
-    Icon = icons[i];
+    Icon = icons[i],
+    state = blocked
+      ? "blocked"
+      : paused
+        ? "paused"
+        : active
+          ? "running"
+          : complete
+            ? "complete"
+            : "idle";
   return (
     <button
       type="button"
-      className={[
-        "tile",
-        n.tone,
-        selected ? "chosen" : "",
-        active ? "current" : "",
-        blocked ? "blocked" : "",
-      ].join(" ")}
+      className={"tile" + (i === 7 ? " isolated" : "")}
+      data-state={state}
       onClick={() => pick(i)}
       aria-pressed={selected}
+      aria-current={active ? "step" : undefined}
     >
       <span className="tile-top">
         <span className="node-icon">
           <Icon size={19} />
         </span>
         <code>{String(i + 1).padStart(2, "0")}</code>
-        <i className={active ? "lamp on" : complete ? "lamp passed" : "lamp"} />
+        <span className="node-signal" aria-hidden="true">
+          {blocked ? (
+            t("Blocked", "拦截")
+          ) : paused ? (
+            <Pause size={11} />
+          ) : state === "complete" ? (
+            <Check size={12} />
+          ) : (
+            <i className="lamp" />
+          )}
+        </span>
       </span>
       <strong>{t(...n.title)}</strong>
       <code>{n.file}</code>
+      <span className="sr">
+        {blocked
+          ? t("Blocked", "已拦截")
+          : paused
+            ? t("Awaiting approval", "等待审批")
+            : active
+              ? t("Current step", "当前步骤")
+              : complete
+                ? t("Completed", "已完成")
+                : ""}
+      </span>
     </button>
   );
 }
@@ -144,6 +173,7 @@ type Props = {
   blocked: boolean;
   loop: boolean;
   moving: boolean;
+  paused: boolean;
   visited?: number[];
   pick: (i: number) => void;
 };
@@ -152,7 +182,8 @@ export function Graph(p: Props) {
     tiles = nodes.map((_, i) => ({
       index: i,
       selected: i === p.selected,
-      active: i === p.active,
+      active: i === p.active && !p.done,
+      paused: i === p.active && p.paused,
       complete: p.visited ? p.visited.includes(i) : p.done || (p.active >= 0 && i < p.active),
       blocked: p.blocked && i === p.active,
       pick: p.pick,
@@ -161,22 +192,30 @@ export function Graph(p: Props) {
     id: String(i),
     type: "tile",
     data,
-    position: { x: (i < 4 ? i : 7 - i) * 198, y: i < 4 ? 0 : 161 },
-    width: 160,
-    height: 94,
+    position: { x: (i < 4 ? i : 7 - i) * 214, y: i < 4 ? 0 : 183 },
+    width: 172,
+    height: 98,
     draggable: false,
     focusable: false,
   }));
   const edges = [
-    ...Array.from({ length: 7 }, (_, i) => ({
-      id: "e" + i,
-      source: String(i),
-      target: String(i + 1),
-      type: "smoothstep",
-      animated: p.moving && i + 1 === p.active,
-      style: { stroke: i < p.active || p.done ? "#2ad8bf" : "url(#wire)", strokeWidth: 2 },
-      markerEnd: { type: MarkerType.ArrowClosed, color: "#30bdd3", width: 14, height: 14 },
-    })),
+    ...Array.from({ length: 7 }, (_, i) => {
+      const entering = !p.done && i + 1 === p.active && tiles[i].complete;
+      const color = entering
+        ? "#22d3ee"
+        : tiles[i].complete && tiles[i + 1].complete
+          ? "#10b981"
+          : "rgba(255,255,255,0.16)";
+      return {
+        id: "e" + i,
+        source: String(i),
+        target: String(i + 1),
+        type: "smoothstep",
+        animated: p.moving && entering,
+        style: { stroke: entering ? "url(#wire)" : color, strokeWidth: 2 },
+        markerEnd: { type: MarkerType.ArrowClosed, color, width: 14, height: 14 },
+      };
+    }),
     {
       id: "loop",
       source: "5",
@@ -185,8 +224,11 @@ export function Graph(p: Props) {
       targetHandle: "revision",
       type: "return",
       animated: p.loop,
-      style: { stroke: p.loop ? "#f59e0b" : "#a68bea", strokeWidth: 2 },
-      markerEnd: { type: MarkerType.ArrowClosed, color: "#ac90ea" },
+      style: { stroke: p.loop ? "#f59e0b" : "rgba(255,255,255,0.16)", strokeWidth: 2 },
+      markerEnd: {
+        type: MarkerType.ArrowClosed,
+        color: p.loop ? "#f59e0b" : "rgba(255,255,255,0.16)",
+      },
     },
   ];
   return (
@@ -221,17 +263,17 @@ export function Graph(p: Props) {
             <svg width="0" height="0">
               <defs>
                 <linearGradient id="wire" gradientUnits="userSpaceOnUse" x1="0" x2="760">
-                  <stop stopColor="#3b82f6" />
-                  <stop offset="1" stopColor="#06b6d4" />
+                  <stop stopColor="#6366f1" />
+                  <stop offset="1" stopColor="#22d3ee" />
                 </linearGradient>
               </defs>
             </svg>
-            <Background color="#364154" gap={16} size={1} />
+            <Background color="rgba(255,255,255,0.08)" gap={16} size={1} />
           </ReactFlow>
           <Zoom />
         </ReactFlowProvider>
       </div>
-      <div className="mobile-flow">
+      <div className="mobile-flow" data-revising={p.loop || undefined}>
         {tiles.map((tile) => (
           <TileBody key={tile.index} {...tile} />
         ))}

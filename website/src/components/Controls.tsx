@@ -9,20 +9,10 @@ type TabsProps = {
   selected: number;
   onSelect: (index: number) => void;
 };
-export function Tabs({
-  id,
-  label,
-  options,
-  selected,
-  onSelect,
-}: TabsProps) {
+export function Tabs({ id, label, options, selected, onSelect }: TabsProps) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   return (
-    <div
-      role="tablist"
-      aria-label={label}
-      className="tabs"
-    >
+    <div role="tablist" aria-label={label} className="tabs">
       {options.map((option, i) => (
         <button
           key={i}
@@ -64,12 +54,7 @@ export function Panel({
   children: ReactNode;
 }) {
   return (
-    <div
-      role="tabpanel"
-      id={id + "-panel"}
-      aria-labelledby={id + "-tab-" + selected}
-      tabIndex={0}
-    >
+    <div role="tabpanel" id={id + "-panel"} aria-labelledby={id + "-tab-" + selected} tabIndex={0}>
       {children}
     </div>
   );
@@ -92,7 +77,17 @@ export function Command({ command }: { command: string }) {
   return (
     <div className="command">
       <Terminal size={17} aria-hidden="true" />
-      <code>{command}</code>
+      <code>
+        {command.split(/(\s+)/).map((token, i) =>
+          /^(?:python|rebuttal|npm)$/.test(token) || /^-{1,2}[a-z]/.test(token) ? (
+            <span className={token.startsWith("-") ? "cli-flag" : "cli-bin"} key={i}>
+              {token}
+            </span>
+          ) : (
+            token
+          ),
+        )}
+      </code>
       <button
         type="button"
         title={label}
