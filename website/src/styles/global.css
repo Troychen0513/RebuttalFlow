@@ -1248,6 +1248,28 @@ footer {
     gap: 9px;
   }
 }
+@media (max-width: 900px) {
+  .header-inner nav {
+    display: none;
+  }
+  .header-inner nav.open {
+    display: flex;
+    flex-wrap: wrap;
+    row-gap: 9px;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    background: var(--bg-surface);
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .menu {
+    display: grid;
+    place-items: center;
+    color: var(--text-secondary);
+  }
+}
 @media (max-width: 800px) {
   .studio-body {
     grid-template-columns: 1fr;
@@ -1268,24 +1290,6 @@ footer {
   }
   .launch-actions {
     flex-wrap: wrap;
-  }
-  .header-inner nav {
-    display: none;
-  }
-  .header-inner nav.open {
-    display: flex;
-    position: absolute;
-    top: 100%;
-    left: 0;
-    right: 0;
-    background: var(--bg-surface);
-    padding: 12px 16px;
-    border-bottom: 1px solid var(--border-subtle);
-  }
-  .menu {
-    display: grid;
-    place-items: center;
-    color: var(--text-secondary);
   }
   .bento {
     grid-template-columns: 1fr 1fr;

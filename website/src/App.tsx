@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { LanguageContext, useText, type Language } from "./data/i18n";
 import { WorkflowStudio } from "./components/studio/WorkflowStudio";
+import { AuditCase } from "./components/AuditCase";
 import { BentoSection } from "./components/BentoSection";
 import { QuickstartCard } from "./components/QuickstartCard";
 import { Header } from "./components/Header";
@@ -42,6 +43,7 @@ export function App() {
       <main id="main" className="wrap">
         <Intro />
         <WorkflowStudio {...{ local, setLocal }} />
+        <AuditCase />
         <BentoSection />
         <QuickstartCard />
         <Roadmap />

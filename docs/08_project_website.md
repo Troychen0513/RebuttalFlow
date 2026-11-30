@@ -120,18 +120,22 @@ Hero 精简为 3 行高冲击力文案（不超过 180px 高），紧接着直�
   - Dry-run OpenReview JSON Payload 预览 + 审批/篡改测试按钮（HITL Gate 2）
 - **下半区（Live `events.jsonl` Terminal Stream）**：暗黑终端风格，随着流程推进实时滚动追加真实格式的事件流（带时间戳、actor、状态转移、SHA-256），让“可审计、可重建”肉眼可见！
 
-### 区块 3：核心能力 Bento Grid（4–6 张高质感暗色功能卡）
+### 区块 3：已有证据审计与公开案例
+
+在工作台下方展示 Noise2Same 公开案例：用可键盘操作的主张切换查看支持、反例或证据不足，默认打开 BSD68 反例所在的主张。数值、判定与审稿原文来自 CLI 审计的静态 JSON 快照，并链接论文和公开评审。浏览器只读展示，明确区分演示草稿和历史作者回复，不接收用户文件；复制命令可在本地复跑。
+
+### 区块 4：核心能力 Bento Grid（4–6 张高质感暗色功能卡）
 替代原先干瘪的纯文字段落，用非对称现代 Bento Grid 展示 RebuttalFlow 的核心护城河：
 - **大卡 1：Agent-Agnostic Orchestration**（Claude Code / Codex / Mock / Manual 统一子进程派发，0 内嵌 LLM SDK）
 - **大卡 2：Three Decoupled Judgments**（可视化 `Execution ≠ Evidence ≠ Claim` 三级闸门卡片）
 - **中卡 3：Layer 0–5 AST-Enforced Architecture**（精致暗色发光 SVG 分层图，带方向箭头、`adapters → models` 直连线与红色隔离 `publisher/`）
 - **中卡 4：Crash-Proof File-First Kernel**（`events.jsonl` + `filelock` + `fsync` + `os.replace`，一键 `state rebuild`）
 
-### 区块 4：Quickstart（一体化终端卡片） & Roadmap（A → B → C）
+### 区块 5：Quickstart（一体化终端卡片） & Roadmap（A → B → C）
 - **Quickstart**：单块精致 Mac 风格终端窗（顶部 Tab 切换 `Offline Demo` / `Codex Rehearsal` / `Local Web Studio` / `OpenReview CLI`），统一等宽、一键复制。
 - **Roadmap**：三阶段横向/纵向进度条（`A · Phase 0–4 Implemented` → `B · Phase 5 Proactive Diagnosis` → `C · Phase 6 General Harness`），每阶段附 1 行精炼能力说明。
 
-### 区块 5：极简 Footer
+### 区块 6：极简 Footer
 包含 GitHub / Docs 入口、安全声明（凭证仅本机内存处理）与离线演示声明。
 
 ---

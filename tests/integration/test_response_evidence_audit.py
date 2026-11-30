@@ -178,6 +178,8 @@ def test_public_case(tmp_path):
     outcome = CliRunner().invoke(app, argv)
     assert outcome.exit_code == 4, outcome.output
     report = json.loads(outcome.stdout)
+    snapshot = example.parents[1] / "website" / "src" / "data" / "audit-case.json"
+    assert report == json.loads(snapshot.read_text(encoding="utf-8"))
     assert {row["id"]: row["verdict"] for row in report["claims"]} == {
         "C1": "supported",
         "C2": "contradicted",

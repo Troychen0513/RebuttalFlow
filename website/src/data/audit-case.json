@@ -1,0 +1,213 @@
+{
+  "schema_version": "1.0",
+  "passed": false,
+  "limitations": "Checks only annotated claims against imported numbers. Human review is still required for claim wording, review coverage, source validity and comparability. This report does not validate experiments or authorize submission.",
+  "input_sha256": {
+    "reviews": "65dca6b7ebe5d6b6e787dc67be6925a83941f11d7b29410e03a048656fd7ed5e",
+    "results": "95bbdb55072a78ccf8d0595c2053abd9fac7632a0627d7ad9900616f1ac8af5c",
+    "draft": "237301e36d4d3e5e2da6bfc4856a488ad99b62d9209be5aa111897ed513d1cb3"
+  },
+  "claims": [
+    {
+      "id": "C1",
+      "quote": "Against Noise2Self-Donut on ImageNet, Noise2Same reports a higher PSNR.",
+      "review_ids": [
+        "R1"
+      ],
+      "verdict": "supported",
+      "checks": [
+        {
+          "check": {
+            "result": "table-3",
+            "condition": "ImageNet",
+            "method": "Noise2Same",
+            "op": ">",
+            "baseline": "Noise2Self-Donut",
+            "value": null
+          },
+          "condition": "ImageNet",
+          "source": "Table 3, https://proceedings.neurips.cc/paper_files/paper/2020/file/ea6b2efbdd4255a9f1b3bbc6399b58f4-Paper.pdf#page=8",
+          "scope": "Published self-supervised category without extra noise-model information; only the two named methods are transcribed.",
+          "metric": "PSNR",
+          "unit": "dB",
+          "observed": "22.26",
+          "reference": "8.62",
+          "verdict": "supported",
+          "reason": null
+        }
+      ]
+    },
+    {
+      "id": "C2",
+      "quote": "Noise2Same outperforms Noise2Self-Donut on every condition reported in Table 3.",
+      "review_ids": [
+        "R1"
+      ],
+      "verdict": "contradicted",
+      "checks": [
+        {
+          "check": {
+            "result": "table-3",
+            "condition": null,
+            "method": "Noise2Same",
+            "op": ">",
+            "baseline": "Noise2Self-Donut",
+            "value": null
+          },
+          "condition": "BSD68",
+          "source": "Table 3, https://proceedings.neurips.cc/paper_files/paper/2020/file/ea6b2efbdd4255a9f1b3bbc6399b58f4-Paper.pdf#page=8",
+          "scope": "Published self-supervised category without extra noise-model information; only the two named methods are transcribed.",
+          "metric": "PSNR",
+          "unit": "dB",
+          "observed": "27.95",
+          "reference": "28.20",
+          "verdict": "contradicted",
+          "reason": null
+        },
+        {
+          "check": {
+            "result": "table-3",
+            "condition": null,
+            "method": "Noise2Same",
+            "op": ">",
+            "baseline": "Noise2Self-Donut",
+            "value": null
+          },
+          "condition": "HanZi",
+          "source": "Table 3, https://proceedings.neurips.cc/paper_files/paper/2020/file/ea6b2efbdd4255a9f1b3bbc6399b58f4-Paper.pdf#page=8",
+          "scope": "Published self-supervised category without extra noise-model information; only the two named methods are transcribed.",
+          "metric": "PSNR",
+          "unit": "dB",
+          "observed": "14.38",
+          "reference": "13.29",
+          "verdict": "supported",
+          "reason": null
+        },
+        {
+          "check": {
+            "result": "table-3",
+            "condition": null,
+            "method": "Noise2Same",
+            "op": ">",
+            "baseline": "Noise2Self-Donut",
+            "value": null
+          },
+          "condition": "ImageNet",
+          "source": "Table 3, https://proceedings.neurips.cc/paper_files/paper/2020/file/ea6b2efbdd4255a9f1b3bbc6399b58f4-Paper.pdf#page=8",
+          "scope": "Published self-supervised category without extra noise-model information; only the two named methods are transcribed.",
+          "metric": "PSNR",
+          "unit": "dB",
+          "observed": "22.26",
+          "reference": "8.62",
+          "verdict": "supported",
+          "reason": null
+        },
+        {
+          "check": {
+            "result": "table-3",
+            "condition": null,
+            "method": "Noise2Same",
+            "op": ">",
+            "baseline": "Noise2Self-Donut",
+            "value": null
+          },
+          "condition": "Planaria-1",
+          "source": "Table 3, https://proceedings.neurips.cc/paper_files/paper/2020/file/ea6b2efbdd4255a9f1b3bbc6399b58f4-Paper.pdf#page=8",
+          "scope": "Published self-supervised category without extra noise-model information; only the two named methods are transcribed.",
+          "metric": "PSNR",
+          "unit": "dB",
+          "observed": "29.48",
+          "reference": "27.63",
+          "verdict": "supported",
+          "reason": null
+        },
+        {
+          "check": {
+            "result": "table-3",
+            "condition": null,
+            "method": "Noise2Same",
+            "op": ">",
+            "baseline": "Noise2Self-Donut",
+            "value": null
+          },
+          "condition": "Planaria-2",
+          "source": "Table 3, https://proceedings.neurips.cc/paper_files/paper/2020/file/ea6b2efbdd4255a9f1b3bbc6399b58f4-Paper.pdf#page=8",
+          "scope": "Published self-supervised category without extra noise-model information; only the two named methods are transcribed.",
+          "metric": "PSNR",
+          "unit": "dB",
+          "observed": "26.93",
+          "reference": "24.72",
+          "verdict": "supported",
+          "reason": null
+        },
+        {
+          "check": {
+            "result": "table-3",
+            "condition": null,
+            "method": "Noise2Same",
+            "op": ">",
+            "baseline": "Noise2Self-Donut",
+            "value": null
+          },
+          "condition": "Planaria-3",
+          "source": "Table 3, https://proceedings.neurips.cc/paper_files/paper/2020/file/ea6b2efbdd4255a9f1b3bbc6399b58f4-Paper.pdf#page=8",
+          "scope": "Published self-supervised category without extra noise-model information; only the two named methods are transcribed.",
+          "metric": "PSNR",
+          "unit": "dB",
+          "observed": "22.41",
+          "reference": "21.73",
+          "verdict": "supported",
+          "reason": null
+        }
+      ]
+    },
+    {
+      "id": "C3",
+      "quote": "Noise2Same also outperforms Noise2Self-Donut on SIDD.",
+      "review_ids": [
+        "R3"
+      ],
+      "verdict": "insufficient",
+      "checks": [
+        {
+          "check": {
+            "result": "table-3",
+            "condition": "SIDD",
+            "method": "Noise2Same",
+            "op": ">",
+            "baseline": "Noise2Self-Donut",
+            "value": null
+          },
+          "condition": "SIDD",
+          "source": "Table 3, https://proceedings.neurips.cc/paper_files/paper/2020/file/ea6b2efbdd4255a9f1b3bbc6399b58f4-Paper.pdf#page=8",
+          "scope": "Published self-supervised category without extra noise-model information; only the two named methods are transcribed.",
+          "metric": "PSNR",
+          "unit": "dB",
+          "observed": null,
+          "reference": null,
+          "verdict": "insufficient",
+          "reason": "Condition not in the imported result."
+        }
+      ]
+    }
+  ],
+  "reviews": [
+    {
+      "id": "R1",
+      "excerpt": "correctness of the experimental comparison",
+      "source": "Review 1 (Weaknesses), https://proceedings.neurips.cc/paper_files/paper/2020/file/ea6b2efbdd4255a9f1b3bbc6399b58f4-Review.html",
+      "claim_ids": [
+        "C1",
+        "C2"
+      ]
+    },
+    {
+      "id": "R3",
+      "excerpt": "real noisy dataset e.g. SIDD, NAM, DND.",
+      "source": "Review 3 (Weaknesses), https://proceedings.neurips.cc/paper_files/paper/2020/file/ea6b2efbdd4255a9f1b3bbc6399b58f4-Review.html",
+      "claim_ids": [
+        "C3"
+      ]
+    }
+  ]
+}

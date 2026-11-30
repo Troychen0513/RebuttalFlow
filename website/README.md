@@ -4,6 +4,9 @@ A bilingual (English / 中文) playable workflow graph. The default Sandbox repl
 in the browser with two human gates, an Author/Critic loop, and three simulated
 faults. It needs no backend, external fonts, model calls or OpenReview account.
 Signing checks the reviewed text with Web Crypto SHA-256 (use HTTPS or loopback).
+The separate [public evidence audit](../examples/public_evidence_audit/README.md)
+shows reported Noise2Same comparisons against an illustrative draft, not the
+authors' reply. It bundles a report snapshot and does not accept private files.
 The optional [Local Live bridge](bridge/README.md) serves its own same-origin
 Studio for read-only author login, consent-bound Codex or Claude Code handoffs and dry-run only.
 Copying a command never executes it.
@@ -49,3 +52,8 @@ references, checks source hashes, and derives the tables from measured per-seed
 rows, not the generator targets in `designs.yaml`. Run IDs and fixture ticket IDs
 will change on replay. The guardrail panel is separately based on FI-07/09/10;
 it describes the tests, not incidents in this successful trace.
+
+`src/data/audit-case.json` is the JSON output of the
+[public evidence-audit case](../examples/public_evidence_audit/README.md) with
+global `--json`. Exit `4` is expected for the sample draft. The Python
+integration test compares the bundled snapshot with a fresh CLI report.

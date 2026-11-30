@@ -71,6 +71,41 @@ async function consent(p) {
   for (const c of await checks.all()) await c.check();
   await p.locator(".inspector .primary").click();
 }
+async function evidenceCase(p, lang, width) {
+  const navigation = p.locator('#navigation a[href="#evidence-audit"]');
+  const menu = p.locator(".menu");
+  if (await menu.isVisible()) {
+    await menu.click();
+    await layout(p);
+  }
+  await navigation.click();
+  assert.match(p.url(), /#evidence-audit$/);
+  const section = p.locator("#evidence-audit");
+  assert.equal(await section.locator("input").count(), 0);
+  const tabs = section.getByRole("tab");
+  assert.equal(await tabs.count(), 3);
+  const panel = section.getByRole("tabpanel");
+  await tabs.nth(1).click();
+  const counterexample = panel.locator("tr[data-verdict=contradicted]");
+  assert.match(await counterexample.innerText(), /BSD68[\s\S]*27\.95[\s\S]*28\.20/);
+  assert.equal(await panel.locator("tbody tr").count(), 6);
+  await tabs.nth(1).press("Home");
+  assert.equal(await tabs.first().getAttribute("aria-selected"), "true");
+  assert.match(await panel.locator("tbody").innerText(), /ImageNet[\s\S]*22\.26[\s\S]*8\.62/);
+  await tabs.first().press("End");
+  assert.equal(await tabs.last().getAttribute("aria-selected"), "true");
+  assert.match(await panel.locator("tbody").innerText(), /SIDD/);
+  assert.match(await panel.innerText(), lang === "en" ? /Not in the imported table/ : /导入表格未包含/);
+  const command = section.locator(".command");
+  await command.locator("button").click();
+  assert.equal(await p.evaluate(() => navigator.clipboard.readText()), await command.locator("code").textContent());
+  assert.match(await command.locator("code").textContent(), /rebuttal draft evidence-audit/);
+  assert.match(await section.locator('a[href*="-Paper.pdf"]').getAttribute("href"), /#page=8$/);
+  assert.equal(await section.locator('a[href*="-Review.html"]').count(), 1);
+  await tabs.nth(1).click();
+  await layout(p);
+  if (shots) await section.screenshot({ path: join(shots, width + "-" + lang + "-audit.png") });
+}
 async function localConsent(agent, width) {
   const liveOrigin = "http://127.0.0.1:8765";
   const session = "/api/sessions/mock-session";
@@ -178,6 +213,7 @@ try {
         await p.evaluate(() => scrollTo(0, 0));
         await p.screenshot({ path: join(shots, w + "-" + lang + ".png") });
       }
+      await evidenceCase(p, lang, w);
       await p.locator(".modes button").last().click();
       assert.ok(await p.locator(".bridge-hint").isVisible());
       await p.locator(".modes button").last().click();
@@ -273,7 +309,7 @@ try {
       }
     }
     await ctx.close();
-    console.log(w + "px: EN + 中文 passed (playthrough, nodes, gates, commands, layout)");
+    console.log(w + "px: EN + 中文 passed (playthrough, evidence case, gates, commands, layout)");
   }
   await localConsent("Codex", 1440);
   await localConsent("Claude Code", 375);

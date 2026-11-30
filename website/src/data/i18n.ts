@@ -9,6 +9,7 @@ export const useText = () => {
 };
 export const sections = [
   ["playground", "Playground", "演练场"],
+  ["evidence-audit", "Evidence audit", "证据审计"],
   ["guardrails", "Guardrails", "防护"],
   ["architecture", "Architecture", "架构"],
   ["quickstart", "Quickstart", "快速开始"],
