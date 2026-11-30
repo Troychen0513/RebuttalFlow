@@ -10,6 +10,7 @@ from rebuttalflow.controller.project import Project, StateError
 from rebuttalflow.controller.reviews import check_version
 from rebuttalflow.controller.task_ctrl import Intent, TaskRecord, problem
 from rebuttalflow.models.claim import Claim, ClaimRecord
+from rebuttalflow.models.dispatch import AgentDispatchRecord
 from rebuttalflow.models.evidence import EvidenceRecord
 from rebuttalflow.models.run import RunManifest
 from rebuttalflow.state.experiment import human
@@ -27,6 +28,7 @@ class Sample:
     run: RunManifest
     metrics: bytes
     error: str | None
+    repair_dispatch: AgentDispatchRecord | None = None
 
 
 def samples(ws: Workspace, s: Projection, t: TaskRecord) -> list[Sample]:
@@ -40,6 +42,7 @@ def samples(ws: Workspace, s: Projection, t: TaskRecord) -> list[Sample]:
         folder = f"runs/{r.run_id}"
         metrics = b""
         error = None
+        repair_dispatch = None
         try:
             manifest = RunManifest.model_validate_json(
                 workspace_file(ws, folder + "/manifest.json").read_bytes()
@@ -60,9 +63,25 @@ def samples(ws: Workspace, s: Projection, t: TaskRecord) -> list[Sample]:
                         error = "code patch checksum differs from archived run event"
             elif r.worktree_dirty:
                 error = "dirty worktree has no committed code patch checksum"
+            if r.auto_repair_record is not None:
+                key = r.auto_repair_record.get("dispatch_id")
+                dispatch = s.dispatches.items.get(key) if isinstance(key, str) else None
+                if dispatch is None:
+                    error = "repair dispatch is missing from the audit log"
+                else:
+                    path = workspace_file(
+                        ws, f"dispatches/{dispatch.dispatch_id}/manifest.json"
+                    )
+                    if (
+                        AgentDispatchRecord.model_validate_json(path.read_bytes())
+                        != dispatch
+                    ):
+                        error = "repair dispatch manifest differs from the audit log"
+                    else:
+                        repair_dispatch = dispatch
         except (OSError, ValidationError, StateError) as exc:
             error = f"missing or invalid run archive ({type(exc).__name__})"
-        result.append(Sample(r, metrics, error))
+        result.append(Sample(r, metrics, error, repair_dispatch))
     return result
 
 

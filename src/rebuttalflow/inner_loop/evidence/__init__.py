@@ -39,20 +39,10 @@ def _collect_raw_negatives(run_id: str, raw: bytes, negatives: list[str]) -> Non
             )
 
 
-def _repaired_engineering_runs(inputs: list[Sample]) -> set[str]:
-    """Identifies failed engineering-error runs superseded by an audited repair.
-
-    Walks backward from successful, intact runs through validated
-    ``auto_repair_record`` links within the same protocol run set.
-
-    Args:
-        inputs: Archived run samples belonging to the task's locked protocol.
-
-    Returns:
-        Set of failed run IDs superseded by a verified engineering repair chain.
-    """
+def _repair_links(inputs: list[Sample]) -> dict[str, str]:
+    """Map each audited retry to the failed attempt it replaces, starting at successes."""
     by_id = {sample.run.run_id: sample for sample in inputs}
-    repaired: set[str] = set()
+    links: dict[str, str] = {}
     stack = [
         sample
         for sample in inputs
@@ -65,15 +55,22 @@ def _repaired_engineering_runs(inputs: list[Sample]) -> set[str]:
         if not isinstance(rec, dict):
             continue
         prev_id = rec.get("previous_run")
-        dispatch_id = rec.get("dispatch_id")
+        dispatch = current.repair_dispatch
         if (
             not isinstance(prev_id, str)
             or prev_id in visited
             or prev_id not in by_id
             or rec.get("reason") != "engineering_error"
             or rec.get("sensitive_paths_touched") is not False
-            or not isinstance(dispatch_id, str)
-            or not dispatch_id.strip()
+            or dispatch is None
+            or dispatch.dispatch_id != rec.get("dispatch_id")
+            or dispatch.role != "repair"
+            or dispatch.target_entity_type != "task"
+            or dispatch.target_entity_id != current.run.task_id
+            or dispatch.adapter == "manual"
+            or dispatch.status != "succeeded"
+            or dispatch.exit_code != 0
+            or dispatch.guard_violations
         ):
             continue
         prev = by_id[prev_id]
@@ -81,13 +78,22 @@ def _repaired_engineering_runs(inputs: list[Sample]) -> set[str]:
             prev.error
             or prev.run.status != RunStatus.FAILED
             or prev.run.failure_reason != "engineering_error"
-            or prev.run.started_at > current.run.started_at
+            or prev.run.task_id != current.run.task_id
+            or prev.run.protocol_hash != current.run.protocol_hash
+            or prev.run.protocol_version != current.run.protocol_version
+            or not prev.run.finished_at
+            or not (
+                prev.run.finished_at
+                <= dispatch.started_at
+                <= dispatch.finished_at
+                <= current.run.started_at
+            )
         ):
             continue
         visited.add(prev_id)
-        repaired.add(prev_id)
+        links[current.run.run_id] = prev_id
         stack.append(prev)
-    return repaired
+    return links
 
 
 def tex(value: str) -> str:
@@ -127,7 +133,8 @@ def assess(eid: str, t: TaskRecord, inputs: list[Sample]) -> EvidenceRecord:
     hardware: set[tuple[str, ...]] = set()
     precisions: set[str] = set()
     data: dict[tuple[str, str, str], list[float]] = defaultdict(list)
-    repaired = _repaired_engineering_runs(inputs)
+    links = _repair_links(inputs)
+    repaired = set(links.values())
     if not expected or not proto or not proto.metrics:
         errors["coverage"].append(
             "Declare nonempty baselines, variables, seeds and metrics in the protocol."
@@ -148,6 +155,8 @@ def assess(eid: str, t: TaskRecord, inputs: list[Sample]) -> EvidenceRecord:
                     "execution",
                     f"status={r.status}; {r.failure_reason or 'inspect logs'}",
                 )
+        if r.auto_repair_record is not None and r.run_id not in links:
+            fail("execution", "Retry has no verified repair link to its failed attempt")
         if (
             r.protocol_hash != t.protocol_hash
             or r.protocol_version != t.protocol_version

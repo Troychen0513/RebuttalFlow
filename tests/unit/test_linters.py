@@ -79,6 +79,8 @@ def test_anonymity_findings(lint, text):
         "We thank the anonymous reviewer for the feedback and for requesting a comparison.",
         "We thank Reviewer 1 for the constructive feedback.",
         "We thank Reviewer #2 for the thoughtful, detailed comments.",
+        "We thank the anonymous reviewer #2 for the thoughtful comments.",
+        "We thank all the reviewers for their time.",
         "We thank Reviewer R1 for raising this question.",
         "We thank Reviewer x9K2 for the helpful suggestions.",
         "We thank all reviewers for their time and helpful comments.",

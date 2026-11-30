@@ -1,4 +1,6 @@
 import json
+from dataclasses import replace
+from datetime import timedelta
 
 import pytest
 
@@ -204,14 +206,20 @@ def test_repaired_engineering_error_validates_while_staying_visible(lab):
     with lab.project.session() as s:
         pair = samples(lab.project.workspace, s, s.tasks.items["T1"])
     failed_sample, ok_sample = pair
+    orphan = assess("E007", t, [ok_sample])
+    assert (
+        orphan.validation_status == "rejected"
+        and not orphan.validation_report["execution"]
+    )
     unlinked = Sample(
         ok_sample.run.model_copy(update={"auto_repair_record": None}),
         ok_sample.metrics,
         None,
     )
     assert assess("E002", t, [failed_sample, unlinked]).validation_status == "rejected"
-    touched = Sample(
-        ok_sample.run.model_copy(
+    touched = replace(
+        ok_sample,
+        run=ok_sample.run.model_copy(
             update={
                 "auto_repair_record": {
                     **ok_sample.run.auto_repair_record,
@@ -219,8 +227,6 @@ def test_repaired_engineering_error_validates_while_staying_visible(lab):
                 }
             }
         ),
-        ok_sample.metrics,
-        None,
     )
     assert assess("E003", t, [failed_sample, touched]).validation_status == "rejected"
     oom = Sample(
@@ -229,3 +235,28 @@ def test_repaired_engineering_error_validates_while_staying_visible(lab):
         None,
     )
     assert assess("E004", t, [oom, ok_sample]).validation_status == "rejected"
+
+    overlapping = replace(
+        failed_sample,
+        run=failed_sample.run.model_copy(
+            update={"finished_at": ok_sample.run.started_at + timedelta(seconds=1)}
+        ),
+    )
+    assert assess("E005", t, [overlapping, ok_sample]).validation_status == "rejected"
+
+    wrong_dispatch = replace(
+        ok_sample,
+        repair_dispatch=ok_sample.repair_dispatch.model_copy(update={"role": "coding"}),
+    )
+    assert (
+        assess("E006", t, [failed_sample, wrong_dispatch]).validation_status
+        == "rejected"
+    )
+
+    dispatch = lab.path / "dispatches" / repaired_run.auto_repair_record["dispatch_id"]
+    (dispatch / "manifest.json").unlink()
+    with pytest.raises(StateError, match="stale"):
+        ctrl.verify(ev.evidence_id, ev.version, u)
+    rejected = ctrl.validate("T1", assess, u)
+    assert rejected.validation_status == "rejected"
+    assert not rejected.validation_report["archives"]

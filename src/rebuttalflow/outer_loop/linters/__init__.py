@@ -29,8 +29,8 @@ IDENTITY = re.compile(
     re.IGNORECASE,
 )
 REVIEWER_COURTESY = re.compile(
-    r"(?i:we thank (?:(?:the |all )?(?:anonymous )?reviewers?"
-    r"|reviewer\s+(?:#?[0-9]{1,4}|(?=[A-Za-z0-9]{1,8}\b)[A-Za-z0-9]*[0-9][A-Za-z0-9]*)))"
+    r"(?i:we thank (?:all (?:the )?|the )?(?:anonymous )?"
+    r"(?:reviewers|reviewer(?:\s+(?:#?[0-9]{1,4}|(?=[A-Za-z0-9]{1,8}\b)[A-Za-z0-9]*[0-9][A-Za-z0-9]*))?))"
     r"(?: for [a-z][a-z, '-]{0,200})?"
     r"(?=[.!?](?:\s|$)|\Z)"
 )
