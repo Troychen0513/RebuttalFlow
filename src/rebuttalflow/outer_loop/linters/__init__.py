@@ -29,7 +29,9 @@ IDENTITY = re.compile(
     re.IGNORECASE,
 )
 REVIEWER_COURTESY = re.compile(
-    r"(?i:we thank the (?:anonymous )?reviewers?)(?: for [a-z][a-z '-]{0,200})?"
+    r"(?i:we thank (?:(?:the |all )?(?:anonymous )?reviewers?"
+    r"|reviewer\s+(?:#?[0-9]{1,4}|(?=[A-Za-z0-9]{1,8}\b)[A-Za-z0-9]*[0-9][A-Za-z0-9]*)))"
+    r"(?: for [a-z][a-z, '-]{0,200})?"
     r"(?=[.!?](?:\s|$)|\Z)"
 )
 
@@ -38,7 +40,11 @@ def generic_reviewer_thanks(text: str, start: int) -> bool:
     match = REVIEWER_COURTESY.match(text, start)
     # A second recipient ("and ... for ...") is not an anonymous reviewer salutation.
     return bool(
-        match and all(" for " not in clause for clause in match[0].split(" and ")[1:])
+        match
+        and all(
+            " for " not in clause
+            for clause in re.split(r"(?:,\s*|\s+)and\s+", match[0])[1:]
+        )
     )
 
 

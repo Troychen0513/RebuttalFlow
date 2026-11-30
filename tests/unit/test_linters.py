@@ -60,8 +60,10 @@ def lint():
         "Acknowledgments: thank you.",
         "Example University",
         "We thank Alice for the feedback.",
+        "We thank Reviewer Alice for the feedback.",
         "We thank the reviewer and the program chair for feedback.",
         "We thank the reviewer for feedback and alice for funding.",
+        "We thank the reviewer for feedback, and alice for funding.",
         "We thank the reviewer for advice from Dr Smith.",
         "We thank the reviewer for feedback from our university.",
         "We thank the reviewer for the comments. We thank our collaborators.",
@@ -71,8 +73,19 @@ def test_anonymity_findings(lint, text):
     assert "anonymity_linter" in lint(text, allow_external_links=True)
 
 
-def test_ordinary_reviewer_thanks_warns_without_blocking(lint):
-    text = "We thank the anonymous reviewer for the feedback and for requesting a comparison."
+@pytest.mark.parametrize(
+    "text",
+    [
+        "We thank the anonymous reviewer for the feedback and for requesting a comparison.",
+        "We thank Reviewer 1 for the constructive feedback.",
+        "We thank Reviewer #2 for the thoughtful, detailed comments.",
+        "We thank Reviewer R1 for raising this question.",
+        "We thank Reviewer x9K2 for the helpful suggestions.",
+        "We thank all reviewers for their time and helpful comments.",
+        "We thank the reviewer for the comments, and we address each below.",
+    ],
+)
+def test_ordinary_reviewer_thanks_warns_without_blocking(lint, text):
     assert "anonymity_linter" not in lint(text)
     assert "anonymity_linter" in lint(text, level="WARN", target="b")
 
