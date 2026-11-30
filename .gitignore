@@ -8,4 +8,7 @@ __pycache__/
 dist/
 build/
 /website/node_modules/
-/website/dist/
+.rebuttal/
+.env
+.env.local
+.DS_Store

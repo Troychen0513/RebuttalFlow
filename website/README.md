@@ -24,6 +24,14 @@ Google Chrome. The test starts and stops its own subpath server, rejects externa
 requests, and exercises both languages at 1440, 1024, and 375 px. Set
 `SCREENSHOT_DIR` to retain screenshots outside the checkout.
 
+## GitHub Pages
+
+The [public Studio](https://zhoujun-ye.github.io/RebuttalFlow/) is served from
+the root of the `gh-pages` branch. After pushing the source to `main`, run
+`npm ci` and `npm run deploy:pages` here to typecheck, rebuild and publish that
+revision. Only the generated HTML, icon, fonts and compiled assets are deployed.
+The Python bridge runs on the visitor's machine, not on Pages.
+
 ## Trace provenance
 
 `src/data/fixture.json` is a build-time snapshot of three issue paths from one

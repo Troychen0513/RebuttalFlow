@@ -28,6 +28,8 @@ import { Inspector } from "./Inspector";
 import { LocalInspector, localOrigin, useLocal } from "./Live";
 import { Command } from "../Controls";
 
+const demoForum = "https://openreview.net/forum?id=OFFLINE-DEMO-NOT-A-SUBMISSION";
+
 function Console({ logs }: { logs: Log[] }) {
   const t = useText(),
     box = useRef<HTMLDivElement>(null);
@@ -146,7 +148,7 @@ export function WorkflowStudio({ local, setLocal }: Props) {
     setHint(false);
   }
   function demo() {
-    setForum("https://openreview.net/forum?id=OFFLINE-DEMO-NOT-A-SUBMISSION");
+    setForum(demoForum);
     if (email.current) email.current.value = "demo@example.invalid";
     if (pw.current) pw.current.value = "fixture";
   }
@@ -215,7 +217,7 @@ export function WorkflowStudio({ local, setLocal }: Props) {
             pw.current!.value = email.current!.value = "";
             void live.start(forum, a, b);
           } else {
-            setForum("https://openreview.net/forum?id=OFFLINE-DEMO-NOT-A-SUBMISSION");
+            setForum(demoForum);
             pw.current!.value = email.current!.value = "";
             send("start");
           }
@@ -227,7 +229,7 @@ export function WorkflowStudio({ local, setLocal }: Props) {
             <span className="input-line">
               <input
                 type="url"
-                placeholder="https://openreview.net/forum?id=4HnBl3JKLK"
+                placeholder="https://openreview.net/forum?id=YOUR_FORUM_ID"
                 required={local}
                 value={forum}
                 onChange={(e) => setForum(e.target.value)}

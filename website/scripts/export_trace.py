@@ -68,32 +68,32 @@ def export(root):
                 d["content_hash"] == "sha256:" + hashlib.sha256(v.encode()).hexdigest()
             )
         issues.append(
-            dict(
-                key=key,
-                block=block,
-                quote=quote,
-                run=run,
-                hypothesis=spec["hypothesis"],
-                arms=arms,
-                conditions=conditions,
-                metric=metric,
-                values=values,
-                seeds=spec["protocol"]["seeds"],
-                paths=spec["code"]["allowed_edit_paths"],
-                gpu=spec["budget"]["gpu_count"],
-                excerpts=excerpts,
-                critiques=decisions,
-                dry=dry,
-            )
+            {
+                "key": key,
+                "block": block,
+                "quote": quote,
+                "run": run,
+                "hypothesis": spec["hypothesis"],
+                "arms": arms,
+                "conditions": conditions,
+                "metric": metric,
+                "values": values,
+                "seeds": spec["protocol"]["seeds"],
+                "paths": spec["code"]["allowed_edit_paths"],
+                "gpu": spec["budget"]["gpu_count"],
+                "excerpts": excerpts,
+                "critiques": decisions,
+                "dry": dry,
+            }
         )
-    return dict(
-        issues=issues,
-        audit=audit["findings"],
-        issueCount=report["issues"],
-        runCount=len(report["runs"]),
-        observations=report["observations"],
-        published=report["published"],
-    )
+    return {
+        "issues": issues,
+        "audit": audit["findings"],
+        "issueCount": report["issues"],
+        "runCount": len(report["runs"]),
+        "observations": report["observations"],
+        "published": report["published"],
+    }
 
 
 if __name__ == "__main__":

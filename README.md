@@ -1,6 +1,6 @@
 # RebuttalFlow
 
-RebuttalFlow is an external, file-first research harness. People and external coding agents use the same CLI; no model runtime or publishing credentials are required. Phase 1 ends with a local preview, not a submission.
+RebuttalFlow is an external, file-first research harness. People and external coding agents use the same CLI. Explore the [interactive Workflow Studio](https://zhoujun-ye.github.io/RebuttalFlow/) in English or Chinese: the public sandbox uses fictional reviews and offline observations, requires no account, and cannot publish a rebuttal.
 
 ## Respond to an author-visible OpenReview forum
 

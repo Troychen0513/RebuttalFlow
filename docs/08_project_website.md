@@ -82,7 +82,7 @@ Hero 精简为 3 行高冲击力文案（不超过 180px 高），紧接着直�
 #### A. 顶部控制台（Launch & Credentials Bar）
 - **模式切换胶囊**：`Sandbox Demo`（免密试玩，默认） | `Local Live (127.0.0.1)`（检测到本地 Bridge 在线时亮绿可用；离线时点击弹出 1 行启动命令 `python website/bridge/server.py`）。
 - **直观输入条**：
-  - `Forum URL` 输入框（placeholder: `https://openreview.net/forum?id=4HnBl3JKLK`，右侧带 `Load Demo` 快捷按钮）
+  - `Forum URL` 输入框（placeholder: `https://openreview.net/forum?id=YOUR_FORUM_ID`，右侧带 `Load Demo` 快捷按钮）
   - `OpenReview Email` 输入框
   - `Password` 密码框（带锁图标提示：`Local memory only · Never sent to agents`；Sandbox 模式下可选填或一键用 Demo 凭证占位）
 - **控制按钮组**：
@@ -139,27 +139,7 @@ Hero 精简为 3 行高冲击力文案（不超过 180px 高），紧接着直�
 
 为满足「在网页里输入自己的 OpenReview Email、Password 和文章 URL 真实爬取并跑完流程」的需求，新增极简本机桥接服务 `website/bridge/server.py`（仅用 Python 标准库或轻量依赖，不修改 `src/rebuttalflow/`）：
 
-```text
-website/
-├── bridge/
-│   ├── server.py           # 仅监听 127.0.0.1:8765 的本地 HTTP + SSE 桥接服务
-│   └── README.md           # 本地启动说明与安全边界说明
-├── src/
-│   ├── components/
-│   │   ├── studio/         # WorkflowStudio、自定义 React Flow 节点、LaunchBar、NodeInspector、EventConsole
-│   │   ├── BentoSection.tsx
-│   │   ├── QuickstartCard.tsx
-│   │   ├── RoadmapSection.tsx
-│   │   └── Navbar.tsx / Footer.tsx
-│   ├── data/
-│   │   ├── site.ts
-│   │   ├── i18n.ts
-│   │   ├── fixture.json    # 来自 examples/rebuttal_demo/ 的真实演练数据
-│   │   └── engine.ts       # Sandbox 前端确定性状态机 + Local Bridge API 客户端
-│   └── styles/
-│       ├── tokens.css
-│       └── global.css
-```
+实现入口：[本地桥接与安全边界](../website/bridge/README.md)、[交互工作台](../website/src/components/studio/)、[演练状态机](../website/src/data/engine.ts)。
 
 ### Local Bridge 最小 API 契约（`127.0.0.1:8765`）
 
@@ -183,4 +163,4 @@ website/
 3. **Local Bridge 安全与功能单测**：
    - 编写针对 `website/bridge/server.py` 的本地单元测试（使用 Mock OpenReview 客户端）：验证仅绑定 `127.0.0.1`、验证同步请求后密码绝不出现在任何落盘文件（`config.yaml` / `events.jsonl` / `raw_reviews/`）或日志中、验证 SSE 事件流与 `dry-run` 正常返回且不存在 live publish 路径。
 4. **Python 核心零回归**：根目录运行 `.venv/bin/pytest -q tests/unit/test_architecture_layers.py` 通过，确认未触碰 `src/rebuttalflow/`。
-5. **Git 提交规范**：在当前网站分支 `codex/project-website` 上，先单独提交本规范更新（或干净合并），再将前端重构与本地 Bridge 打成 **1 个干净的本地提交**（不推送远端）。
+5. **公开部署边界**：只发布 `website/dist/` 的静态资源；本机 Bridge、凭据和私有工作区不进入 Pages。发布步骤见 [website/README.md](../website/README.md)。

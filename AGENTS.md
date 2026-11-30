@@ -42,7 +42,7 @@
 
 | 文档 | 主题 | 何时必读 |
 | --- | --- | --- |
-| [rebuttal_research_harness_design.md](./rebuttal_research_harness_design.md) | 原始系统设计与愿景基线（v0.1） | 理解项目背景与长期演进路线（A → B → C） |
+| [docs/rebuttal_research_harness_design.md](./docs/rebuttal_research_harness_design.md) | 原始系统设计与愿景基线（v0.1） | 理解项目背景与长期演进路线（A → B → C） |
 | [docs/README.md](./docs/README.md) | 文档总览、阅读顺序与维护规范 | 首次加入项目或新增/变更设计文档前 |
 | [docs/01_architecture.md](./docs/01_architecture.md) | 总体架构、Python 包结构与依赖分层红线 | 搭建工程骨架、新增模块、定义接口边界前 |
 | [docs/02_data_models_and_state.md](./docs/02_data_models_and_state.md) | `.rebuttal/` 工作区、Pydantic Schema、状态机与存储协议 | 开发 Phase 0 状态内核、修改任何实体字段前 |
@@ -51,6 +51,7 @@
 | [docs/05_security_hitl_and_interfaces.md](./docs/05_security_hitl_and_interfaces.md) | 安全威胁模型、HITL 审批、独立 Publisher、CLI 与 MCP 规范 | 开发 CLI、审批门、Publisher 或 MCP 适配层前 |
 | [docs/06_verification_and_testing.md](./docs/06_verification_and_testing.md) | Harness 开发纪律、测试金字塔、故障注入与质量门禁 | 编写测试、配置 CI、验收每个 Phase 前 |
 | [docs/07_implementation_roadmap.md](./docs/07_implementation_roadmap.md) | Phase 0–6 实施路线图、任务拆分与里程碑验收标准 | 规划迭代、领取开发任务、评估交付范围时 |
+| [docs/08_project_website.md](./docs/08_project_website.md) | 项目对外展示网站设计、交互与验收规范（`website/`） | 设计、开发或更新项目静态展示站前 |
 
 ---
 

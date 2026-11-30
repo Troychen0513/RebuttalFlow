@@ -8,8 +8,6 @@ type TabsProps = {
   options: ReactNode[];
   selected: number;
   onSelect: (index: number) => void;
-  vertical?: boolean;
-  className?: string;
 };
 export function Tabs({
   id,
@@ -17,16 +15,13 @@ export function Tabs({
   options,
   selected,
   onSelect,
-  vertical,
-  className = "",
 }: TabsProps) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   return (
     <div
       role="tablist"
       aria-label={label}
-      aria-orientation={vertical ? "vertical" : "horizontal"}
-      className={"tabs " + className}
+      className="tabs"
     >
       {options.map((option, i) => (
         <button
@@ -42,12 +37,7 @@ export function Tabs({
           tabIndex={selected === i ? 0 : -1}
           onClick={() => onSelect(i)}
           onKeyDown={(event) => {
-            const keys = [
-              vertical ? "ArrowUp" : "ArrowLeft",
-              vertical ? "ArrowDown" : "ArrowRight",
-              "Home",
-              "End",
-            ];
+            const keys = ["ArrowLeft", "ArrowRight", "Home", "End"];
             const k = keys.indexOf(event.key);
             if (k < 0) return;
             event.preventDefault();
@@ -68,12 +58,10 @@ export function Panel({
   id,
   selected,
   children,
-  className,
 }: {
   id: string;
   selected: number;
   children: ReactNode;
-  className?: string;
 }) {
   return (
     <div
@@ -81,7 +69,6 @@ export function Panel({
       id={id + "-panel"}
       aria-labelledby={id + "-tab-" + selected}
       tabIndex={0}
-      className={className}
     >
       {children}
     </div>
@@ -124,15 +111,6 @@ export function Command({ command }: { command: string }) {
       <span role="status" className={state === "idle" ? "sr" : "copy-feedback"}>
         {state !== "idle" && label}
       </span>
-    </div>
-  );
-}
-
-export function SectionHead({ title, text }: { title: string; text?: string }) {
-  return (
-    <div className="section-head">
-      <h2>{title}</h2>
-      {text && <p>{text}</p>}
     </div>
   );
 }

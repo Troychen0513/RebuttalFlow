@@ -1,5 +1,4 @@
 import { useText } from "../data/i18n";
-import { SectionHead } from "./Controls";
 
 export function Roadmap() {
   const t = useText();
@@ -38,7 +37,7 @@ export function Roadmap() {
   return (
     <section className="band tinted" id="roadmap">
       <div className="wrap">
-        <SectionHead title={t("Roadmap", "路线图")} />
+        <h2 className="roadmap-title">{t("Roadmap", "路线图")}</h2>
         <ol className="roadmap">
           {stages.map(([stage, phase, name, status, summary], n) => (
             <li key={stage}>
