@@ -1,6 +1,7 @@
 import json
 import os
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -18,15 +19,20 @@ from rebuttalflow.orchestrator.dispatcher import agent_list
 def test_adapter_contracts(lab, tmp_path, monkeypatch):
     bundle = tmp_path / "prompt"
     bundle.write_text("coding context")
-    assert ClaudeCodeAdapter().arguments(bundle)[-1] == "coding context"
-    assert "--print" in ClaudeCodeAdapter().arguments(bundle)
-    assert CodexAdapter().arguments(bundle) == [
+    claude = ClaudeCodeAdapter()
+    codex = CodexAdapter()
+    assert "--print" in claude.arguments(bundle)
+    assert "coding context" not in claude.arguments(bundle)
+    assert claude.stdin_path(bundle) == bundle
+    assert codex.arguments(bundle) == [
         "exec",
+        "--skip-git-repo-check",
         "--sandbox",
         "workspace-write",
         "--ephemeral",
-        "coding context",
+        "-",
     ]
+    assert codex.stdin_path(bundle) == bundle
     cfg = lab.cfg.agents
     for name in (
         "OPENREVIEW_PASSWORD",
@@ -308,6 +314,37 @@ def test_resource_refusal_keeps_fifo_and_can_stop(lab, change):
         and run.status == "succeeded"
     )
     assert run.run_id in (lab.path / "reports/morning_digest.md").read_text()
+
+
+@pytest.mark.parametrize("adapter_cls", [ClaudeCodeAdapter, CodexAdapter])
+def test_cli_adapters_pass_large_context_via_stdin(lab, tmp_path, adapter_cls):
+    shim = tmp_path / f"fake-{adapter_cls.name}"
+    shim.write_text(
+        f"#!{sys.executable}\n"
+        "import json, sys\n"
+        "data = sys.stdin.read()\n"
+        "print(json.dumps({'argv': sys.argv[1:], 'stdin_len': len(data)}))\n"
+    )
+    shim.chmod(0o700)
+    work = tmp_path / f"work-{adapter_cls.name}"
+    work.mkdir()
+    archive = tmp_path / f"archive-{adapter_cls.name}"
+    archive.mkdir()
+    # Exceeds Linux MAX_ARG_STRLEN (128 KiB) when passed as a single argv entry.
+    payload = "x" * 200_000
+    (archive / "context.json").write_text(payload)
+    cfg = lab.cfg.agents.model_copy(
+        update={
+            "worker_mode": "workspace",
+            "binaries": {**lab.cfg.agents.binaries, adapter_cls.name: str(shim)},
+            "allowed_binaries": [*lab.cfg.agents.allowed_binaries, str(shim)],
+        }
+    )
+    code, status = adapter_cls().execute(cfg, work, archive)
+    assert code == 0 and status == "succeeded"
+    out = json.loads((archive / "stdout.log").read_text())
+    assert out["stdin_len"] == len(payload)
+    assert payload not in out["argv"]
 
 
 def test_stop_poller_skips_redundant_replays_and_tolerates_lock_timeout(

@@ -32,6 +32,10 @@ class CliAdapter:
     def arguments(self, bundle: Path) -> list[str]:
         return [str(bundle)]
 
+    def stdin_path(self, bundle: Path) -> Path | None:
+        """Returns the file path to stream to subprocess stdin, if any."""
+        return None
+
     def execute(
         self, config: AgentsConfig, cwd: Path, archive: Path
     ) -> tuple[int | None, str]:
@@ -41,14 +45,16 @@ class CliAdapter:
             (archive / "stdout.log").touch(exist_ok=False)
             (archive / "stderr.log").write_text(str(exc))
             return None, "failed"
+        bundle = archive / "context.json"
         return launch(
-            [binary, *self.arguments(archive / "context.json")],
+            [binary, *self.arguments(bundle)],
             cwd,
             archive,
             config.timeout_seconds,
             prefixes=config.scrub_prefixes,
             credentials=self.credentials,
             extra={},
+            stdin_path=self.stdin_path(bundle),
         )
 
 
@@ -73,8 +79,10 @@ class ClaudeCodeAdapter(RehearsalCliAdapter):
             "--no-session-persistence",
             "--permission-mode",
             "acceptEdits",
-            bundle.read_text(),
         ]
+
+    def stdin_path(self, bundle: Path) -> Path | None:
+        return bundle
 
 
 class CodexAdapter(RehearsalCliAdapter):
@@ -84,11 +92,15 @@ class CodexAdapter(RehearsalCliAdapter):
     def arguments(self, bundle: Path) -> list[str]:
         return [
             "exec",
+            "--skip-git-repo-check",
             "--sandbox",
             "workspace-write",
             "--ephemeral",
-            bundle.read_text(),
+            "-",
         ]
+
+    def stdin_path(self, bundle: Path) -> Path | None:
+        return bundle
 
 
 class MockAgentAdapter(CliAdapter):
