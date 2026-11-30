@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { LanguageContext, useText, type Language } from "./data/i18n";
 import { WorkflowStudio } from "./components/studio/WorkflowStudio";
-import { AuditCase } from "./components/AuditCase";
+import { AuditCase, AuditHighlight, counterexampleClaimIndex } from "./components/AuditCase";
 import { BentoSection } from "./components/BentoSection";
 import { QuickstartCard } from "./components/QuickstartCard";
 import { Header } from "./components/Header";
@@ -33,6 +33,7 @@ function Intro() {
 export function App() {
   const [lang, change] = useState<Language>("en"),
     [local, setLocal] = useState(false);
+  const [auditClaim, selectAuditClaim] = useState(counterexampleClaimIndex);
   useEffect(() => {
     document.documentElement.lang = lang === "en" ? "en" : "zh-CN";
   }, [lang]);
@@ -42,8 +43,9 @@ export function App() {
       <Header {...{ lang, change, local }} />
       <main id="main" className="wrap">
         <Intro />
+        <AuditHighlight onActivate={() => selectAuditClaim(counterexampleClaimIndex)} />
         <WorkflowStudio {...{ local, setLocal }} />
-        <AuditCase />
+        <AuditCase selected={auditClaim} select={selectAuditClaim} />
         <BentoSection />
         <QuickstartCard />
         <Roadmap />

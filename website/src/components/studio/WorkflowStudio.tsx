@@ -170,8 +170,6 @@ export function WorkflowStudio({ local, setLocal }: Props) {
   }
   function demo() {
     setForum(demoForum);
-    if (email.current) email.current.value = "demo@example.invalid";
-    if (pw.current) pw.current.value = "fixture";
   }
   async function approval(tamper: boolean) {
     const generation = epoch.current,
@@ -233,18 +231,20 @@ export function WorkflowStudio({ local, setLocal }: Props) {
           e.preventDefault();
           if (locked) return;
           if (local) {
-            const a = email.current!.value,
-              b = pw.current!.value;
-            pw.current!.value = email.current!.value = "";
+            const username = email.current,
+              password = pw.current;
+            if (!username || !password) return;
+            const a = username.value,
+              b = password.value;
+            username.value = password.value = "";
             void live.start(forum, a, b);
           } else {
             setForum(demoForum);
-            pw.current!.value = email.current!.value = "";
             send("start");
           }
         }}
       >
-        <div className="fields">
+        <div className={local ? "fields" : "fields sandbox-fields"}>
           <label className="forum">
             {t("OpenReview Forum URL", "OpenReview 论坛链接")}
             <span className="input-line">
@@ -263,28 +263,32 @@ export function WorkflowStudio({ local, setLocal }: Props) {
               )}
             </span>
           </label>
-          <label>
-            {t("OpenReview email", "OpenReview 邮箱")}
-            <input
-              ref={email}
-              type="email"
-              autoComplete="off"
-              placeholder={local ? "name@example.org" : "demo@example.invalid"}
-              required={local}
-              disabled={locked}
-            />
-          </label>
-          <label>
-            {t("Password", "密码")}
-            <input
-              ref={pw}
-              type="password"
-              autoComplete="new-password"
-              placeholder="••••••••"
-              required={local}
-              disabled={locked}
-            />
-          </label>
+          {local && (
+            <>
+              <label>
+                {t("OpenReview email", "OpenReview 邮箱")}
+                <input
+                  ref={email}
+                  type="email"
+                  autoComplete="off"
+                  placeholder="name@example.org"
+                  required
+                  disabled={locked}
+                />
+              </label>
+              <label>
+                {t("Password", "密码")}
+                <input
+                  ref={pw}
+                  type="password"
+                  autoComplete="new-password"
+                  placeholder="••••••••"
+                  required
+                  disabled={locked}
+                />
+              </label>
+            </>
+          )}
         </div>
         <div className="launch-actions">
           <button className="primary" disabled={locked} type="submit">

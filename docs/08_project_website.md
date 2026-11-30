@@ -78,14 +78,13 @@
 
 ### 区块 2：紧凑 Hero + 一体化 Interactive Workflow Studio（首屏核心）
 
-Hero 精简为 3 行高冲击力文案（不超过 180px 高），紧接着直接展开占满视口主体的 **Interactive Workflow Studio**：
+Hero 精简为 3 行文案（不超过 180px 高）；工作台上方突出 Noise2Same 的 BSD68 反例，直接展示论文表 3 的 PSNR 对比，并链接到案例中的对应主张。其后直接展开 **Interactive Workflow Studio**：
 
 #### A. 顶部控制台（Launch & Credentials Bar）
 - **模式切换胶囊**：`Sandbox Demo`（免密试玩，默认） | `Local Live (127.0.0.1)`（检测到本地 Bridge 在线时亮绿可用；离线时点击弹出 1 行启动命令 `python website/bridge/server.py`）。
 - **直观输入条**：
-  - `Forum URL` 输入框（placeholder: `https://openreview.net/forum?id=YOUR_FORUM_ID`，右侧带 `Load Demo` 快捷按钮）
-  - `OpenReview Email` 输入框
-  - `Password` 密码框（带锁图标提示：`Local memory only · Never sent to agents`；Sandbox 模式下可选填或一键用 Demo 凭证占位）
+  - `Forum URL` 输入框（placeholder: `https://openreview.net/forum?id=YOUR_FORUM_ID`；仅沙盒显示 `Load Demo` 快捷按钮）
+  - 仅在已连接本机 Bridge 且启用 `Local Live` 时渲染 `OpenReview Email` 和 `Password`；离开本地实跑时清空，沙盒不渲染凭证框或填充演示凭证。
 - **控制按钮组**：
   - 主按钮：**`▶ Run Workflow`**（运行中变为 `⏸ Running...`）
   - 故障注入下拉/开关：**`⚡ Fault Injection`**（可选：`None (Normal)` / `FI-09 Tamper After Approval` / `FI-07 Edit Sensitive Path` / `FI-10 Leak Credentials`）
@@ -164,6 +163,7 @@ Hero 精简为 3 行高冲击力文案（不超过 180px 高），紧接着直�
 2. **Sandbox 完整可玩验收**（离线、无 Bridge 时）：
    - 点击 `Load Demo` → `▶ Run Workflow` → 自动执行到 **HITL Gate 1** 真实暂停 → 用户点击确认后继续跑完 Protocol Lock / Evidence / Author↔Critic 退修回流 / Audit → 停在 **HITL Gate 2** → 点击 `Tamper 1 Char (FI-09)` 验证红灯拒发，再重置点击 `Sign & Dry-Run` 验证成功生成载荷。
    - 测试 3 种 Fault Injection 开关（`FI-09`、`FI-07`、`FI-10`）均能在画布与日志台中直观体现拦截效果。
+   - 首页首屏可见 BSD68 的两项 PSNR 数值；反例链接打开对应主张，即使之前选过其他主张。默认沙盒、载入示例后以及在静态站点击 `Local Live` 时均不渲染凭证字段；本地 Bridge 模式切换时验证字段显示、移除与清空。
    - 桌面端（1440px）、笔记本（1024px）、移动端（375px）与 `EN / 中文` 切换均零控制台错误、零横向溢出、零文字重叠或孤字断行。
 3. **Local Bridge 安全与功能单测**：
    - 编写针对 `website/bridge/server.py` 的本地单元测试（使用 Mock OpenReview 客户端）：验证仅绑定 `127.0.0.1`、验证同步请求后密码绝不出现在任何落盘文件（`config.yaml` / `events.jsonl` / `raw_reviews/`）或日志中、验证 SSE 事件流与 `dry-run` 正常返回且不存在 live publish 路径。

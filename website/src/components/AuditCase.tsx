@@ -1,5 +1,4 @@
-import { useState } from "react";
-import { ArrowUpRight, CircleAlert, CircleCheck, CircleX, ListChecks } from "lucide-react";
+import { ArrowDown, ArrowUpRight, CircleAlert, CircleCheck, CircleX, ListChecks } from "lucide-react";
 import report from "../data/audit-case.json";
 import { useText, type Pair } from "../data/i18n";
 import { source } from "../data/site";
@@ -33,6 +32,14 @@ const command = [
   '  --results "$CASE/results.yaml" --draft "$CASE/draft.yaml"',
 ].join("\n");
 
+export const counterexampleClaimIndex = Math.max(
+  0,
+  report.claims.findIndex((claim) => claim.verdict === "contradicted"),
+);
+const counterexample = report.claims[counterexampleClaimIndex].checks.find(
+  (check) => check.verdict === "contradicted",
+);
+
 function Status({ verdict }: { verdict: string }) {
   const t = useText();
   const mark = verdicts[verdict as keyof typeof verdicts];
@@ -50,11 +57,41 @@ function publicUrl(provenance: string | null) {
   return provenance?.match(/https:\/\/\S+$/)?.[0];
 }
 
-export function AuditCase() {
+export function AuditHighlight({ onActivate }: { onActivate: () => void }) {
   const t = useText();
-  const [selected, select] = useState(
-    Math.max(0, report.claims.findIndex((claim) => claim.verdict === "contradicted")),
+  if (!counterexample) return null;
+  const { condition, metric, unit, observed, reference, check } = counterexample;
+  return (
+    <section className="audit-highlight" aria-labelledby="audit-highlight-heading">
+      <div>
+        <p className="audit-highlight-kicker">
+          <CircleX size={14} aria-hidden="true" />
+          {t("Public case · Counterexample", "公开案例 · 反例")}
+        </p>
+        <h2 id="audit-highlight-heading">
+          {t(`${check.method} trails on ${condition}`, `${check.method} 在 ${condition} 上落后`)}
+        </h2>
+      </div>
+      <dl className="audit-highlight-values" aria-label={`${metric} (${unit})`}>
+        <div>
+          <dt>{check.method}</dt>
+          <dd>{observed} {unit}</dd>
+        </div>
+        <div>
+          <dt>{check.baseline}</dt>
+          <dd>{reference} {unit}</dd>
+        </div>
+      </dl>
+      <a href="#evidence-audit" className="audit-link" onClick={onActivate}>
+        {t("View counterexample", "查看反例")}
+        <ArrowDown size={15} aria-hidden="true" />
+      </a>
+    </section>
   );
+}
+
+export function AuditCase({ selected, select }: { selected: number; select: (index: number) => void }) {
+  const t = useText();
   const claim = report.claims[selected];
   const firstCheck = claim.checks[0];
   const reviews = report.reviews.filter((review) => claim.review_ids.includes(review.id));

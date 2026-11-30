@@ -362,6 +362,9 @@ h1 {
   grid-template-columns: minmax(220px, 1.8fr) minmax(130px, 1fr) minmax(120px, 1fr);
   gap: 12px;
 }
+.fields.sandbox-fields {
+  grid-template-columns: minmax(0, 1fr);
+}
 .fields label {
   display: flex;
   flex-direction: column;

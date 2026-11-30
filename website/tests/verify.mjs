@@ -41,6 +41,7 @@ let browser,
   playthroughs = 0,
   copies = 0;
 const shots = process.env.SCREENSHOT_DIR;
+const credentials = '.launch input:is([type="email"], [type="password"])';
 if (shots) await mkdir(shots, { recursive: true });
 async function layout(p) {
   const overflow = await p.evaluate(() => document.documentElement.scrollWidth > innerWidth);
@@ -72,6 +73,12 @@ async function consent(p) {
   await p.locator(".inspector .primary").click();
 }
 async function evidenceCase(p, lang, width) {
+  await p.evaluate(() => scrollTo(0, 0));
+  const highlight = p.locator(".audit-highlight");
+  const box = await highlight.boundingBox();
+  assert.ok(box && box.y >= 0 && box.y + box.height <= p.viewportSize().height);
+  assert.match(await highlight.innerText(), /Noise2Same[\s\S]*BSD68[\s\S]*27\.95 dB[\s\S]*28\.20 dB/);
+  const jump = highlight.locator('a[href="#evidence-audit"]');
   const navigation = p.locator('#navigation a[href="#evidence-audit"]');
   const menu = p.locator(".menu");
   if (await menu.isVisible()) {
@@ -85,7 +92,7 @@ async function evidenceCase(p, lang, width) {
   const tabs = section.getByRole("tab");
   assert.equal(await tabs.count(), 3);
   const panel = section.getByRole("tabpanel");
-  await tabs.nth(1).click();
+  assert.equal(await tabs.nth(1).getAttribute("aria-selected"), "true");
   const counterexample = panel.locator("tr[data-verdict=contradicted]");
   assert.match(await counterexample.innerText(), /BSD68[\s\S]*27\.95[\s\S]*28\.20/);
   assert.equal(await panel.locator("tbody tr").count(), 6);
@@ -102,7 +109,10 @@ async function evidenceCase(p, lang, width) {
   assert.match(await command.locator("code").textContent(), /rebuttal draft evidence-audit/);
   assert.match(await section.locator('a[href*="-Paper.pdf"]').getAttribute("href"), /#page=8$/);
   assert.equal(await section.locator('a[href*="-Review.html"]').count(), 1);
-  await tabs.nth(1).click();
+  await jump.click();
+  assert.match(p.url(), /#evidence-audit$/);
+  assert.equal(await tabs.nth(1).getAttribute("aria-selected"), "true");
+  assert.ok(await counterexample.isVisible());
   await layout(p);
   if (shots) await section.screenshot({ path: join(shots, width + "-" + lang + "-audit.png") });
 }
@@ -130,7 +140,14 @@ async function localConsent(agent, width) {
       if (path === "/api/health") return r.fulfill({ json: { ok: true, mode: "local_bridge" } });
       if (path === "/api/sessions")
         return r.fulfill({ json: { ...view, node: 0, next: "sync", session_id: "mock-session" } });
-      if (path === session + "/sync") return r.fulfill({ json: view });
+      if (path === session + "/sync") {
+        assert.deepEqual(r.request().postDataJSON(), {
+          forum_url: "https://openreview.net/forum?id=FixtureOnly",
+          email: "fixture@example.invalid",
+          password: "fixture",
+        });
+        return r.fulfill({ json: view });
+      }
       if (path === session + "/events")
         return r.fulfill({ contentType: "text/event-stream", body: ": fixture\n\n" });
       if (path === session + "/step") {
@@ -151,13 +168,27 @@ async function localConsent(agent, width) {
     });
     const p = await ctx.newPage();
     await p.goto(liveOrigin + "/#local");
-    await p.locator('.modes button[aria-pressed="true"]').filter({ hasText: "Local Live" }).waitFor();
+    const local = p.getByRole("button", { name: "Local Live" });
+    const sandbox = p.getByRole("button", { name: "Sandbox Demo" });
+    const email = p.locator('input[type="email"]');
+    const password = p.locator('input[type="password"]');
+    await password.waitFor();
+    assert.equal(await local.getAttribute("aria-pressed"), "true");
+    await email.fill("discard@example.invalid");
+    await password.fill("discard-me");
+    await sandbox.click();
+    assert.equal(await p.locator(credentials).count(), 0);
+    await local.click();
+    assert.equal(await email.inputValue(), "");
+    assert.equal(await password.inputValue(), "");
     await p.locator('input[type="url"]').fill("https://openreview.net/forum?id=FixtureOnly");
-    await p.locator('input[type="email"]').fill("fixture@example.invalid");
-    await p.locator('input[type="password"]').fill("fixture");
+    await email.fill("fixture@example.invalid");
+    await password.fill("fixture");
     await p.locator(".launch .primary").click();
     const approve = p.getByRole("button", { name: `Authorize ${agent} triage` });
     await approve.waitFor();
+    assert.equal(await email.inputValue(), "");
+    assert.equal(await password.inputValue(), "");
     assert.ok(await approve.isDisabled());
     assert.match(await p.locator(".inspector .warn").innerText(), new RegExp(agent));
     assert.equal(steps, 0);
@@ -206,6 +237,7 @@ try {
     for (const [li, lang] of ["en", "zh-CN"].entries()) {
       await p.locator(".lang button").nth(li).click();
       assert.equal(await p.locator("html").getAttribute("lang"), lang);
+      assert.equal(await p.locator(credentials).count(), 0);
       await layout(p);
       const tiles = p.locator(".tile:visible");
       assert.equal(await tiles.count(), 8);
@@ -216,6 +248,7 @@ try {
       await evidenceCase(p, lang, w);
       await p.locator(".modes button").last().click();
       assert.ok(await p.locator(".bridge-hint").isVisible());
+      assert.equal(await p.locator(credentials).count(), 0);
       await p.locator(".modes button").last().click();
       for (let n = 0; n < 8; n++) {
         await tiles.nth(n).click();
@@ -244,6 +277,7 @@ try {
       }
       await p.locator(".input-line button").click();
       assert.match(await p.locator('input[type="url"]').inputValue(), /OFFLINE-DEMO/);
+      assert.equal(await p.locator(credentials).count(), 0);
       await p.locator(".launch .primary").click();
       await phase(p, "gate1");
       const first = p.locator(".checkrow input").first();

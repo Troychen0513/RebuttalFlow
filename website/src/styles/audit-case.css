@@ -1,3 +1,50 @@
+.audit-highlight {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  margin-bottom: 16px;
+  padding: 10px 15px;
+  border-block: 1px solid var(--block-border);
+  border-inline-start: 3px solid var(--status-block);
+  background: var(--block-bg);
+}
+.audit-highlight-kicker {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: #9f1239;
+  font-size: 12px;
+  font-weight: 650;
+}
+.audit-highlight h2 {
+  color: var(--text-primary);
+  font-size: 17px;
+  font-weight: 700;
+}
+.audit-highlight-values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin: 0;
+}
+.audit-highlight-values dt {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.audit-highlight-values dd {
+  margin: 0;
+  color: var(--text-primary);
+  font: 650 14px/1.4 var(--mono);
+}
+.audit-highlight-values div + div {
+  padding-inline-start: 18px;
+  border-inline-start: 1px solid var(--block-border);
+}
+.audit-highlight .audit-link {
+  min-height: 28px;
+}
 .audit-case {
   border-top: 1px solid var(--border-strong);
   padding-top: 24px;
@@ -165,6 +212,10 @@
   }
 }
 @media (max-width: 450px) {
+  .audit-highlight {
+    gap: 6px 16px;
+    padding: 8px 10px;
+  }
   .audit-case .tabs button,
   .audit-case-table th,
   .audit-case-table td {
