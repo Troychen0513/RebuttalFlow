@@ -308,3 +308,28 @@ def test_resource_refusal_keeps_fifo_and_can_stop(lab, change):
         and run.status == "succeeded"
     )
     assert run.run_id in (lab.path / "reports/morning_digest.md").read_text()
+
+
+def test_stop_poller_skips_redundant_replays_and_tolerates_lock_timeout(
+    lab, monkeypatch
+):
+    flow, u = lab.flow, lab.user
+    lab.agent("Path('experiment.py').write_text('import time; time.sleep(0.45)\\n')")
+    t = lab.approve("T1", gpu_count=0)
+    flow.dispatch(t, u)
+
+    calls = 0
+    original = flow.stop_requested
+
+    def spy(key: str) -> bool:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise StateError("lock_timeout", ".lock", "busy", "retry", 3)
+        return original(key)
+
+    monkeypatch.setattr(flow, "stop_requested", spy)
+    run = flow.run(flow.tasks.get("T1"), u)
+    assert run.status == "succeeded"
+    # First poll hits lock_timeout; second caches the log stat for subsequent ticks.
+    assert calls == 2
