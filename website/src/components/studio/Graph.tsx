@@ -30,16 +30,24 @@ import { useReactFlow } from "@xyflow/react";
 import { useText } from "../../data/i18n";
 import { nodes } from "../../data/engine";
 
-export const icons = [
-  Cable,
-  ListFilter,
-  ShieldCheck,
-  LockKeyhole,
-  ChartNoAxesColumn,
-  Repeat2,
-  ListChecks,
-  Fingerprint,
-];
+const badges = [
+  [Cable, "core"],
+  [ListFilter, "agent"],
+  [ShieldCheck, "gate"],
+  [LockKeyhole, "core"],
+  [ChartNoAxesColumn, "pass"],
+  [Repeat2, "agent"],
+  [ListChecks, "pass"],
+  [Fingerprint, "block"],
+] as const;
+export function NodeIcon({ index }: { index: number }) {
+  const [Icon, role] = badges[index];
+  return (
+    <span className="node-icon" data-kind={role}>
+      <Icon size={18} aria-hidden="true" />
+    </span>
+  );
+}
 type Tile = {
   index: number;
   selected: boolean;
@@ -52,7 +60,6 @@ type Tile = {
 function TileBody({ index: i, selected, active, complete, blocked, paused, pick }: Tile) {
   const t = useText(),
     n = nodes[i],
-    Icon = icons[i],
     state = blocked
       ? "blocked"
       : paused
@@ -72,9 +79,7 @@ function TileBody({ index: i, selected, active, complete, blocked, paused, pick 
       aria-current={active ? "step" : undefined}
     >
       <span className="tile-top">
-        <span className="node-icon">
-          <Icon size={19} />
-        </span>
+        <NodeIcon index={i} />
         <code>{String(i + 1).padStart(2, "0")}</code>
         <span className="node-signal" aria-hidden="true">
           {blocked ? (
@@ -202,17 +207,17 @@ export function Graph(p: Props) {
     ...Array.from({ length: 7 }, (_, i) => {
       const entering = !p.done && i + 1 === p.active && tiles[i].complete;
       const color = entering
-        ? "#22d3ee"
+        ? "#2563eb"
         : tiles[i].complete && tiles[i + 1].complete
           ? "#10b981"
-          : "rgba(255,255,255,0.16)";
+          : "#94a3b8";
       return {
         id: "e" + i,
         source: String(i),
         target: String(i + 1),
         type: "smoothstep",
         animated: p.moving && entering,
-        style: { stroke: entering ? "url(#wire)" : color, strokeWidth: 2 },
+        style: { stroke: color, strokeWidth: 2 },
         markerEnd: { type: MarkerType.ArrowClosed, color, width: 14, height: 14 },
       };
     }),
@@ -224,10 +229,10 @@ export function Graph(p: Props) {
       targetHandle: "revision",
       type: "return",
       animated: p.loop,
-      style: { stroke: p.loop ? "#f59e0b" : "rgba(255,255,255,0.16)", strokeWidth: 2 },
+      style: { stroke: p.loop ? "#f59e0b" : "#8b5cf6", strokeWidth: 2 },
       markerEnd: {
         type: MarkerType.ArrowClosed,
-        color: p.loop ? "#f59e0b" : "rgba(255,255,255,0.16)",
+        color: p.loop ? "#f59e0b" : "#8b5cf6",
       },
     },
   ];
@@ -257,18 +262,10 @@ export function Graph(p: Props) {
             fitViewOptions={{ padding: 0.14 }}
             minZoom={0.35}
             maxZoom={2}
-            colorMode="dark"
+            colorMode="light"
             proOptions={{ hideAttribution: false }}
           >
-            <svg width="0" height="0">
-              <defs>
-                <linearGradient id="wire" gradientUnits="userSpaceOnUse" x1="0" x2="760">
-                  <stop stopColor="#6366f1" />
-                  <stop offset="1" stopColor="#22d3ee" />
-                </linearGradient>
-              </defs>
-            </svg>
-            <Background color="rgba(255,255,255,0.08)" gap={16} size={1} />
+            <Background color="#CBD5E1" gap={18} size={1.25} />
           </ReactFlow>
           <Zoom />
         </ReactFlowProvider>

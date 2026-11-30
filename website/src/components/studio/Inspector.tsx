@@ -3,7 +3,7 @@ import { Braces, Check, Fingerprint, LockKeyhole, ShieldAlert } from "lucide-rea
 import { useText } from "../../data/i18n";
 import { audit, disclaimer, issues } from "../../data/trace";
 import { nodes, type State } from "../../data/engine";
-import { icons } from "./Graph";
+import { NodeIcon } from "./Graph";
 
 export function Inspector({
   node,
@@ -26,7 +26,6 @@ export function Inspector({
     [q, setQ] = useState(0),
     [draft, setDraft] = useState<number | null>(null);
   const i = issues[q],
-    Icon = icons[node],
     phase = state.phase;
   const version = draft ?? (["author_v1", "revise"].includes(phase) ? 0 : 1);
   const before = i.excerpts[0],
@@ -56,9 +55,7 @@ export function Inspector({
       </div>
       <div className="inspect-scroll" key={node}>
         <div className="inspect-id">
-          <span className="node-icon">
-            <Icon size={19} />
-          </span>
+          <NodeIcon index={node} />
           <code>{nodes[node].file}</code>
         </div>
         <h3>{t(...nodes[node].title)}</h3>

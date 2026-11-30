@@ -45,9 +45,9 @@ export function Diagram({ compact = false }: { compact?: boolean }) {
         y={y}
         width={width}
         height={lane}
-        rx="2"
-        fill={special ? "#212039" : "#14161f"}
-        stroke={special ? "var(--accent-primary)" : "#393943"}
+        rx="5"
+        fill={special ? "var(--accent-soft)" : "var(--bg-surface)"}
+        stroke={special ? "#93c5fd" : "var(--border-strong)"}
       />
       <text x={x + width / 2} y={y + 20} textAnchor="middle">
         {label}
@@ -81,12 +81,12 @@ export function Diagram({ compact = false }: { compact?: boolean }) {
           >
             <path
               d="M0 0L8 4L0 8Z"
-              fill={kind === "normal" ? "var(--text-secondary)" : "var(--status-block)"}
+              fill={kind === "normal" ? "var(--text-muted)" : "var(--status-block)"}
             />
           </marker>
         ))}
       </defs>
-      <g fill="none" stroke="var(--text-secondary)" strokeWidth="1.5">
+      <g fill="none" stroke="var(--text-muted)" strokeWidth="1.5">
         {edges.map((d) => (
           <path key={d} d={d} markerEnd={`url(#${arrow}normal)`} />
         ))}
@@ -144,11 +144,19 @@ export function Diagram({ compact = false }: { compact?: boolean }) {
         width={w - pub - 3}
         height={compact ? 98 : 92}
         rx="3"
-        fill="#26151c"
+        fill="var(--block-bg)"
         stroke="var(--status-block)"
         strokeDasharray="5 4"
       />
-      <text x={(w + pub) / 2} y={ys[2] + 30} textAnchor="middle" fill="#fda4af">
+      <rect
+        x={(w + pub) / 2 - 49}
+        y={ys[2] + 12}
+        width="98"
+        height="24"
+        rx="5"
+        fill="var(--bg-surface)"
+      />
+      <text x={(w + pub) / 2} y={ys[2] + 30} textAnchor="middle" fill="var(--status-block)">
         publisher/
       </text>
       <text className="diagram-note" x={(w + pub) / 2} y={ys[2] + 55} textAnchor="middle">
