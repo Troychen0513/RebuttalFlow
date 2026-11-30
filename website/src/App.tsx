@@ -1,35 +1,49 @@
 import { useEffect, useState } from "react";
-import { LanguageContext, type Language } from "./data/i18n";
+import { LanguageContext, useText, type Language } from "./data/i18n";
+import { WorkflowStudio } from "./components/studio/WorkflowStudio";
+import { BentoSection } from "./components/BentoSection";
+import { QuickstartCard } from "./components/QuickstartCard";
 import { Header } from "./components/Header";
-import { Hero } from "./components/Hero";
-import { TraceInspector } from "./components/TraceInspector";
-import { GuardrailSimulator } from "./components/GuardrailSimulator";
-import { ArchitectureSection } from "./components/ArchitectureSection";
-import { QuickstartTabs } from "./components/QuickstartTabs";
-import { Roadmap } from "./components/Roadmap";
 import { Footer } from "./components/Footer";
-
+import { Roadmap } from "./components/Roadmap";
+import { GitBranch } from "lucide-react";
+function Intro() {
+  const t = useText();
+  return (
+    <div className="intro">
+      <div>
+        <div className="breadcrumb">
+          <GitBranch size={14} /> RebuttalFlow <span>/</span> {t("Playground", "演练场")}
+        </div>
+        <h1>{t("Workflow Studio", "工作流 Studio")}</h1>
+        <p>
+          {t(
+            "Trace a review from intake to a hash-bound reply, one human gate at a time.",
+            "从审稿接入到哈希绑定的回复，逐步核对每个需要人工确认的环节。",
+          )}
+        </p>
+      </div>
+      <span className="studio-badge">
+        <i /> {t("Interactive workspace", "交互工作区")}
+      </span>
+    </div>
+  );
+}
 export function App() {
-  const [lang, setLang] = useState<Language>("en");
-  const [question, setQuestion] = useState(0);
-  const [stage, setStage] = useState(0);
+  const [lang, change] = useState<Language>("en"),
+    [local, setLocal] = useState(false);
   useEffect(() => {
-    document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
+    document.documentElement.lang = lang === "en" ? "en" : "zh-CN";
   }, [lang]);
   return (
     <LanguageContext.Provider value={lang}>
-      <Header lang={lang} change={setLang} />
-      <main id="main">
-        <Hero
-          inspectEvidence={() => {
-            setQuestion(0);
-            setStage(2);
-          }}
-        />
-        <TraceInspector {...{ question, setQuestion, stage, setStage }} />
-        <GuardrailSimulator />
-        <ArchitectureSection />
-        <QuickstartTabs />
+      <div id="top" />
+      <Header {...{ lang, change, local }} />
+      <main id="main" className="wrap">
+        <Intro />
+        <WorkflowStudio {...{ local, setLocal }} />
+        <BentoSection />
+        <QuickstartCard />
         <Roadmap />
       </main>
       <Footer />

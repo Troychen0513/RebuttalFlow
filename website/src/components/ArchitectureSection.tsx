@@ -1,7 +1,6 @@
 import { useText } from "../data/i18n";
-import { SectionHead } from "./Controls";
 
-function Diagram({ compact = false }: { compact?: boolean }) {
+export function Diagram({ compact = false }: { compact?: boolean }) {
   const t = useText();
   const w = compact ? 340 : 920,
     h = compact ? 514 : 403;
@@ -47,8 +46,8 @@ function Diagram({ compact = false }: { compact?: boolean }) {
         width={width}
         height={lane}
         rx="2"
-        fill={special ? "#edf3ff" : "white"}
-        stroke={special ? "#7799dc" : "#b9c6d4"}
+        fill={special ? "#18273b" : "#131b29"}
+        stroke={special ? "#3d6390" : "#394559"}
       />
       <text x={x + width / 2} y={y + 20} textAnchor="middle">
         {label}
@@ -80,7 +79,7 @@ function Diagram({ compact = false }: { compact?: boolean }) {
             markerHeight="6"
             orient="auto"
           >
-            <path d="M0 0L8 4L0 8Z" fill={kind === "normal" ? "#6f8aa8" : "#b91c1c"} />
+            <path d="M0 0L8 4L0 8Z" fill={kind === "normal" ? "#6f8aa8" : "#ef666c"} />
           </marker>
         ))}
       </defs>
@@ -101,7 +100,7 @@ function Diagram({ compact = false }: { compact?: boolean }) {
       <path
         d={`M${core + 3} ${ys[0] + lane / 2}H${(w + pub) / 2}V${ys[2]}`}
         fill="none"
-        stroke="#b91c1c"
+        stroke="#ef666c"
         strokeDasharray="5 4"
         markerEnd={`url(#${arrow}isolation)`}
       />
@@ -142,11 +141,11 @@ function Diagram({ compact = false }: { compact?: boolean }) {
         width={w - pub - 3}
         height={compact ? 98 : 92}
         rx="3"
-        fill="#fff8f7"
-        stroke="#b91c1c"
+        fill="#251921"
+        stroke="#ef666c"
         strokeDasharray="5 4"
       />
-      <text x={(w + pub) / 2} y={ys[2] + 30} textAnchor="middle" fill="#b91c1c">
+      <text x={(w + pub) / 2} y={ys[2] + 30} textAnchor="middle" fill="#ef666c">
         publisher/
       </text>
       <text className="diagram-note" x={(w + pub) / 2} y={ys[2] + 55} textAnchor="middle">
@@ -160,101 +159,5 @@ function Diagram({ compact = false }: { compact?: boolean }) {
         </tspan>
       </text>
     </svg>
-  );
-}
-
-export function ArchitectureSection() {
-  const t = useText();
-  return (
-    <section className="band tinted" id="architecture">
-      <div className="wrap">
-        <SectionHead
-          title={t("Architecture", "架构")}
-          text={t(
-            "Agents propose changes. The Python controller decides what becomes state.",
-            "Agent 提议变更，由 Python Controller 裁决哪些变更可以写入状态。",
-          )}
-        />
-        <div className="columns principles">
-          <article>
-            <h3>{t("Not a coding agent", "不是 Coding Agent")}</h3>
-            <p>
-              {t(
-                "No embedded LLM SDK, chat loop, or model-owned state. Reasoning runs in an external process.",
-                "不内嵌 LLM SDK、对话循环或由模型掌控的状态。推理在外部进程运行。",
-              )}
-            </p>
-          </article>
-          <article>
-            <h3>{t("Not a prompt pack", "不是提示词集合")}</h3>
-            <p>
-              {t(
-                "State machines, locks, budgets, and path guards enforce the contract even when a worker ignores its instructions.",
-                "状态机、协议锁、预算和路径守卫强制执行契约，不依赖 Worker 自觉遵守指令。",
-              )}
-            </p>
-          </article>
-          <article>
-            <h3>{t("External orchestration", "外部编排框架")}</h3>
-            <p>
-              {t(
-                "Claude Code, Codex, Mock, and Manual share a dispatch contract. The design reserves 12 controlled MCP tools; they are not a shipped interface.",
-                "Claude Code、Codex、Mock 和 Manual 共用派发契约。设计中预留了 12 个受控 MCP 工具，尚未交付。",
-              )}
-            </p>
-          </article>
-        </div>
-        <figure className="arch">
-          <figcaption>
-            {t("Package boundaries", "包依赖边界")}
-            <code>Layer 0–5</code>
-          </figcaption>
-          <Diagram />
-          <Diagram compact />
-          <p>
-            {t(
-              "The outer review-and-response loop shares tasks and evidence with the inner experiment loop through the controller. Adapters launch workers. Only the controller commits events.jsonl and atomic snapshots; the orchestrator cannot import the publisher.",
-              "审稿回复外环和实验证据内环通过 Controller 交接任务和证据。适配器启动 Worker。只有 Controller 提交 events.jsonl 及原子快照；编排器不能导入发布器。",
-            )}
-          </p>
-        </figure>
-        <div
-          className="judgments"
-          role="table"
-          aria-label={t("Three independent judgments", "三层独立判断")}
-        >
-          <div className="columns" role="row">
-            {[
-              [
-                t("Execution validity", "执行有效性"),
-                t(
-                  "A process can exit 0 with a missing seed.",
-                  "进程可以以 0 退出，却漏掉一个种子。",
-                ),
-              ],
-              [
-                t("Evidence validity", "证据有效性"),
-                t(
-                  "A complete paired grid can still reverse the expected ranking.",
-                  "完整的配对数据也可能推翻预期排序。",
-                ),
-              ],
-              [
-                t("Claim support", "主张支持度"),
-                t(
-                  "An ordered-pair win does not support an unordered-pair claim.",
-                  "有序对上的胜出不能证实无序对上的主张。",
-                ),
-              ],
-            ].map(([a, b]) => (
-              <div role="cell" key={a}>
-                <h4>{a}</h4>
-                <p>{b}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-    </section>
   );
 }

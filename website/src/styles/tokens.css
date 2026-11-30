@@ -1,18 +1,18 @@
 :root {
-  --paper: #f8f9fa;
-  --sheet: #ffffff;
-  --ink: #0f172a;
-  --ink-muted: #475569;
-  --rule: #dce2e8;
-  --rev-blue: #1d4ed8;
-  --verified: #0f766e;
-  --gate-amber: #b45309;
-  --guard-red: #b91c1c;
-  --terminal-bg: #0d1117;
-  --blue-tint: #eef3ff;
-  --serif: "Newsreader Variable", Georgia, "Songti SC", serif;
-  --sans: "IBM Plex Sans", "PingFang SC", system-ui, sans-serif;
-  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
-  --gutter: 42px;
-  --section-gap: 64px;
+  color-scheme: dark;
+  --bg-canvas: #090b10;
+  --bg-surface: #111622;
+  --bg-elevated: #171e2e;
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-active: rgba(59, 130, 246, 0.55);
+  --text-primary: #f1f5f9;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+  --accent-blue: #3b82f6;
+  --accent-cyan: #06b6d4;
+  --status-pass: #10b981;
+  --status-gate: #f59e0b;
+  --status-block: #ef4444;
+  --sans: "Plus Jakarta Sans Variable", "PingFang SC", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, monospace;
 }

@@ -11,7 +11,15 @@ export function Brand() {
     </a>
   );
 }
-export function Header({ lang, change }: { lang: Language; change: (lang: Language) => void }) {
+export function Header({
+  lang,
+  change,
+  local,
+}: {
+  lang: Language;
+  change: (lang: Language) => void;
+  local: boolean;
+}) {
   const t = useText(),
     [menu, setMenu] = useState(false);
   return (
@@ -20,7 +28,10 @@ export function Header({ lang, change }: { lang: Language; change: (lang: Langua
         {t("Skip to content", "跳至正文")}
       </a>
       <div className="wrap header-inner">
-        <Brand />
+        <div className="wordmark">
+          <Brand />
+          <code>v0.1</code>
+        </div>
         <nav
           id="navigation"
           aria-label={t("Main navigation", "主导航")}
@@ -33,6 +44,10 @@ export function Header({ lang, change }: { lang: Language; change: (lang: Langua
           ))}
         </nav>
         <div className="head-actions">
+          <span className="connection">
+            <i />
+            {local ? t("Local Live", "本地实跑") : t("Sandbox", "沙盒")}
+          </span>
           <div className="lang" role="group" aria-label={t("Language", "语言")}>
             <button lang="en" aria-pressed={lang === "en"} onClick={() => change("en")}>
               EN

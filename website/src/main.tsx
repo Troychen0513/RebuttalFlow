@@ -1,8 +1,6 @@
 import { createRoot } from "react-dom/client";
-import "@fontsource-variable/newsreader/standard.css";
-import "@fontsource/ibm-plex-sans/latin-400.css";
-import "@fontsource/ibm-plex-sans/latin-500.css";
-import "@fontsource/ibm-plex-sans/latin-600.css";
+import "@fontsource-variable/plus-jakarta-sans/index.css";
+import "@xyflow/react/dist/style.css";
 import "@fontsource/jetbrains-mono/latin-400.css";
 import "./styles/tokens.css";
 import "./styles/global.css";

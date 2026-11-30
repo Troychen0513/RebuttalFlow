@@ -38,267 +38,184 @@ const origin = "http://127.0.0.1:" + server.address().port;
 const errors = [],
   external = [];
 let browser,
-  traceStates = 0,
+  playthroughs = 0,
   copies = 0;
 const shots = process.env.SCREENSHOT_DIR;
 if (shots) await mkdir(shots, { recursive: true });
-
-async function layout(page, label) {
-  const overflow = await page.evaluate(() => ({
-    page: document.documentElement.scrollWidth > innerWidth,
-    elements: [...document.querySelectorAll("main *")]
-      .filter((el) => {
-        const r = el.getBoundingClientRect();
-        return r.width > 0 && (r.right > innerWidth + 1 || r.left < -1);
-      })
-      .map((el) => el.tagName + "." + el.className)
-      .slice(0, 4),
-  }));
-  assert.deepEqual(overflow, { page: false, elements: [] }, label);
-}
-async function copyCommands(page, parent) {
-  for (const command of await parent.locator(".command").all()) {
-    await command.locator("button").click();
-    assert.equal(
-      await page.evaluate(() => navigator.clipboard.readText()),
-      await command.locator("code").textContent(),
-    );
-    copies++;
-  }
-}
-async function checkTypography(page, lang) {
-  const collisions = await page.locator(".plot > svg text").evaluateAll((nodes) =>
-    nodes.flatMap((a, i) =>
-      nodes
-        .slice(i + 1)
-        .filter((b) => {
-          const p = a.getBoundingClientRect(),
-            q = b.getBoundingClientRect();
-          return (
-            p.left < q.right + 2 &&
-            p.right + 2 > q.left &&
-            p.top < q.bottom + 2 &&
-            p.bottom + 2 > q.top
-          );
-        })
-        .map((b) => [a.textContent, b.textContent]),
-    ),
-  );
-  assert.deepEqual(collisions, [], "chart labels need clearance");
-  if (lang === "zh") {
-    const lines = await page.locator(".deck").evaluate((el) => {
-      const node = el.firstChild,
-        range = document.createRange(),
-        lines = [];
-      for (let i = 0; i < node.length; i++) {
-        range.setStart(node, i);
-        range.setEnd(node, i + 1);
-        const y = range.getBoundingClientRect().bottom;
-        if (
-          !lines.length ||
-          Math.abs(lines.at(-1).y - y) > parseFloat(getComputedStyle(el).lineHeight) / 2
-        )
-          lines.push({ y, text: "" });
-        lines.at(-1).text += node.textContent[i];
-      }
-      return lines.map((l) => l.text.trim());
-    });
+async function layout(p) {
+  const overflow = await p.evaluate(() => document.documentElement.scrollWidth > innerWidth);
+  assert.equal(overflow, false, "horizontal overflow");
+  for (const el of await p
+    .locator(".tile:visible strong,.tile:visible >code,.workspace-head h2")
+    .all()) {
     assert.ok(
-      lines.every((line) => line.length > 2),
-      "Chinese deck orphan: " + JSON.stringify(lines),
+      await el.evaluate(
+        (e) => e.scrollWidth <= e.clientWidth + 1 || getComputedStyle(e).display === "inline",
+      ),
+      "node label clipped",
     );
   }
+}
+async function phase(p, name) {
+  await p.waitForFunction(
+    (n) => document.querySelector(".status-line code")?.textContent === n,
+    name,
+    { timeout: 12500 },
+  );
+}
+async function consent(p) {
+  await phase(p, "gate1");
+  const checks = p.locator(".checkrow input");
+  assert.equal(await checks.count(), 3);
+  assert.ok(await p.locator(".inspector .primary").isDisabled());
+  for (const c of await checks.all()) await c.check();
+  await p.locator(".inspector .primary").click();
 }
 try {
   browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || undefined });
-  for (const [width, height] of [
+  for (const [w, h] of [
     [1440, 900],
     [1024, 768],
     [375, 812],
   ]) {
     const ctx = await browser.newContext({
-      viewport: { width, height },
+      viewport: { width: w, height: h },
       permissions: ["clipboard-read", "clipboard-write"],
       reducedMotion: "reduce",
     });
-    await ctx.route("**/*", (route) => {
-      if (new URL(route.request().url()).origin !== origin) {
-        external.push(route.request().url());
-        return route.abort();
+    await ctx.route("**/*", (r) => {
+      if (new URL(r.request().url()).origin !== origin) {
+        external.push(r.request().url());
+        return r.abort();
       }
-      return route.continue();
+      return r.continue();
     });
-    const page = await ctx.newPage();
-    page.on("console", (m) => {
+    const p = await ctx.newPage();
+    p.on("console", (m) => {
       if (m.type() === "error") errors.push(m.text());
     });
-    page.on("pageerror", (e) => errors.push(e.message));
-    page.on("response", (r) => {
+    p.on("pageerror", (e) => errors.push(e.message));
+    p.on("response", (r) => {
       if (r.status() >= 400) errors.push(r.status() + " " + r.url());
     });
-    await page.goto(origin + prefix);
-    await page.evaluate(() => document.fonts.ready);
-    assert.equal(await page.locator("html").getAttribute("lang"), "en");
-    if (shots) await page.screenshot({ path: join(shots, width + "-hero.png") });
-    await page.keyboard.press("Tab");
-    assert.equal(await page.locator(":focus").getAttribute("href"), "#main");
-    assert.ok(
-      await page.locator(":focus").evaluate((el) => getComputedStyle(el).outlineStyle !== "none"),
-    );
-    if (width === 375) {
-      await page.locator(".menu").click();
-      await page.locator("nav a[href='#trace']").click();
-      assert.equal(await page.locator(".menu").getAttribute("aria-expanded"), "false");
-    }
-    for (const lang of ["en", "zh"]) {
-      await page
-        .locator(".lang button")
-        .nth(lang === "en" ? 0 : 1)
-        .click();
-      assert.equal(await page.locator("html").getAttribute("lang"), lang === "en" ? "en" : "zh-CN");
-      assert.equal(
-        await page.locator("#trace h2").innerText(),
-        lang === "en" ? "Trace inspector" : "演练轨迹检查器",
-      );
-      await copyCommands(page, page.locator(".hero"));
-      await checkTypography(page, lang);
+    await p.goto(origin + prefix);
+    await p.evaluate(() => document.fonts.ready);
+    await p.keyboard.press("Tab");
+    assert.equal(await p.locator(":focus").getAttribute("href"), "#main");
+    for (const [li, lang] of ["en", "zh-CN"].entries()) {
+      await p.locator(".lang button").nth(li).click();
+      assert.equal(await p.locator("html").getAttribute("lang"), lang);
+      await layout(p);
+      const tiles = p.locator(".tile:visible");
+      assert.equal(await tiles.count(), 8);
       if (shots) {
-        await page.evaluate(() => scrollTo(0, 0));
-        await page.screenshot({ path: join(shots, width + "-hero-" + lang + ".png") });
+        await p.evaluate(() => scrollTo(0, 0));
+        await p.screenshot({ path: join(shots, w + "-" + lang + ".png") });
       }
-      const diagram = page.locator(".arch svg:visible");
-      assert.equal(await diagram.locator("path:not(defs path):not([marker-end])").count(), 0);
-      assert.equal(await diagram.locator(".models-edge[stroke-dasharray][marker-end]").count(), 1);
-      assert.ok(await diagram.locator(".publisher-note").isVisible());
-      assert.equal(await page.locator(".roadmap li p:visible").count(), 3);
-      await page.locator("#issues-tab-2").click();
-      await page.locator(".plot-link").click();
-      assert.equal(new URL(page.url()).hash, "#trace");
-      assert.equal(await page.locator("#issues-tab-0").getAttribute("aria-selected"), "true");
-      assert.equal(await page.locator("#stages-tab-2").getAttribute("aria-selected"), "true");
-      const prev = page.locator(".trace-nav button").first(),
-        next = page.locator(".trace-nav button").last();
-      await page.locator("#stages-tab-0").click();
-      assert.ok(await prev.isDisabled());
-      for (let s = 1; s <= 5; s++) {
-        await next.click();
-        assert.equal(
-          await page.locator("#stages-panel").getAttribute("aria-labelledby"),
-          "stages-tab-" + s,
-        );
+      await p.locator(".modes button").last().click();
+      assert.ok(await p.locator(".bridge-hint").isVisible());
+      await p.locator(".modes button").last().click();
+      for (let n = 0; n < 8; n++) {
+        await tiles.nth(n).click();
+        assert.equal(await tiles.nth(n).getAttribute("aria-pressed"), "true");
+        await layout(p);
       }
-      assert.ok(await next.isDisabled());
-      for (let s = 4; s >= 0; s--) {
-        await prev.click();
-        assert.equal(
-          await page.locator("#stages-panel").getAttribute("aria-labelledby"),
-          "stages-tab-" + s,
-        );
+      await tiles.nth(4).click();
+      for (const [j, item] of data.issues.entries()) {
+        await p.locator(".issue-select select").selectOption(String(j));
+        assert.ok((await p.locator(".bars").textContent()).includes(item.conditions[0]));
       }
-      for (const [q, i] of data.issues.entries()) {
-        await page.locator("#issues-tab-" + q).click();
-        for (let s = 0; s < 6; s++) {
-          await page.locator("#stages-tab-" + s).click();
-          const panel = page.locator("#stages-panel");
-          assert.equal(await panel.getAttribute("aria-labelledby"), "stages-tab-" + s);
-          assert.equal(
-            await page.locator("#stages-tab-" + s).getAttribute("aria-selected"),
-            "true",
-          );
-          const expected = [
-            i.quote,
-            i.run.protocol_hash,
-            i.run.evidence,
-            i.block + " · critiques.json",
-            "version_sync_linter",
-            i.dry.content_hash,
-          ][s];
-          assert.ok((await panel.textContent()).includes(expected), expected);
-          if (s === 2) {
-            assert.equal(await panel.locator("tbody tr").count(), i.arms.length);
-            await panel.locator("summary").click();
-            assert.deepEqual(JSON.parse(await panel.locator("details pre").textContent()), i.run);
-            await panel.locator("summary").click();
-          }
-          if (s === 3)
-            for (const v of [0, 1]) {
-              await page.locator("#versions-tab-" + v).click();
-              assert.equal(await panel.locator(".diff p").textContent(), i.excerpts[v]);
-              assert.ok((await panel.textContent()).includes(i.critiques[v].feedback));
-            }
-          if (s === 5) {
-            await panel.locator("summary").click();
-            assert.deepEqual(
-              JSON.parse(await panel.locator("details pre").textContent()),
-              i.dry.payload,
-            );
-            await copyCommands(page, panel);
-          }
-          await layout(page, [width, lang, q, s].join("/"));
-          traceStates++;
-        }
-      }
-      for (const [f, signal] of [
-        "approval_blocked",
-        "rejected_by_guard",
-        "env_scrubbed",
-      ].entries()) {
-        await page.locator("#faults-tab-" + f).click();
-        const d = JSON.parse(await page.locator(".diagnostic pre").textContent());
-        assert.equal((f === 2 ? d.result : d.error).code, signal);
-        assert.equal(d.exit_code, f === 2 ? 0 : 5);
-        assert.ok(d.action && d.outcome);
-        if (shots && f === 1)
-          await page
-            .locator("#faults-panel")
-            .screenshot({ path: join(shots, width + "-fault-" + lang + ".png") });
-        await layout(page, "fault " + f);
-      }
-      for (let m = 0; m < 3; m++) {
-        await page.locator("#modes-tab-" + m).click();
-        await copyCommands(page, page.locator("#modes-panel"));
-        const right = await page
-          .locator("#modes-panel .command")
-          .evaluateAll((nodes) => nodes.map((el) => el.getBoundingClientRect().right));
-        assert.ok(Math.max(...right) - Math.min(...right) <= 1, "command blocks should align");
-        await layout(page, "mode " + m);
-      }
-      for (const [id, key] of [
-        ["issues", "ArrowRight"],
-        ["stages", "ArrowDown"],
-        ["modes", "ArrowRight"],
-      ]) {
-        await page.locator("#" + id + "-tab-0").focus();
-        await page.keyboard.press(key);
-        assert.equal(await page.locator(":focus").getAttribute("id"), id + "-tab-1");
-        assert.equal(await page.locator(":focus").getAttribute("aria-selected"), "true");
+      await tiles.nth(5).click();
+      await p.locator(".issue-select select").selectOption("0");
+      for (const v of [0, 1]) {
+        await p.locator(".inspector .seg button").nth(v).click();
         assert.ok(
-          await page
-            .locator(":focus")
-            .evaluate(
-              (el) => el.matches(":focus-visible") && getComputedStyle(el).outlineWidth === "3px",
-            ),
+          (await p.locator(".inspector pre").textContent()).includes(
+            data.issues[0].critiques[v].feedback,
+          ),
         );
+      }
+      if (w !== 375) {
+        assert.equal(await p.locator(".react-flow__edge-path").count(), 8);
+        await p.locator(".zoom button").first().click();
+        await p.locator(".zoom button").last().click();
+      }
+      await p.locator(".input-line button").click();
+      assert.match(await p.locator('input[type="url"]').inputValue(), /OFFLINE-DEMO/);
+      await p.locator(".launch .primary").click();
+      await phase(p, "gate1");
+      const first = p.locator(".checkrow input").first();
+      await first.check();
+      await p
+        .locator(".lang button")
+        .nth(1 - li)
+        .click();
+      assert.ok(await first.isChecked());
+      await phase(p, "gate1");
+      await p.locator(".lang button").nth(li).click();
+      await first.uncheck();
+      await consent(p);
+      await phase(p, "gate2");
+      const log = await p.locator(".console-lines").innerText();
+      for (const verdict of ["author_v1", "revise", "author_v2", "accept"])
+        assert.ok(log.includes(verdict));
+      await p.locator(".inspector .minor").click();
+      await phase(p, "tampered");
+      const changed = await p.locator(".danger .hash").textContent();
+      assert.notEqual(changed, data.issues[0].dry.content_hash);
+      await p.locator(".inspector .primary").click();
+      await phase(p, "done");
+      assert.deepEqual(
+        JSON.parse(await p.locator(".inspector pre").textContent()),
+        data.issues[0].dry,
+      );
+      playthroughs++;
+      await p.locator(".reset").click();
+      await phase(p, "idle");
+      for (let m = 0; m < 4; m++) {
+        await p.locator("#modes-tab-" + m).click();
+        const cmd = p.locator("#modes-panel .command");
+        await cmd.locator("button").click();
+        assert.equal(
+          await p.evaluate(() => navigator.clipboard.readText()),
+          await cmd.locator("code").textContent(),
+        );
+        copies++;
+        await layout(p);
       }
     }
-    if (shots) {
-      await page.locator("#stages-tab-2").click();
-      await page.locator("#trace").scrollIntoViewIfNeeded();
-      await page.locator("#trace").screenshot({ path: join(shots, width + "-trace-zh.png") });
+    if (w === 1440) {
+      for (const fault of ["FI-07", "FI-09", "FI-10"]) {
+        await p.locator(".fault-select select").selectOption(fault);
+        await p.locator(".launch .primary").click();
+        await consent(p);
+        if (fault === "FI-07") {
+          await phase(p, "blocked");
+          assert.ok((await p.locator(".console-lines").innerText()).includes("needs_human_review"));
+        } else {
+          await phase(p, "gate2");
+          await p.locator(".inspector .primary").click();
+          if (fault === "FI-09") {
+            await phase(p, "tampered");
+            await p.locator(".inspector .primary").click();
+          }
+          await phase(p, "done");
+          if (fault === "FI-10")
+            assert.ok((await p.locator(".console-lines").innerText()).includes("env_scrubbed"));
+        }
+        await p.locator(".reset").click();
+      }
     }
     await ctx.close();
-    console.log(
-      width +
-        "px: both languages, all trace, guardrail, quickstart, clipboard, keyboard and overflow checks passed",
-    );
+    console.log(w + "px: EN + 中文 passed (playthrough, nodes, gates, commands, layout)");
   }
   assert.deepEqual(errors, []);
   assert.deepEqual(external, []);
   console.log(
-    traceStates +
-      " trace states; " +
+    playthroughs +
+      " full playthroughs; 3 fault modes; " +
       copies +
-      " clipboard comparisons; 0 console/runtime/HTTP errors; 0 external requests.",
+      " clipboard checks; 0 console/runtime/HTTP errors; 0 external requests.",
   );
 } finally {
   await browser?.close();

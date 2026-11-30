@@ -17,7 +17,12 @@ export function Footer() {
           <span>
             {t("Offline fixture", "离线演练数据")}: {disclaimer}.
           </span>
-          <span>{t("License: not declared in this checkout.", "许可：本仓库尚未声明。")}</span>
+          <span>
+            {t(
+              "Local login stays out of logs and agent environments.",
+              "本机登录凭证不进入日志或 Agent 环境。",
+            )}
+          </span>
         </div>
       </div>
     </footer>
