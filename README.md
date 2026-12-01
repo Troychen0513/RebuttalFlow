@@ -25,6 +25,16 @@ RebuttalFlow is for authors who need to assemble a response from reviews, experi
 
 A program exiting successfully only means **it ran**. Complete measurements under the agreed protocol can be **valid evidence**. Whether those measurements **support the sentence in your reply** is a separate decision.
 
+### Research contributions
+
+RebuttalFlow treats rebuttal as **governed evidence production**, not just response generation. Its unit of work is a reviewer concern with a trace from the original wording to the experiments or existing evidence, the claim it supports or contradicts, and the exact reply approved by the author.
+
+1. **Turn requests for new evidence into controlled experiments.** The workflow separates clarification and writing from empirical work. For empirical issues, it locks the protocol before execution, checks coding changes in a separate Git worktree, and retains independent run records, including failures. External coding agents propose or implement; the Python controller owns workflow state. [Protocol and execution](docs/development/experiments-and-evidence.md)
+2. **Separate execution, evidence validity, and claim support.** A finished run does not validate its measurements, and valid measurements can contradict a claim. The workflow records evidence and claim mappings separately and checks whether the referenced evidence is still current. A standalone auditor also checks explicit comparisons against imported tables, returning **supported**, **contradicted**, or **insufficient** without rerunning experiments. It requires structured inputs; it does not infer or verify arbitrary prose. [Evidence validation](src/rebuttalflow/controller/evidence_ctrl.py) · [Public-table audit](examples/public_evidence_audit/)
+3. **Bind human approval to the artifact being sent.** The controller checks the current review context and binds approval to the exact response and submission target, and to the compiled PDF when applicable. Editing the response invalidates the old approval; a separate publisher handles submission. This is an integrity check, not proof that the author or model drew the right scientific conclusion. [Approval and publisher design](docs/development/security-and-interfaces.md)
+
+**How this relates to prior work.** [RebuttalAgent](https://arxiv.org/abs/2601.15715) focuses on reviewer perspective and persuasion. [DRPG](https://aclanthology.org/2026.findings-acl.2051/) already decomposes concerns, retrieves manuscript evidence, and plans responses. [Paper2Rebuttal](https://aclanthology.org/2026.acl-long.2140/) also makes evidence-based planning inspectable and includes human checkpoints, so planning transparency and human oversight are not novel by themselves. [The Agentic Scientist](https://pub.sakana.ai/agentic-scientist/) likewise orchestrates external coding agents for evidence-grounded experiments. RebuttalFlow's distinguishing design is to connect these concerns in a rebuttal-specific chain: **review concern → locked experiment or imported result → checked claim → exact approved reply**. This is a difference in system design and evaluation target, not a measured performance ranking.
+
 ## A recorded model run: from review to reply
 
 What happens when the reviewer is right to ask for a control? In this separate **GPT-6.1-Sol** rehearsal, the planner routed 23 fictional issues and locked three protocols. For the question about unordered pairs, the generated CPU experiment found that the preferred offset representation switched with noise level. The author's draft reports the counterexample instead of claiming that binning always helps.
@@ -155,6 +165,12 @@ rebuttal --dry-run --project-dir "$HOME/rebuttal-private/my-paper" review codex 
 ## 📍 Project status
 
 **Available:** review triage, experiment execution, evidence checks, resumable workflows, and approval and publication controls. **Planned:** MCP adapter. Offline acceptance uses fixtures and mock transports; a dry-run is not a live OpenReview receipt. [Implementation roadmap →](docs/development/implementation-roadmap.md)
+
+**What remains to be shown:**
+
+- **Does the harness improve replies?** Run matched, budget-controlled comparisons on public or consented reviews against direct prompting, an evidence-grounded drafting workflow, and an unstructured coding agent. Use blinded human assessment of claim support and concern coverage; also report unresolved concerns, completion rate, author effort and compute cost. Separate cases where evidence already exists from those that require new experiments.
+- **Which controls make a difference?** Ablate protocol locking and claim checks separately. Challenge the workflow with missing conditions, failed runs, opposing results, and stale artifacts. Measure both missed errors and valid claims incorrectly blocked. Approval integrity can be evaluated separately with deterministic failure tests.
+- **Does it work outside the demo?** Replay a real-paper experiment in a pinned environment and use an independent evaluator to check that the code actually implements the locked comparison; a protocol hash alone cannot establish that. Then rehearse the author workflow through approval and dry-run. The GPT-6.1-Sol showcase stops at the draft-length gate, motivating a bounded, logged revision step that preserves evidence and claim coverage. The public-table example audits annotated claims, not free-form replies or a full real-paper reproduction.
 
 [Developer guide](docs/README.md) · [Project rules](AGENTS.md) · [Verification and fault tests](docs/development/verification-and-testing.md) · [Studio development](website/README.md) · [MIT license](LICENSE)
 
