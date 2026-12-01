@@ -1,6 +1,6 @@
 # 收到审稿意见后，从分诊到提交
 
-这份指南用 RebuttalFlow 的现有入口组织一次作者回复。动笔前先打开当届会议或期刊的说明和实际提交表单，记下截止时间及其时区、每个回复框的长度、可见对象，以及是否接受链接、附件和新结果。ARR 的作者指南要求文本回复并禁止外链，CVPR 2026 则提供一页 PDF 的 rebuttal 模板，NeurIPS 2026 主会场在 OpenReview 上按评审分别回复。把对应的字符预算填入本地配置，并按实际表单核对终稿。 [ARR 作者指南](https://aclrollingreview.org/authors#author-response) · [CVPR 2026 作者指南](https://cvpr.thecvf.com/Conferences/2026/AuthorGuidelines) · [NeurIPS 2026 主会场手册](https://neurips.cc/Conferences/2026/MainTrackHandbook)
+这份指南用 RebuttalFlow 的现有入口组织一次作者回复。动笔前先打开当届会议或期刊的说明和实际提交表单，记下截止时间及其时区、每个回复框的长度、可见对象，以及是否接受链接、附件和新结果。ARR 当前对公共回复和逐评审回复分别规定 5,000 字符，要求文本回复并禁止外链。CVPR 2027 的 rebuttal 使用官方模板提交一页 PDF，NeurIPS 2026 主会场在 OpenReview 上按评审分别回复。把对应的字符预算填入本地配置，并按实际表单核对终稿。 [ARR 作者指南](https://aclrollingreview.org/authors#author-response) · [CVPR 2027 作者指南](https://cvpr.thecvf.com/Conferences/2027/AuthorGuidelines) · [NeurIPS 2026 主会场手册](https://neurips.cc/Conferences/2026/MainTrackHandbook)
 
 ## 先读，再决定哪些问题要答
 
@@ -19,6 +19,8 @@
 先写答案，再给能独立查到的证据和适用范围。可以先告诉读者“两个设置使用同一测试集和 token 预算”，再指向提交稿的表格或在本轮允许引用的实际结果。对局限写清目前的覆盖范围。在团队同意承诺前，把拟做和已经做的事分开记录。 [Nature Geoscience 编辑部](https://www.nature.com/articles/s41561-019-0386-7) · [ARIS 事实与承诺检查](https://github.com/wanshuiyin/Auto-claude-code-research-in-sleep/blob/0c9813cb6ee892a946e00446a95eb37c487d48dd/skills/rebuttal/SKILL.md)
 
 合作者可以用 `rebuttal share` 逐段留言。请一位没有写这段话的人检查对方的问题是否得到回答、比较条件能否复核，以及承诺是否准确。压字时可在 `save_draft` 中锁定数字、表格占位符和结论适用条件。最后用 `check` 查看长度和遗漏，再由作者核对回复对象、匿名要求和实际提交预览。 [CLI 与 MCP 指南](cli-guide.md)
+
+需要提交一页 PDF 时，可用 `rebuttal export --format one-page-tex` 取出本地 TeX。将正文和表格移入当届官方模板，编译后检查页数、匿名要求和实际表格。 [本地导出选项](cli-guide.md) · [CVPR 官方 TeX 模板](https://github.com/cvpr-org/author-kit/blob/main/rebuttal.tex)
 
 ## 回复后还有疑问时
 
