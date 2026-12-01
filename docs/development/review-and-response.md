@@ -1,5 +1,7 @@
 # 审稿与回复
 
+如果会议明确禁止外链，用 `rebuttal check --no-external-links` 检查回复中的显式 URL 和 Markdown 外链。[ARR 作者回复说明](https://aclrollingreview.org/authors#author-response)
+
 从本地文本/Markdown 或 JSON 导入审稿原文、分数、置信度和内容哈希。PDF 只登记项目内路径，不修改。Issue 由外部 Agent 通过 upsert_issues 提交；片段必须与对应 reviewer 原文逐字匹配。
 
 回复 target 是 common 或已导入的 reviewer_id。MCP save_draft 写入模板和渲染稿，保留未显式替换的 issue_ids 和 locked_spans。模板支持 `{{metric:M1.key:.2f}}`、`{{table:M1}}`。生成数字、字符计数和检查结果由 Python 决定。
