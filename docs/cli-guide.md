@@ -17,6 +17,8 @@
 
 隐藏维护入口：`state rebuild` 依据日志恢复派生文件；`mcp serve` 是 MCP 的 stdio 入口。`squeeze-check R1 --candidate short.md` 只验证候选稿，不修改草稿。
 
+收到旧版本的批注后，用 `rebuttal feedback list --check-anchors` 核对开放批注的摘录。`anchors` 会报告 `present`、`multiple_matches`、`not_found` 或 `draft_missing`。重复或找不到的摘录需要作者定位。处理后用 `feedback resolve ID` 记为已采纳，或加 `--status dismissed` 记为已关闭。
+
 **MCP。** 十个工具：`rebuttal_brief`、`get_context`、`upsert_issues`、`get_battle_map`、`recon_references`、`bind_metric`、`sync_metrics`、`save_draft`、`check_preflight`、`manage_feedback`。参数与枚举通过 `tools/list` 发现。读取单个实体用 `get_context(kind, id)`；压字用 `check_preflight(target, candidate_text)`；红队和批注通过 `manage_feedback(action, data)`。
 
 **数据例子。** CSV 首行 `model,acc`，数据行 `ours,78.4`；模板 `Accuracy: {{metric:M1.ours_acc:.1f}}%`。JSON 支持扁平对象，也支持 `{"rows":[{"model":"ours","acc":78.4}],"scalars":{"score":78.4},"claim_direction":"supports"}`。一个源文件的哈希变化会重绘所有绑定稿。方向改变或指标相对变化至少 5% 时，复核原始数据与措辞后再次调用 `save_draft`（保留未指定的锁定片段和 Issue 映射）。

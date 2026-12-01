@@ -5,15 +5,46 @@ from rebuttalflow.controller.project import Changes, Project, Projection
 from rebuttalflow.models.feedback import AdvisorComment, RedTeamFinding
 
 
+def _normalized(text: str) -> str:
+    return " ".join(text.split())
+
+
+def _anchor_status(state: Projection, visible: Callable[[str], str]) -> dict[str, str]:
+    comments = [a for a in state.comments.values() if a.status == "open"]
+    bodies = {
+        key: _normalized(visible(state.drafts[key].rendered_text))
+        for key in {a.target for a in comments} & state.drafts.keys()
+    }
+    statuses = {}
+    for comment in comments:
+        body = bodies.get(comment.target)
+        if body is None:
+            statuses[comment.comment_id] = "draft_missing"
+            continue
+        selection = _normalized(comment.selected_text)
+        first = body.find(selection)
+        if first == -1:
+            status = "not_found"
+        elif body.find(selection, first + 1) != -1:
+            status = "multiple_matches"
+        else:
+            status = "present"
+        statuses[comment.comment_id] = status
+    return statuses
+
+
 def manage(
     p: Project, action: str, data: dict[str, Any], visible: Callable[[str], str] = str
 ) -> dict[str, Any]:
     if action == "list":
         s = p.read()
-        return {
+        result: dict[str, Any] = {
             "comments": list(s.comments.values()),
             "redteam": list(s.redteam.values()),
         }
+        if data.get("check_anchors") is True:
+            result["anchors"] = _anchor_status(s, visible)
+        return result
 
     def update(s: Projection) -> Changes:
         if action in {"import", "queue"}:
@@ -45,9 +76,9 @@ def manage(
                     continue
                 if a.status != "open":
                     raise ValueError("New comments must be open")
-                if action == "queue" and " ".join(
-                    a.selected_text.split()
-                ) not in " ".join(visible(s.drafts[a.target].rendered_text).split()):
+                if action == "queue" and _normalized(
+                    a.selected_text
+                ) not in _normalized(visible(s.drafts[a.target].rendered_text)):
                     raise ValueError("Selection is out of date")
                 delta.comments[a.comment_id] = a
             return delta
