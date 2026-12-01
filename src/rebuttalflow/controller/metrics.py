@@ -4,8 +4,10 @@ import io
 import json
 import math
 import re
+from collections import Counter
 from collections.abc import Callable
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 from pydantic import TypeAdapter
@@ -146,12 +148,22 @@ def refresh(
             ]
         now = datetime.now(UTC)
         impacted: set[str] = set()
+        source_counts = Counter(item[1] for item in items)
+        snapshots: dict[str, tuple[Path, bytes, str]] = {}
         for key, path, links, title, claim, overrides_dict in items:
             if set(links) - s.issues.keys():
                 raise ValueError("Unknown linked issue")
-            source = p.source(path)
-            raw = source.read_bytes()
-            digest = hashlib.sha256(raw).hexdigest()
+            if path in snapshots:
+                source, raw, digest = snapshots[path]
+            else:
+                source = p.source(path)
+                raw = source.read_bytes()
+                digest = hashlib.sha256(raw).hexdigest()
+                if source_counts[path] > 1:
+                    snapshots[path] = source, raw, digest
+            source_counts[path] -= 1
+            if not source_counts[path]:
+                snapshots.pop(path, None)
             old = s.metrics.get(key)
             # Earlier binds could persist the source value over an explicit override.
             if (
