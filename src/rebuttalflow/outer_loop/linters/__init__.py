@@ -1,1 +1,86 @@
-"""Deterministic checks for the frozen-PDF workflow."""
+import hashlib
+from typing import Any
+
+from rebuttalflow.controller.project import Project, Projection
+from rebuttalflow.outer_loop.linters.anonymity import anonymity
+from rebuttalflow.outer_loop.linters.consistency import conflicts
+from rebuttalflow.outer_loop.linters.openreview_syntax import syntax
+from rebuttalflow.outer_loop.linters.squeezer import squeeze
+
+
+def check(
+    p: Project,
+    target: str | None = None,
+    candidate: str | None = None,
+    *,
+    state: Projection | None = None,
+) -> dict[str, Any]:
+    s, c = state or p.read(), p.config()
+    if candidate is not None:
+        if not target or target not in s.drafts:
+            raise ValueError("Select an existing target for squeeze verification")
+        return squeeze(
+            s.drafts[target],
+            candidate,
+            s.metrics,
+            c.common_char_limit if target == "common" else c.char_limit,
+        )
+    findings = []
+
+    def flag(t: str, code: str, message: str) -> None:
+        findings.append(
+            {
+                "target": t,
+                "code": code,
+                "message": message,
+                "severity": "warning"
+                if code in {"self_reference", "math_underscore"}
+                else "error",
+            }
+        )
+
+    if not s.drafts or target and target not in s.drafts:
+        flag(target or "workspace", "missing_draft", "No saved response.")
+    covered = {i for d in s.drafts.values() for i in d.issue_ids}
+    for i in s.issues.values():
+        if (
+            i.status != "deferred"
+            and i.id not in covered
+            and target in {None, i.reviewer_id}
+        ):
+            flag(i.reviewer_id, "uncovered", i.id)
+    for k, d in s.drafts.items():
+        if target and k != target:
+            continue
+        result = squeeze(
+            d,
+            d.template_text,
+            s.metrics,
+            c.common_char_limit if k == "common" else c.char_limit,
+        )
+        if result["delta"]:
+            flag(k, "char_limit", f"Over by {result['delta']} UTF-16 units")
+        for span in result["missing_locked_spans"]:
+            flag(k, "locked_span", span)
+        for reason in d.stale_reasons:
+            flag(k, "stale", reason)
+        for code, msg in [*syntax(d.rendered_text), *anonymity(d.rendered_text, c)]:
+            flag(k, code, msg)
+        for key in d.bound_metric_ids:
+            m = s.metrics.get(key)
+            if m:
+                try:
+                    current = hashlib.sha256(
+                        p.source(m.source_path).read_bytes()
+                    ).hexdigest()
+                except (OSError, ValueError):
+                    current = ""
+                if current != m.source_sha256:
+                    flag(k, "unsynced_metric", "Run metric sync: " + key)
+    for owner, msg in conflicts(s):
+        if target in {None, owner}:
+            flag(owner, "inconsistent", msg)
+    return {
+        "passed": not any(f["severity"] == "error" for f in findings),
+        "findings": findings,
+    }

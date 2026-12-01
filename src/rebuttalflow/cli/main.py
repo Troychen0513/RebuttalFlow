@@ -12,6 +12,7 @@ from rebuttalflow.mcp.server import serve
 from rebuttalflow.models.metric import Direction
 from rebuttalflow.models.workspace import PRESETS, Venue, WorkspaceConfig
 from rebuttalflow.orchestrator.native import WorkspaceTools
+from rebuttalflow.outer_loop.drafting.export import Format, export_replies
 from rebuttalflow.outer_loop.ingestion.text import import_reviews
 
 app = typer.Typer(no_args_is_help=True, pretty_exceptions_enable=False)
@@ -122,8 +123,6 @@ def pending() -> None:
 
 for name in (
     "recon",
-    "check",
-    "export",
     "ui",
     "share",
     "feedback",
@@ -159,3 +158,47 @@ def metric_sync(ctx: typer.Context) -> None:
 @metric.command("list")
 def metric_list(ctx: typer.Context) -> None:
     emit(ctx.obj.read().metrics)
+
+
+@app.command("check")
+def preflight(
+    ctx: typer.Context,
+    target: str | None = None,
+    json_output: Annotated[bool, typer.Option("--json")] = False,
+) -> None:
+    """Check exact length, anonymity, syntax, drift and coverage."""
+    result = WorkspaceTools(ctx.obj).check_preflight(target)
+    if json_output:
+        emit(result)
+    else:
+        typer.echo("PASS" if result["passed"] else "FAIL")
+        for f in result["findings"]:
+            typer.echo(f"{f['target']}: {f['code']}: {f['message']}")
+    if not result["passed"]:
+        raise typer.Exit(1)
+
+
+@app.command("export")
+def export(
+    ctx: typer.Context,
+    out: Path = Path("rebuttal-export"),
+    format: Format = "openreview",
+) -> None:
+    """Export checked replies to a new directory; never submit online."""
+    emit(export_replies(ctx.obj, ctx.obj.workspace.project_dir / out, format))
+
+
+@app.command("squeeze-check", hidden=True)
+def squeeze_check(
+    ctx: typer.Context, target: str, candidate: Path | None = None
+) -> None:
+    t = WorkspaceTools(ctx.obj)
+    result = t.check_preflight(
+        target,
+        candidate.read_text()
+        if candidate
+        else t.get_context("draft", target).template_text,
+    )
+    emit(result)
+    if not result["passed"]:
+        raise typer.Exit(1)

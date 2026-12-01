@@ -8,6 +8,7 @@ from rebuttalflow.models.issue import Issue
 from rebuttalflow.models.metric import Direction, Value
 from rebuttalflow.models.response import LockedSpan
 from rebuttalflow.outer_loop.drafting.render import render
+from rebuttalflow.outer_loop.linters import check
 
 
 class WorkspaceTools:
@@ -95,15 +96,17 @@ class WorkspaceTools:
     ) -> Any:
         """Render and save a reviewer or common draft."""
         self.writable()
-        return save(
+        draft = save(
             self.project, render, target, template_text, issue_ids, locked_spans
         )
+
+        return {"draft": draft, "lint": check(self.project, target)}
 
     def check_preflight(
         self, target: str | None = None, candidate_text: str | None = None
     ) -> Any:
         """Check coverage and text safety, or verify a squeeze candidate."""
-        raise ValueError("Preflight is scheduled for P3")
+        return check(self.project, target, candidate_text)
 
     def manage_feedback(
         self, action: str = "list", data: dict[str, Any] | None = None
