@@ -1,0 +1,47 @@
+name: Bug 反馈
+description: 报告一个可复现的问题
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        先查看项目 [README 文档](https://github.com/Zhoujun-Ye/RebuttalFlow#readme) 与既有 Issues。如果问题仍可复现，请填写操作步骤、实际结果和环境。
+
+  - type: textarea
+    id: actual-and-expected
+    attributes:
+      label: 实际结果与预期
+      placeholder: "例如：导入审稿意见或生成 Rebuttal 回复后界面无响应/报错，预期应正常解析并输出结构化内容。"
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro-steps
+    attributes:
+      label: 复现步骤
+      placeholder: |
+        1. 启动 RebuttalFlow。
+        2. 在界面中执行...
+    validations:
+      required: true
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: 运行环境
+      description: 操作系统、运行方式（本地部署 / Docker 等）、浏览器或模型配置信息
+      placeholder: |
+        - OS: macOS / Windows / Linux
+        - 版本或分支: main
+        - 模型 / 环境配置:
+    validations:
+      required: true
+
+  - type: textarea
+    id: additional-context
+    attributes:
+      label: 补充信息
+      description: 其他有助于排查该问题的报错日志、截图或参考信息
+    validations:
+      required: false
