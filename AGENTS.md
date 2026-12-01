@@ -34,7 +34,28 @@
 - **隔离与执行**：Git Worktree + `subprocess` + `nvidia-smi` 本地监控
 - **论文构建**：LaTeX + Git + `latexmk` / `latexdiff`
 - **质量与测试**：`pytest`、`ruff`、`mypy`
-- **明确禁止（v1 不得过早引入）**：Redis、Kafka、Kubernetes、重型 ORM/数据库、复杂多 Agent 自主编排框架、自研 Web 前端。
+- **明确禁止（v1 不得过早引入）**：Redis、Kafka、Kubernetes、重型 ORM/数据库、复杂多 Agent 自主编排框架、重型全栈 Web 后端或将核心状态迁入前端运行时。
+- **展示与本地桥接边界（`website/`）**：`website/` 为独立于核心 Python 包的双语静态演示站与可选本机回环桥接层（`website/bridge/`，仅绑定 `127.0.0.1`、不落盘凭证、不暴露 `submit --live`）。`src/rebuttalflow/` 禁止反向依赖 `website/`。
+
+### 工作区与唯一事实源契约（Single Source of Truth）
+
+- **业务状态事实源**：`.rebuttal/state/events.jsonl` 为唯一持久化状态事实源；`state/*.json` 快照与 `deliverables/` 均为可重建或受控派生产物。
+- **架构依赖事实源**：`tests/unit/test_architecture_layers.py` 中的 AST 规则为 Layer 0–5 依赖边界的唯一可执行权威；`docs/development/architecture.md` 的目录树必须通过单测与实际源码保持同步。
+- **配置与模型事实源**：`src/rebuttalflow/models/` 下的 Pydantic v2 Schema（`extra="forbid"`）为 CLI 与外部提案的唯一数据结构契约。
+
+### 按范围最小验证矩阵（Scoped Verification）
+
+涉及多个范围时，执行各范围验证命令的并集。开发环境安装见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+
+| 修改范围 | 最小验证命令 |
+| --- | --- |
+| `src/rebuttalflow/` 或 `tests/` | `ruff check . && ruff format --check . && mypy src && pytest`；另运行 `pytest --cov --cov-report=term-missing`，确保 `state` + `controller` 覆盖率 ≥ 90% |
+| `website/bridge/` | `ruff check website/bridge && PYTHONPATH=website/bridge pytest website/bridge/test_bridge.py` |
+| `website/` 前端资源 | `cd website && npm run typecheck && npm run build && npm run test:ui` |
+
+### 提交规范
+
+按单一目的拆分提交，使用无 emoji 的英文 Conventional Commits（如 `feat(linters): ...`、`fix(adapters): ...`、`chore(ci): ...`）。关联 Issue 时在提交正文注明 `Closes #ID`。
 
 ---
 
