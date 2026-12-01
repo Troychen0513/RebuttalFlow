@@ -1,19 +1,23 @@
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from math import isfinite
 from pathlib import Path
+from typing import Any
 from uuid import uuid4
 
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from rebuttalflow.controller.artifacts import materialize
 from rebuttalflow.controller.experiment_files import project_files, write
+from rebuttalflow.controller.next_actions import compute_next_actions
 from rebuttalflow.controller.research_files import research_files
 from rebuttalflow.models.approval import Ticket
 from rebuttalflow.models.config import ProjectConfig
 from rebuttalflow.models.events import StateEvent
+from rebuttalflow.models.project import ProjectManifest
+from rebuttalflow.state.domain import Command, apply_domain
 from rebuttalflow.state.errors import StateError, invalid_schema
 from rebuttalflow.state.event_log import append_event, create_log
 from rebuttalflow.state.experiment import ExperimentChange
@@ -55,6 +59,8 @@ class Project:
         ws = self.workspace
         try:
             config = ProjectConfig(project_name=ws.project_dir.name or "project")
+            config.project_id = "project_" + uuid4().hex
+            config.created_at = datetime.now(UTC)
             config.openreview.forum_id = forum_id
         except ValidationError as exc:
             raise invalid_schema(exc, "config") from exc
@@ -68,6 +74,98 @@ class Project:
 
     def validate_config(self) -> ProjectConfig:
         return self.workspace.config()
+
+    def seed(self) -> ProjectManifest | None:
+        cfg = self.validate_config()
+        if cfg.project_id and cfg.created_at:
+            return ProjectManifest(
+                project_id=cfg.project_id,
+                created_at=cfg.created_at,
+                updated_at=cfg.created_at,
+            )
+        return None
+
+    def commit_domain(
+        self,
+        s: Projection,
+        kind: str,
+        key: str,
+        operation: str,
+        command: Command,
+        actor: str,
+        reason: str,
+        dry_run: bool,
+        timestamp: datetime | None = None,
+    ) -> None:
+        event = StateEvent.model_validate(
+            {
+                "event_id": "evt_" + uuid4().hex,
+                "timestamp": timestamp or datetime.now(UTC),
+                "actor": actor,
+                "reason": reason,
+                "entity_type": kind,
+                "entity_id": key,
+                "action": "update",
+                "old_state": str(command.expected_version),
+                "new_state": operation,
+                "payload": command.model_dump(mode="json"),
+            }
+        )
+        apply_domain(s, event)
+        if not dry_run:
+            append_event(self.workspace.log, event)
+            self._domain_files(s, event.event_id)
+            if s.research.last_event_id == event.event_id:
+                research_files(self.workspace, s.research)
+            if s.outer.last_event_id == event.event_id:
+                materialize(self.workspace, s.outer, Change(operation="audit"))
+            self._changed_snapshots(s, event.event_id)
+
+    def persist_plan(self, s: Projection, event: StateEvent) -> None:
+        append_event(self.workspace.log, event)
+        self._domain_files(s, event.event_id)
+        if s.outer.last_event_id == event.event_id:
+            materialize(self.workspace, s.outer, Change(operation="triage"))
+        self._changed_snapshots(s, event.event_id)
+
+    def _domain_files(self, s: Projection, eid: str | None = None) -> None:
+        if (
+            eid is None
+            or s.project
+            and s.marks["project", s.project.project_id][2] == eid
+        ):
+            manifest = s.project
+            if manifest is None:
+                try:
+                    manifest = self.seed()
+                except (StateError, FileNotFoundError):
+                    pass  # A rebuild must not require a working user-owned config.
+            if manifest:
+                write(
+                    self.workspace,
+                    "project.json",
+                    manifest.model_dump_json(indent=2) + "\n",
+                )
+        folders: list[tuple[str, str, Mapping[str, BaseModel]]] = [
+            ("clusters", "cluster", s.clusters.items),
+            ("strategies", "strategy", s.strategies.items),
+            ("manuscript/changes", "manuscript_change", s.manuscript_changes.items),
+            ("reevaluations", "reevaluation", s.reevaluations.items),
+        ]
+        for folder, kind, items in folders:
+            for k, r in items.items():
+                if eid is None or s.marks[kind, k][2] == eid:
+                    write(
+                        self.workspace,
+                        f"{folder}/{k}.json",
+                        r.model_dump_json(indent=2) + "\n",
+                    )
+        for path, content in s.diffs.items():
+            if eid is None or s.marks["diff", path][2] == eid:
+                write(self.workspace, path, content)
+        for k, content in s.external_text.items():
+            if eid is None or s.marks["evidence", k][2] == eid:
+                write(self.workspace, f"evidence/{k}/source.txt", content)
 
     @contextmanager
     def _locked(self, *, dry_run: bool) -> Iterator[None]:
@@ -98,6 +196,15 @@ class Project:
         with self._locked(dry_run=dry_run):
             state = replay(ws.log)
             stale = stale_snapshots(ws.state, state)
+            if state.project:
+                try:
+                    actual = ProjectManifest.model_validate_json(
+                        (ws.root / "project.json").read_bytes()
+                    )
+                except (FileNotFoundError, ValidationError):
+                    actual = None
+                if actual != state.project:
+                    stale.append("project.json")
             if stale or any(ws.state.glob("*.tmp")):
                 if write and not dry_run:
                     self._write_all(state)
@@ -111,6 +218,7 @@ class Project:
             yield state
 
     def _write_all(self, state: Projection) -> None:
+        self._domain_files(state)
         self._approval_files(state)
         research_files(self.workspace, state.research)
         project_files(self.workspace, state)
@@ -165,6 +273,19 @@ class Project:
         dry_run: bool,
     ) -> None:
         """Apply one validated batch inside the caller's locked session."""
+        for issue in change.issues:
+            prior = state.issues.items.get(issue.id)
+            if prior and (issue.original_quote, issue.source_note_id) != (
+                prior.original_quote,
+                prior.source_note_id,
+            ):
+                raise StateError(
+                    "immutable_anchor",
+                    issue.id,
+                    "A review anchor cannot be replaced",
+                    "Create a separate Issue for a new quote.",
+                    2,
+                )
         try:
             event = StateEvent(
                 event_id="evt_" + uuid4().hex,
@@ -214,9 +335,9 @@ class Project:
             ws = self.workspace
             append_event(ws.log, event)
             project_files(ws, state, change)
-            for name, snapshot in state.snapshots().items():
-                if getattr(snapshot, "last_event_id", None) == event.event_id:
-                    write_snapshot(ws.state / name, snapshot)
+            if state.outer.last_event_id == event.event_id:
+                materialize(ws, state.outer, Change(operation="audit"))
+            self._changed_snapshots(state, event.event_id)
 
     def research(
         self,
@@ -274,9 +395,14 @@ class Project:
                 "dry_run": dry_run,
             }
 
-    def status(self, *, dry_run: bool = False) -> dict[str, dict[str, int]]:
+    def status(self, *, dry_run: bool = False) -> dict[str, Any]:
         with self.session(dry_run=dry_run) as state:
             return {
+                **compute_next_actions(state),
+                "project": state.project or self.seed(),
+                "snapshot_id": state.outer.reviews[-1].snapshot_id
+                if state.outer.reviews
+                else None,
                 "issues": dict(Counter(i.status for i in state.issues.items.values())),
                 "tasks": dict(Counter(t.status for t in state.tasks.items.values())),
                 "runs": dict(Counter(r.status for r in state.runs.items.values())),

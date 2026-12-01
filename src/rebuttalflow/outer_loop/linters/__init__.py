@@ -50,6 +50,17 @@ def generic_reviewer_thanks(text: str, start: int) -> bool:
 
 def check(bundle: AuditInput) -> AuditReport:
     findings = consistency(bundle)
+    # The existing PDF binding check already reports this exact stale dependency.
+    pdf_failures = {
+        f.target
+        for f in findings
+        if f.rule == "version_sync_linter" and f.level == "FAIL"
+    }
+    findings.extend(
+        f
+        for f in bundle.workspace_findings
+        if not (f.rule == "manuscript_changed" and f.target in pdf_failures)
+    )
 
     def add(rule: str, level: RuleLevel, target: str, message: str) -> None:
         findings.append(Finding(rule=rule, level=level, target=target, message=message))
@@ -105,10 +116,33 @@ def check(bundle: AuditInput) -> AuditReport:
             elif d.target_reviewer in {"general", issue.review_id}:
                 covered.add(key)
                 reviewers.add(issue.review_id)
+                if issue.disposition in {
+                    "limitation_acknowledged",
+                    "partially_addressed",
+                    "not_addressed",
+                }:
+                    disclosure = (
+                        d.disposition_summary.get(key) or issue.disposition_reason
+                    )
+                    if not disclosure or disclosure.casefold() not in text.casefold():
+                        add(
+                            "disposition_linter",
+                            "FAIL",
+                            key,
+                            "Include the stated limitation or bind its exact disclosure from the reply.",
+                        )
         for eid in sorted(
             set(d.evidence_ids)
             | set(re.findall(r"(?<![A-Za-z0-9])E[0-9]{3,}(?![A-Za-z0-9])", text))
         ):
+            source = bundle.evidence.get(eid)
+            if source and source.external_source:
+                add(
+                    "evidence_provenance",
+                    "WARN",
+                    d.block_id,
+                    f"{eid}: {source.provenance_kind}; source file integrity is not local controlled reproduction.",
+                )
             if (
                 eid not in bundle.evidence
                 or bundle.evidence[eid].validation_status != "validated"

@@ -1,6 +1,13 @@
 from typing import Annotated, Literal
 
-from pydantic import AliasChoices, BaseModel, Field, HttpUrl, field_validator
+from pydantic import (
+    AliasChoices,
+    AwareDatetime,
+    BaseModel,
+    Field,
+    HttpUrl,
+    field_validator,
+)
 
 Text = Annotated[str, Field(pattern=r"\S")]
 
@@ -85,6 +92,8 @@ class AgentsConfig(ConfigSection):
 
 
 class ProjectConfig(ConfigSection):
+    project_id: Text | None = None
+    created_at: AwareDatetime | None = None
     project_name: Text
     agents: AgentsConfig = Field(default_factory=AgentsConfig)
     venue: VenueConfig = Field(default_factory=VenueConfig)

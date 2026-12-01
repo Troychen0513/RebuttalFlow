@@ -7,6 +7,7 @@ from rebuttalflow.controller.project import Project, StateError
 from rebuttalflow.models.issue import IssueStatus, TriageProposal
 from rebuttalflow.models.review import ArchiveEntry, ReviewData
 from rebuttalflow.state.atomic_io import atomic_write, sync_directory
+from rebuttalflow.state.errors import check_version as validate_version
 from rebuttalflow.state.outer import Change, VersionedIssue
 from rebuttalflow.state.snapshot import Projection
 
@@ -22,14 +23,7 @@ def invalid(path: str, reason: str) -> StateError:
 
 
 def check_version(actual: int, expected: int, entity: str) -> None:
-    if expected != actual:
-        raise StateError(
-            "version_conflict",
-            entity,
-            f"Expected version {expected}, current version {actual}",
-            "Reload the current version and reconsider the proposal.",
-            3,
-        )
+    validate_version(actual, expected, entity)
 
 
 def latest(state: Projection) -> ArchiveEntry:
@@ -322,46 +316,7 @@ class Reviews:
         dry_run: bool = False,
     ) -> list[VersionedIssue]:
         with self.project.session(write=True, dry_run=dry_run) as state:
-            entry = latest(state)
-            if entry.snapshot_id != proposal.snapshot_id:
-                raise invalid("snapshot_id", "Proposal refers to a stale snapshot")
-            notes = {
-                n["id"]: n for n in read_raw(self.project.workspace, entry).reviews
-            }
-            changes: dict[str, VersionedIssue] = {}
-            for item in proposal.issues:
-                old = state.issues.items.get(item.id)
-                check_version(old.version if old else 0, item.expected_version, item.id)
-                if item.id in changes or (
-                    old
-                    and (
-                        old.source_note_id != item.source_note_id
-                        or old.status not in {"new", "triaged", "needs_human_review"}
-                    )
-                ):
-                    raise invalid("issue.id", "Duplicate issue or ineligible revision")
-                if entry.reviewers.get(item.source_note_id) != item.review_id:
-                    raise invalid(
-                        "source_note_id", "Unknown source review or wrong reviewer"
-                    )
-                quote = " ".join(item.original_quote.split())
-                if not any(
-                    quote in " ".join(s.split())
-                    for s in text_fields(notes[item.source_note_id])
-                ):
-                    raise invalid(
-                        "original_quote",
-                        "Original quote is not a substring of a source field",
-                    )
-                changes[item.id] = VersionedIssue(
-                    **item.model_dump(exclude={"expected_version"}),
-                    # Triage replaces the interpretation, not its historical research links.
-                    task_ids=old.task_ids if old else [],
-                    evidence_ids=old.evidence_ids if old else [],
-                    version=item.expected_version + 1,
-                    status=IssueStatus.TRIAGED,
-                    source_hash=entry.note_hashes[item.source_note_id],
-                )
+            changes = self.triage_records(state, proposal)
             self.project.commit_outer(
                 state,
                 Change(operation="triage", issues=list(changes.values())),
@@ -370,6 +325,54 @@ class Reviews:
                 dry_run=dry_run,
             )
             return list(changes.values())
+
+    def triage_records(
+        self, state: Projection, proposal: TriageProposal
+    ) -> dict[str, VersionedIssue]:
+        entry = latest(state)
+        if entry.snapshot_id != proposal.snapshot_id:
+            raise invalid("snapshot_id", "Proposal refers to a stale snapshot")
+        notes = {n["id"]: n for n in read_raw(self.project.workspace, entry).reviews}
+        changes: dict[str, VersionedIssue] = {}
+        for item in proposal.issues:
+            old = state.issues.items.get(item.id)
+            check_version(old.version if old else 0, item.expected_version, item.id)
+            if item.id in changes or (
+                old
+                and (
+                    old.source_note_id != item.source_note_id
+                    or old.original_quote != item.original_quote
+                    or old.status not in {"new", "triaged", "needs_human_review"}
+                )
+            ):
+                raise invalid("issue.id", "Duplicate issue or ineligible revision")
+            if entry.reviewers.get(item.source_note_id) != item.review_id:
+                raise invalid(
+                    "source_note_id", "Unknown source review or wrong reviewer"
+                )
+            quote = " ".join(item.original_quote.split())
+            if not any(
+                quote in " ".join(s.split())
+                for s in text_fields(notes[item.source_note_id])
+            ):
+                raise invalid(
+                    "original_quote",
+                    "Original quote is not a substring of a source field",
+                )
+            changes[item.id] = VersionedIssue(
+                **item.model_dump(exclude={"expected_version"}),
+                # Triage replaces the interpretation, not its historical research links.
+                task_ids=old.task_ids if old else [],
+                cluster_id=old.cluster_id if old else None,
+                active_strategy_id=old.active_strategy_id if old else None,
+                disposition=old.disposition if old else None,
+                disposition_reason=old.disposition_reason if old else None,
+                evidence_ids=old.evidence_ids if old else [],
+                version=item.expected_version + 1,
+                status=IssueStatus.TRIAGED,
+                source_hash=entry.note_hashes[item.source_note_id],
+            )
+        return changes
 
     def confirm(
         self, key: str, version: int, actor: str, reason: str, *, dry_run: bool = False

@@ -1,46 +1,45 @@
-# RebuttalFlow 项目改进总纲（Integrated Rebuttal Workspace）
+# RebuttalFlow 项目改进总纲（Lightweight Agent-Native Rebuttal Workspace）
 
-> **目标：** 将 RebuttalFlow 从「外部 Harness 编排工具」升级为 **Integrated Rebuttal Workspace（一体化 Rebuttal 集成工作空间）**。  
-> **愿景基线：** [RebuttalFlow v0.2 产品与工程规划](../design/integrated-rebuttal-workspace-v0.2.md)（历史底座设计见 [v0.1 原始设计](../design/research-harness-v0.1.md)）。  
-> **演进铁律：** **保留现有 File-First 状态内核、Controller 唯一写入口、8 条架构不变量与 Layer 0–5 单向依赖 DAG**（见 [AGENTS.md](../../AGENTS.md) 与 [系统架构](../development/architecture.md)），不推倒重写，而是在其上重塑产品模型、统一接口平面与一体化工作流。
+> **目标：** 将 RebuttalFlow 打造为研究者在真实 7 天 Rebuttal 高压周期里**真正愿意用、5 分钟能上手、用完离不开**的 **轻量级、Agent 原生 Rebuttal 工作空间**。  
+> **愿景基线：** [RebuttalFlow v0.2 轻量化产品与工程规划](../design/integrated-rebuttal-workspace-v0.2.md)（历史底座见 [v0.1 原始设计](../design/research-harness-v0.1.md)）。  
+> **演进铁律：** **轻量化降低的是用户上手摩擦与认知负担，绝不放松底层确定性保障**——完整保留现有 File-First 状态内核、Controller 唯一写入口、8 条架构不变量与 Layer 0–5 单向依赖 DAG（见 [AGENTS.md](../../AGENTS.md) 与 [系统架构](../development/architecture.md)）。
 
 ---
 
-## 1. 创新定位升级：从「协议守卫工具」到「统一接口的一体化集成环境」
+## 1. 轻量化产品定位与三大差异化支柱
 
-v0.1 阶段已经验证了底层可靠性机制（事件溯源、Protocol Lock、Worktree 隔离、证据校验、Hash 绑定审批）。下一阶段的核心创新不再是单点机制，而是解决科研 Rebuttal 的**系统级碎片化问题**：
+面对学术界文本规划框架（`Paper2Rebuttal`、`DRPG`、`RebuttalAgent`）和社区轻量 Skill 包的竞争，RebuttalFlow 不走「做重型 7 页面平台强迫用户迁移」的路线，而是以**零摩擦嵌入现有科研环境 + 硬核确定性防翻车能力**建立真实影响力：
 
-1. **集成环境（Project-Centric Integrated Workspace）**  
-   以「一篇论文的一个 Rebuttal 周期（`RebuttalProject`）」作为唯一一等公民容器，替代碎片化的聊天记录、零散脚本和手动文档。评审原话、跨 Reviewer 聚类、回复策略、实验与分析任务、运行归档、证据、主张、论文修改与回复草稿共享同一份持久化项目上下文。
-2. **统一接口平面（Unified Interface Plane）**  
-   把人、Coding Agent（Codex / Claude Code 等）与外部科研工具（OpenReview / Git / LaTeX / 本地实验运行器 / 已有结果表格）全部收敛到同一套 `Controller + Read Model` 契约之上：
-   - 人类用户可在 **CLI** 或 **本地持久化 Workspace UI** 中查看全局进度、决策队列并做人工确认；
-   - 外部 Coding Agent 可通过 **结构化 CLI (`--json`)**、**MCP Server** 与 **薄 Skill（Codex / Claude Skill）** 直接在原工作环境里读写项目上下文与提交提案；
-   - 后台自动化阶段继续通过 **External Agent Adapters**（子进程沙盒）调度 Codex / Claude Code / Mock / Manual。
-3. **一体化闭环与动态研究反馈（Integrated Adaptive Workflow）**  
-   将原本偏单向的命令链升级为带动态研究反馈回路（[Adaptive Research-to-Rebuttal Loop](adaptive-feedback-loop.md)）的状态化闭环：不仅执行预先计划，还在新证据产出后自动执行 **Strategy Re-evaluation（策略重评估）→ Evidence-driven Adaptation（证据驱动适配）→ Cross-issue Impact Analysis（跨问题影响分析）→ Downstream Revision & Invalidation（下游修订与级联失效）**，真正打通从评审意见到论文修改与多评审一致回复的完整闭环。
+1. **零摩擦渐进接入（3-Tier Progressive Adoption）**
+   - **Tier 1（5 分钟见效，无需托管实验/LaTeX）**：导入评审意见与已有表格/草稿，30 秒拆解问题并运行覆盖率、数字溯源与跨 Reviewer 矛盾审计。
+   - **Tier 2（核心日常入口：MCP + Thin Skill）**：直接插进用户每天在用的 **Codex / Claude Code / Cursor**，把 `.rebuttal/` 变成跨会话、跨工具的隐形项目大脑，不再反复复制粘贴评审记录。
+   - **Tier 3（深度实证与强审计）**：按需启用 Protocol Lock、Git Worktree 隔离运行、极简 3 视图本地检查台与一次性内容 Hash 审批。
+2. **外部工具友好（BYOE & BYOM 逃生口，零锁定）**
+   - **BYOE（Bring Your Own Experiment）**：实验在实验室 Slurm 集群、Colab 或任意远程机器跑完？把 CSV/JSON/Markdown 结果一键导入为带外部来源标记的 `Evidence`，同样享受跨 Reviewer 影响分析与防夸大审计。
+   - **BYOM（Bring Your Own Manuscript Edit）**：论文在 Overleaf 或本地手动修改？直接同步 Git diff 或登记变更段落，不强迫通过 RebuttalFlow 编辑 LaTeX。
+3. **硬核护城河：Adaptive Research-to-Rebuttal Loop（反例驱动的跨 Reviewer 级联防漂移）**
+   - 当新证据**削弱、推翻原主张或无定论**时，系统通过纯确定性 Python 图遍历自动算出它牵动的所有 Reviewer、Issue、Claim、论文改动与草稿（[动态反馈闭环](adaptive-feedback-loop.md)），自动标脏关联草稿（`stale` / `cross_reviewer_drift`）并阻断自相矛盾的提交。
+   - **大幅降低认知税与审批疲劳**：底层 Schema 保持严密，但面向用户折叠为 **4 个直观概念（Issues / Plan / Evidence & Edits / Replies & Audit）** 和 **3 道自然决策门（Gate 1 批量计划确认 → Gate 2 异常/反例转向确认 → Gate 3 终稿内容 Hash 签发）**，常规无冲突流程不反复打断研究者。
 
 ```mermaid
 flowchart TB
-    subgraph Surfaces["统一接口平面 (Layer 5 & Local UI)"]
-        UI["Local Workspace UI\n(website/bridge + Studio 演进)"]
-        CLI["CLI (--json 契约)\nrebuttalflow/cli"]
-        MCP["MCP Server\nrebuttalflow/mcp (新增)"]
-        SKILL["Thin Codex / Claude Skill\n(发现项目 + 调用 CLI/MCP)"]
+    subgraph Entry["低摩擦接入层 (Layer 5：迎合研究者现有工具)"]
+        MCP["MCP Server + Thin Skill\n(P0 核心入口：Codex / Claude Code / Cursor)"]
+        CLI["CLI (--json & 批量命令)\nrebuttalflow/cli (P0)"]
+        UI["极简 3 视图本地检查台\nBoard / Impact & Evidence / Review & Submit (P1 可选)"]
     end
 
-    subgraph Orchestration["一体化工作流与调度 (Layer 4)"]
-        WF["Project Workflow Engine\n(策略分支 / 失败回流 / 断点恢复)"]
-        NEXT["Deterministic Next-Action Engine\n(项目全景与待决策队列)"]
-        DISP["Agent Dispatcher\n(打包上下文 + 校验提案)"]
+    subgraph Escape["外部工具无缝桥接 (零锁定)"]
+        BYOE["BYOE：Slurm / CSV / JSON\n外部实验结果一键导入"]
+        BYOM["BYOM：Overleaf / 本地 Git\n论文改动一键同步"]
+        OR["OpenReview / 本地评审导入"]
     end
 
-    subgraph Connectors["外部能力与领域服务 (Layer 3)"]
-        OR["OpenReview / 本地导入\nouter_loop/ingestion"]
-        PAPER["Git + LaTeX + Diff\nouter_loop/paper"]
-        EXP["Worktree + GPU/CPU Runner\ninner_loop/*"]
-        ADAPT["Agent Adapters\nCodex / Claude / Mock / Manual"]
-        PUB["Isolated Publisher\npublisher/* (独立权限边界)"]
+    subgraph Engine["项目协调与确定性防漂移引擎 (Layer 3-4)"]
+        NEXT["Next-Action 引擎\n(3 道自然决策门 + 批量确认)"]
+        LOOP["Adaptive Feedback Loop\n(跨 Reviewer 影响分析 + 策略重评估)"]
+        EXEC["可选：受控本地执行\n(Protocol Lock + Worktree + Agent Adapters)"]
+        PUB["独立 Publisher\n(物理隔离 + 内容 Hash 审批)"]
     end
 
     subgraph Core["确定性控制与 File-First 内核 (Layer 0-2)"]
@@ -48,81 +47,67 @@ flowchart TB
         STATE[".rebuttal/ File-First State\nevents.jsonl + Snapshots + Artifacts"]
     end
 
-    UI --> CTRL
-    CLI --> WF
-    CLI --> CTRL
     MCP --> CTRL
-    SKILL -.调用.-> MCP
-    SKILL -.调用.-> CLI
-    WF --> NEXT
-    WF --> DISP
-    WF --> OR
-    WF --> PAPER
-    WF --> EXP
-    DISP --> ADAPT
-    CLI --> PUB
+    CLI --> CTRL
+    UI --> CTRL
+    BYOE --> CTRL
+    BYOM --> CTRL
     OR --> CTRL
-    PAPER --> CTRL
-    EXP --> CTRL
+    CLI --> LOOP
+    MCP -.调用只读/提案.-> LOOP
+    LOOP --> NEXT
+    LOOP --> EXEC
+    CLI --> PUB
+    EXEC --> CTRL
     CTRL --> STATE
 ```
 
 ---
 
-## 2. 现状代码审计与差距矩阵（Phase W0 基线）
+## 2. 当前实现与验收边界
 
-以下审计基于当前仓库 `src/rebuttalflow/` 与 `website/` 的真实代码状态（用于防止重复造轮子，并明确每一项改造边界）：
-
-| 能力域 | 现状实现位置 | 当前状态 | 距「集成工作空间」的关键差距 | 对应改造专题 |
-| --- | --- | --- | --- | --- |
-| **File-First 内核与快照重建** | `state/{workspace,snapshot,event_log,atomic_io,locking}.py` | 已实现 | 需扩展支持 `Cluster` / `ResponseStrategy` / `ManuscriptChange` 与项目清单的向后兼容重放 | [W1 模型与状态](w1-domain-and-state.md) |
-| **项目级清单与状态总览** | `models/config.py`、`controller/project.py` | 部分实现 | `config.yaml` 仅含基础配置，`rebuttal status` 只输出各实体状态计数；缺少 `paper_title`、`deadline`、进度摘要与确定性 `next_actions` 列表 | [W1 模型与状态](w1-domain-and-state.md) |
-| **Issue 与跨 Reviewer 聚类** | `models/issue.py`、`controller/reviews.py` | 部分实现 | `Issue.cluster` 目前仅是纯字符串字段，无独立 `IssueCluster` 实体，也不支持合并/拆分聚类与显式 `disposition`（处置结论） | [W1 模型与状态](w1-domain-and-state.md) |
-| **ResponseStrategy（回复策略）** | `models/issue.py`（仅 `response_strategy: str \| None`） | **缺失** | Triage 只支持 `clarification \| writing \| empirical` 三路路由；缺少一等公民 `ResponseStrategy`（支持 6 类策略、引用已有证据、版本演进与人工确认） | [W1](w1-domain-and-state.md) · [W2](w2-workflow-and-interfaces.md) |
-| **策略到任务与共享任务调度** | `orchestrator/workflow.py`（L201–218）、`models/task.py` | 部分实现 | `TaskSpec.linked_issue_ids` 已支持多 Issue 绑定，但 `workflow.py` 仅对 `route == "empirical"` 建任务；缺少对 `analysis` / `writing` / `limitation` 策略的统一驱动与策略确认门 | [W2 工作流与接口](w2-workflow-and-interfaces.md) |
-| **动态研究反馈与跨问题影响闭环** | `orchestrator/workflow.py`（L345–368） | **缺失** | 目前 Evidence 被拒或未验证时只硬暂停要求改协议，缺少完整的 **Adaptive Research-to-Rebuttal Loop**（策略重评估、证据驱动适配、跨 Reviewer 影响扩散分析与下游修订/审计级联失效） | [动态反馈闭环](adaptive-feedback-loop.md) · [W2](w2-workflow-and-interfaces.md) |
-| **论文改动追踪（ManuscriptChange）** | `models/paper.py`、`outer_loop/paper/`、`models/response.py` | 部分实现 | 已有 `PaperBuild`（Git commit、PDF hash、`.aux` 标签）和 `ResponseBlock.paper_edit_locations`，缺少显式 `ManuscriptChange` 关联 `issue_ids`/`claim_ids`/`diff_ref`/`build_id` | [W1](w1-domain-and-state.md) · [W2](w2-workflow-and-interfaces.md) |
-| **级联失效与陈旧状态追踪** | `controller/approval_ctrl.py`、`controller/evidence_ctrl.py` | 部分实现 | 已有审批失效与评审原文 hash 对比；缺少统一的 `stale` 推导规则（如 Evidence/Manuscript 更新后自动将关联 Strategy / ResponseBlock / Audit 标为待复审） | [W1 模型与状态](w1-domain-and-state.md) |
-| **统一 Agent 接口（CLI/MCP/Skill）** | `cli/main.py`、`adapters/*` | 部分实现 | CLI 已支持 `--json` 与结构化错误码，但**无 `src/rebuttalflow/mcp/`**，也无内置 **Thin Codex/Claude Skill** 及稳定的项目级 read/propose 工具契约 | [W2 工作流与接口](w2-workflow-and-interfaces.md) |
-| **本地集成工作台 UI** | `website/bridge/server.py`、`website/src/components/studio/` | 部分实现 | 当前 `bridge` 为内存临时 `/api/sessions`（仅单次 OpenReview design-only 会话），Studio 为流水线节点画布；需演进为打开本地持久化 `.rebuttal/` 项目的 7 视图工作台 | [W3 工作台与评测](w3-workspace-ui-and-eval.md) |
-| **产品叙事、Demo 与对比评测** | `README.md`、`README.zh-CN.md`、`examples/rebuttal_demo/` | 部分实现 | 需补充「跨 Reviewer 共享任务 + 已有证据直答 + 负面结果反转策略」完整演练，以及 Codex+Skill vs. Codex+RebuttalFlow 评测基线与新版 README | [W3 工作台与评测](w3-workspace-ui-and-eval.md) |
+| 能力 | 可检查的实现或入口 | 本地验收范围 |
+| --- | --- | --- |
+| File-First 状态与来源 | `state/{snapshot,domain,impact,staleness}.py`、`controller/domain.py` | 旧日志兼容重放；原话不改写，人工决策版本化；既有论文、外部导入与本机受控 Run 分开记录。 |
+| 原生接口 | `mcp/server.py`、`orchestrator/native.py`、`cli/onboarding.py` | 三类项目级配置、12 个 stdio 工具、移除已安装 Skill 后仍可运行；没有 MCP 确认或发布工具。 |
+| 计划与反馈 | `controller/{plan,next_actions}.py`、`orchestrator/workflow.py` | 六类确认策略、共享任务、反例转向、上下文与 Digest；真实 CPU Run 后中断再恢复，无重复调度。 |
+| 本地检查台 | `cli/inspector.py`、`website/public/inspector/` | 对一个持久化项目读写；仅 Gate 1/2、审计和本地导出，Gate 3 只核对。公开静态沙盒独立。 |
+| 上手与评测 | [黄金样例](../../examples/lightweight_workspace_demo/) · [评测套件](../../examples/eval_harness/) | 六条意见、五类注入在 CLI/MCP 双路径完成。A/B/C 同材料、预算、盲评及计时脚手架已测；未做真实模型比较、陌生用户计时或公开部署。 |
 
 ---
 
 ## 3. 改进专题文档地图
 
-为便于按阶段落地与并行查阅，改进规划拆分为三个聚焦专题（严格遵守 `docs/README.md` 的单一事实来源原则）：
-
 | 专题文档 | 覆盖阶段 | 核心交付 |
 | --- | --- | --- |
-| [W1：项目中心数据模型、关系与失效规则](w1-domain-and-state.md) | Phase W0 – W1 | `RebuttalProject`、`IssueCluster`、`ResponseStrategy`、`ManuscriptChange`、统一 `stale` 失效推导、事件重放与旧工作区兼容迁移 |
-| [W2：一体化工作流引擎与统一接口平面](w2-workflow-and-interfaces.md) | Phase W2, W4, W5, W6 | 策略生成与人工确认、共享任务与 `project_next_actions` 引擎、版本化 CLI JSON 契约、`src/rebuttalflow/mcp/` 与 Thin Codex/Claude Skill |
-| [Adaptive Loop：动态研究反馈与策略调整闭环](adaptive-feedback-loop.md) | Phase W2, W4, W5 | **Strategy Re-evaluation**、**Evidence-driven Adaptation**、**Cross-issue Impact Analysis** 与 **Downstream Revision & Invalidation** 完整规范 |
-| [W3：持久化工作台 UI、演示与评测体系](w3-workspace-ui-and-eval.md) | Phase W3, W7 | `website/bridge` 持久化项目 API、7 视图工作台（Overview / Reviews / Issues & Strategies / Research / Manuscript / Responses / Audit & Submit）、黄金多评审样例、README 重写与对比评测方案 |
+| [W1：轻量项目内核、BYOE/BYOM 与失效规则](w1-domain-and-state.md) | Phase W0 – W1 | `ProjectManifest`、`IssueCluster`、`ResponseStrategy`、`ManuscriptChange`、BYOE 外部证据来源标记、`analyze_impact()` / `evaluate_staleness()` 与兼容迁移 |
+| [W2：Agent 原生接口（MCP/Skill）与轻量化闭环引擎](w2-workflow-and-interfaces.md) | Phase W2 – W3 | **P0 前置**：`src/rebuttalflow/mcp/`（~12 个紧凑工具）+ Thin Codex/Claude Skill + `compute_next_actions()` + Gate 1 批确认、Gate 2 人工转向与独立 Gate 3 + 策略驱动闭环与跨 Reviewer 审计 |
+| [Adaptive Loop：动态研究反馈与跨 Reviewer 防漂移](adaptive-feedback-loop.md) | Phase W1, W3 | **Cross-issue Impact Analysis**、**Strategy Re-evaluation**、**Evidence-driven Adaptation（Gate 2）** 与 **Downstream Invalidation** 完整规范 |
+| [W3：极简 3 视图本地检查台、5 分钟上手与对比评测](w3-workspace-ui-and-eval.md) | Phase W4 – W5 | `website/bridge` 持久化项目 API、3 视图检查台（`Board` / `Impact & Evidence` / `Review & Submit`）、黄金多评审样例、公平对比评测与痛点导向 README |
 
 ---
 
-## 4. 实施优先级与阶段进度追踪
+## 4. 实施优先级与阶段路线图（W0 – W5，用户采用优先）
 
-按照「先打通领域模型与工作流闭环，再上持久工作台与 Agent 原生接入，最后完成评测与发布」的顺序推进：
+与初版相比，**将「MCP + Thin Skill 零摩擦接入」从最后阶段大幅前置到 W2**，并将重型 UI 瘦身延后到 W4，确保尽早拿出真实研究者立刻能用的版本：
 
 | 阶段 | 名称 | 优先级 | 状态 | 里程碑验收标准 |
 | --- | --- | --- | --- | --- |
-| **W0** | 产品契约与代码差距审计 | P0 | **已完成（本文档集）** | 完成代码审计、实体关系定义与 W1–W7 工程改进规范 |
-| **W1** | 项目中心数据模型与状态扩展 | P0 | 待开始 | 新增实体入事件日志并可重建；不破坏现有 `.rebuttal/` 迁移与全部已有单测 |
-| **W2** | 策略到任务工作流与 Next-Action | P0 | 待开始 | 区分 6 类策略；支持已有证据直答与跨 Reviewer 共享任务；`project next-actions` 可精确计算待决策项 |
-| **W3** | 持久化本地工作台 MVP | P1 | 待开始 | 本地工作台直接读写 `.rebuttal/`（所有写操作经 Controller），提供 Overview / Issues / Strategies / Research 只读与受控操作视图 |
-| **W4** | 研究结果—论文改动—回复一体化与陈旧检测 | P0/P1 | 待开始 | `ManuscriptChange` 与 `ResponseBlock` 全链关联；上游变更自动标脏下游并被跨 Reviewer 审计拦截 |
-| **W5** | 端到端闭环编排与结果回流 | P0 | 待开始 | `workflow run/resume` 支持策略门控、负面/不确定结果回流修订策略、崩溃恢复与项目 Digest |
-| **W6** | Agent 原生集成（MCP + Thin Skill + CLI 契约） | P1 | 待开始 | 在 Codex / Claude Code 中无需粘贴全量评审即可发现项目、读取上下文、提交提案并受 Controller 校验 |
-| **W7** | 完整 Demo、对比评测与发布打磨 | P0/P1 | 待开始 | 完成「结果反转策略」完整演练、Codex+Skill 对比评测与面向用户价值的新版 README |
+| **W0** | 轻量化产品契约与代码差距审计 | P0 | **已完成（本文档集）** | 确立 3 档渐进接入、4 概念心智、3 道自然决策门、BYOE/BYOM 逃生口与 W0–W5 路线图 |
+| **W1** | 轻量项目内核、BYOE/BYOM 与影响/陈旧引擎 | P0 | **已完成（本地离线验收）** | 新增核心实体入事件日志并可重建；支持外部结果导入与 Git diff 同步；`analyze_impact` / `evaluate_staleness` 确定性运行；兼容全部旧工作区与单测 |
+| **W2** | Agent 原生接入与导出 | P0 | **本地验收通过** | 12 工具、三种客户端配置、可移除 Thin Skill、文本导入、原子计划与严格导出；271 项回归通过。 |
+| **W3** | 策略驱动反馈与跨评审审计 | P0 | **本地验收通过** | 6 类策略、4 种证据影响、共享任务，中断恢复无重复 Run / Dispatch；277 项回归通过。 |
+| **W4** | 三视图本地检查台 | P1 | **本地验收通过** | 持久工作区、版本冲突、同源访问拒绝、Gate 1/2 与漂移拦截；7 项桥接测试及实际浏览器验证。 |
+| **W5** | 合成演练、比较评测脚手架与上手指南 | P0/P1 | **工程交付；人测待做** | 双路径均覆盖 6/6 并导出内容相同的三封信；全量 282 项测试通过。[实测记录与未测指标](../../examples/eval_harness/offline-report.md)。 |
 
 ---
+
+**本次最终本地门禁：** `pytest -q` 282 项通过；`pytest --cov` 282 项通过，`controller` 与 `state` 总覆盖率 94.03%（门槛 90%）；`ruff check .`、`mypy src`（116 个文件）、前端类型检查及构建均通过。另测 7 项 bridge 测试；Playwright 覆盖持久检查台以及静态沙盒 3 种视口、双语共 6 次演练，无浏览器错误或外部请求。未连接真实模型客户端，未向 OpenReview 发帖。
 
 ## 5. 改造期间不可违背的工程纪律
 
 1. **禁止破坏现有测试门禁**：每个 Phase 合并前必须通过 `pytest -q`、`ruff check .`、`mypy src` 以及 `tests/unit/test_architecture_layers.py`。
-2. **禁止引入第二事实源**：无论是 MCP Server 还是本地 Web 工作台，都必须是 `.rebuttal/` 的只读视图 + Controller 写调用客户端，严禁新增 SQLite/浏览器本地数据库作为权威存储。
-3. **禁止在 `models/` 引入 IO，禁止跨层调用**：`mcp/` 与 `bridge` 属于 Layer 5，只能调用 `controller/`、`orchestrator/` 与只读服务层；`publisher/` 依然保持物理/权限隔离，只能通过显式人工审批后触发。
-4. **保持 CLI-First 完整可用性**：任何在 Web 工作台或 MCP 中新增的核心操作，都必须同时具备对应的确定性 CLI 命令（含 `--json` 与 `--dry-run`）。
-5. **先更新对应 `docs/development/` 契约再改核心 Schema**：一旦进入具体 Phase 的编码，按 `AGENTS.md` 的 Spec-Driven Loop 将定稿后的 Schema 与状态机同步回 `docs/development/` 对应专题规范，保持 SSOT。
+2. **禁止引入第二事实源**：MCP Server 与本地 3 视图检查台都必须是 `.rebuttal/` 的只读视图 + Controller 写调用客户端，严禁新增 SQLite/浏览器本地数据库作为权威存储。
+3. **严格遵守层边界与发布隔离**：`mcp/` 与 `bridge` 属于 Layer 5，严禁导入 `publisher/` 或绕过 Controller 写状态；正式提交只能经 Gate 3 内容 Hash 审批后由独立终端/Publisher 执行。
+4. **CLI 与 Agent 双路径完整可用**：不强迫用户打开 Web UI；任何核心动作都可通过 CLI（`--json` / `--dry-run`）或 MCP/Skill 完成。
+5. **严控复杂度膨胀**：新增任何用户可见字段、命令或确认门前，必须先回答「这会不会让 Deadline 前的研究者想放弃使用？」——能折叠成默认值的绝不让用户手动填，能合并为批量确认的绝不拆成逐条弹窗。

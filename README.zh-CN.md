@@ -11,6 +11,82 @@
   <a href="README.md" lang="en">English</a>
 </p>
 
+## 一条反例，牵动三封回复
+
+R1 信里的数字改了，R3 的信还留着旧值；打乱顺序后实验优势反转，正文却仍说「普遍有效」；换了几次对话，大家都以为那条大规模实验的意见已经有人回了。
+
+继续用自己的编辑器和 Agent。RebuttalFlow 在本地 `.rebuttal/` 目录保留原话、证据、改稿与回复。已关联的结果变化时，可以查到哪些信要改；没改齐，默认不能导出。它核对记录之间的关系，不替作者判断科学真伪。
+
+<a name="快速开始"></a>
+
+## 五分钟上手：按需要选一档
+
+先安装一次：需要 Git 和 Python 3.11+（macOS 或 Linux）。已有仓库可跳过克隆。安装依赖可能需要联网；下列样例装好后可离线运行，不用账号或 API Key。
+
+```sh
+git clone https://github.com/Zhoujun-Ye/RebuttalFlow.git
+cd RebuttalFlow
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -e .
+```
+
+### 第一档：先核对一份现有草稿
+
+在仓库根目录运行，不建工作区。[Noise2Same 公开案例](examples/public_evidence_audit/)用已发表的结果核对一份示意草稿，不是原作者的回复。
+
+<a name="核对草稿"></a>
+
+```sh
+CASE=examples/public_evidence_audit
+rebuttal draft evidence-audit --reviews "$CASE/reviews.yaml" \
+  --results "$CASE/results.yaml" --draft "$CASE/draft.yaml"
+```
+
+**预期退出码是 4**：报告会指出哪些比较不成立，并给出对应条件。换成自己的三个输入文件，即可核对你明确标注的主张。这一步不保存草稿、不提交。
+
+### 第二档：在论文目录里接入 Agent
+
+在含有 `reviews.md` 的私有论文目录运行。用 `# R1`、`# R2` 等标题区分评审。第一条命令只归档原话，不会把导入过的问题当成已答复。
+
+```sh
+rebuttal review import-text reviews.md
+rebuttal setup codex
+rebuttal setup codex --write
+rebuttal next
+```
+
+按实际客户端把 `codex` 换成 `claude` 或 `cursor`。先预览再 `--write`，只改项目级配置，不覆盖已有冲突设置。重新在客户端打开该项目，请 Agent 引用原话、合并重叠关切并提出计划。人核对原话和版本后再确认。下面用的是**示意文件名和问题 ID，请替换成自己的**：
+
+```sh
+rebuttal plan confirm --all-proposed --actor human:author --reason "Checked quoted issues and scope"
+rebuttal evidence import --file shuffled.csv --issue R1-Q1 --issue R3-Q1 --actor human:author
+rebuttal manuscript sync M1 --base HEAD --issue R2-Q1 --summary "Defined k in Methods" --actor human:author
+rebuttal audit
+rebuttal export
+```
+
+导入反例时应提供明确的主张判断（[映射格式](docs/cli-guide.md#use-existing-results-and-manuscript-edits)）；不能凭一个负号决定主张被反驳。只改 R1、漏改 R3 时，审计和严格导出仍可能返回 **4**。补齐后重跑，两者通过才得到可粘贴的逐评审 Markdown。导出不是发帖。
+
+### 第三档：检查整条证据链，或按需补实验
+
+回到仓库根目录运行[三评审合成演练](examples/lightweight_workspace_demo/)。它实际记录 Git 改稿、导入外部反例、改动一个获批数字，并演示漏改时被拦截、改齐后导出。最后一条命令打印三视图检查台的本机地址；用 Ctrl-C 停止。
+
+```sh
+DEMO="$(mktemp -d)"
+python examples/lightweight_workspace_demo/run.py --via mcp --output "$DEMO"
+cat "$DEMO/rebuttal-export/R3.md"
+rebuttal ui --project-dir "$DEMO" --port 0
+```
+
+在新空目录用 `--via cli` 可复现不用 MCP 的同一流程。确需新实验时再用[协议锁和 Worktree](docs/cli-guide.md#run-a-local-experiment)，用 `workflow run --response-only` 和 `workflow resume` 推进到人工决策点。检查台和 MCP 都不能签发或提交。原有的[十次 CPU 实验演练](examples/rebuttal_demo/)和[免安装在线沙盒](https://zhoujun-ye.github.io/RebuttalFlow/#studio)仍可使用。
+
+**哪些做过实测？** 见[双路径离线记录](examples/eval_harness/offline-report.md)。[三组对照评测套件](examples/eval_harness/)记录耗时、Token、人工同步和盲评指标，尚无真实模型对照成绩。五分钟是上手目标，不是已验证的真人用时。
+
+<a name="自己的论文"></a>
+
+**真实私有评审：** 只有会议规则允许时才把摘录交给外部 Agent。参见[作者可见论坛指南](docs/cli-guide.md#respond-to-an-author-visible-openreview-forum)。没有正式 rebuttal 邀请，不改走 Public Comment。
+
 ## 工作原理：一条意见如何变成回复
 
 写 rebuttal（给审稿人的正式回复）时，你可以从评审的一句原话出发，找到对应的实验、表格和改过的草稿。合作者问「这句话凭什么这样写」，你能把依据拿出来；至于证据够不够、最终交哪一版，仍由作者决定。
@@ -43,128 +119,11 @@ RebuttalFlow 把 rebuttal 看成一个**受约束的证据生产过程**，而�
 
 可以对照阅读 [R1 四个问题的整封英文原稿](website/src/data/showcase-r1.txt) 和 [Q01 的锁定协议及跨种子结果](website/src/data/research-showcase.json)。信中分别回答：反例如何限制结论（Q01）、对象属性与空间关系有何不同（Q02）、观测受噪声干扰与训练标签出错有何区别（Q03），以及实测结果为什么不能当作定理（Q04）。三个 CPU 实验均已完成。下一封 R2 草稿超出 9,500 字符上限，流程停止；两封信都未经 Critic 审校，也没有发布。
 
-## 第一次来，从哪里开始？
-
-假设审稿人问：「如果顺序不重要，你的方法还会更好吗？」初稿列出了**有序**条件下的好成绩。数字没写错，但答非所问。在这个[离线演练](examples/rebuttal_demo/reference/R1-final.md)里，审校者要求补上**无序**对照：两种方法的排名恰好反转。定稿保留两组结果，明确告诉评审：有序条件下的优势没有延续。这里用的是模拟数据，不是论文成绩。
-
-| 你现在想做什么？ | 从这里开始 | 最后能得到什么？ |
-| --- | --- | --- |
-| 先看看它是怎么工作的 | [打开在线工作台](https://zhoujun-ye.github.io/RebuttalFlow/#studio) | 在浏览器里走一遍流程，亲手做两次确认。不用安装，不用账号。 |
-| 在电脑上拿到一份完整的回复 | [本地快速开始](#快速开始) | 三封定稿、修改前的版本、证据和提交预览。不调用大模型。 |
-| 已经有实验表格，想核对草稿 | [看公开案例](https://zhoujun-ye.github.io/RebuttalFlow/#evidence-audit) · [换成自己的表格](#核对草稿) | 逐句核验指定的比较，不需要重跑实验。 |
-| 想接入外部 Agent，或处理真实评审 | [从演练走向自己的论文](#自己的论文) | 了解虚构评审演练与私有评审工作流各自的准备条件、费用和边界。 |
-
-### 第一遍：什么都不装，在浏览器里试一次
-
-1. 打开[在线工作台](https://zhoujun-ye.github.io/RebuttalFlow/#studio)，右上角切换到 **中文**。保持 **沙盒演练**，点 **载入示例**，再点 **运行工作流**。这一步用示例即可，不要填自己的论文链接或密码。
-2. 第一次暂停时，在检查面板逐条看三条评审原话，勾选后点 **确认并继续**。这里确认的是「系统理解的问题，真的是评审问的吗」，不是批准实验结论。
-3. 点画布中的证据节点看对照结果，再点撰写节点，看初稿漏了什么、定稿补了什么。画布下方的事件日志记录了这一路发生的变化。
-4. 第二次暂停时点 **签发审批并预演**。你会看到准备提交的内容，但**没有发帖**。这就是 *dry-run*（预演）。想试试审批为什么要绑定原文？重置后再走一次，在第二道门改一个字符，看看旧审批还能不能用。
-
-<a name="快速开始"></a>
-
-## 本地快速开始：生成第一封回复
-
-**准备条件：** macOS 或 Linux、Git、**Python 3.11 或更高版本**。打开一个终端，下面几步在同一窗口完成。下载代码和安装依赖需要联网，装好后演练可以离线运行。**不需要 API Key、GPU、LaTeX 或 OpenReview 账号。** 不想配置环境，或者正在用 Windows，可以先用上面的在线工作台。
-
-**第一步：下载项目。** 如果已经下载过，直接进入含有 `pyproject.toml` 的 RebuttalFlow 文件夹，不必重复克隆。
-
-```sh
-git clone https://github.com/Zhoujun-Ye/RebuttalFlow.git
-cd RebuttalFlow
-python3 --version
-```
-
-**第二步：给项目建一个独立的 Python 环境。** 这样安装依赖不会改动系统 Python。如果上一步显示 3.9 或 3.10，请先准备 3.11+ 的解释器；例如已装好 `python3.12`，就用它代替下面第一行里的 `python3`。
-
-```sh
-python3 -m venv .venv
-. .venv/bin/activate
-python -m pip install -e .
-rebuttal --help
-```
-
-看到 `rebuttal` 的命令列表，说明安装成功。第一次演练不用配置 Agent，也不用先运行 `rebuttal init`。
-
-**第三步：运行虚构评审演练。** 第一行创建一个新的空目录，用变量 `DEMO` 记住位置。第二行会把这次的全部结果放进去。
-
-```sh
-DEMO="$(mktemp -d)"
-python examples/rebuttal_demo/run.py --output "$DEMO"
-```
-
-看到 **`Verified; no submission.`** 和结果路径，就说明跑完了，并未提交。演练包含三位虚构评审的 23 个问题和 10 个小型 CPU 实验。程序确实在本机执行；数据、起草、审校和审批都是为演练设计的，不能当作真实论文证据。
-
-**第四步：先读回复，不必先翻日志。** 第一行列出交付文件，第二行直接在终端显示第一位评审的定稿：
-
-```sh
-ls "$DEMO/deliverables"
-cat "$DEMO/deliverables/R1-final.md"
-```
-
-| 打开哪个文件（都在 `$DEMO/deliverables/` 下） | 带着什么问题读？ |
-| --- | --- |
-| `R1-v1.md` → `critiques.json` → `R1-final.md` | 在初稿和定稿中找到 **R1-Q01**。初稿少了哪一组对照？中间的审校记录告诉你为什么要改。 |
-| `verification.json` | 某条问题对应哪次运行、哪份证据？这里的 `published: 0` 表示没有发布，正是预期结果。 |
-| `preview.json` 和 `R1-dry-run.json` | 准备提交的正文和你核对的定稿是否一致？这两个文件是本地预览，不是真实提交回执。 |
-
-想往下追一层，原始运行记录在 `$DEMO/.rebuttal/runs/`。`.rebuttal/` 是隐藏的工作记录目录；日常阅读先看 `deliverables/` 就好。临时目录不适合长期保存；要保留一轮结果，把 `--output` 指向自己选的**新目录**。[完整演练说明](examples/rebuttal_demo/README.md) · [不安装，直接读定稿](examples/rebuttal_demo/reference/R1-final.md)
-
-<a name="核对草稿"></a>
-
-## 已经有实验结果？可以只做证据核验
-
-不必把自己的论文接入整套工作流。装好项目后，在仓库根目录先用 [Noise2Same 案例文件](examples/public_evidence_audit/README.md)试一次。输入是公开评审、已发表的表格和一份为核验编写的示意草稿，**不是论文作者当年的回复**。
-
-```sh
-CASE=examples/public_evidence_audit
-rebuttal draft evidence-audit --reviews "$CASE/reviews.yaml" \
-  --results "$CASE/results.yaml" --draft "$CASE/draft.yaml"
-```
-
-终端会打印逐条核验报告。**这个样例返回退出码 4 是预期行为**：有内容需要复核，不是安装坏了。要换成自己的材料，先把这三个文件复制到 Git 仓库之外的私有目录：
-
-```sh
-CASE="$(mktemp -d)"
-cp examples/public_evidence_audit/*.yaml "$CASE/"
-printf '在编辑器中打开此目录：%s\n' "$CASE"
-```
-
-- **`reviews.yaml`：** 给每个问题一个编号，保留评审原话。
-- **`results.yaml`：** 填写数据出处、指标、单位，以及可直接比较的条件。没有测的不要填成零。
-- **`draft.yaml`：** 摘录需要核验的原句，写出关联的问题编号及具体比较。编辑好副本后，在同一终端重新运行上面的 `rebuttal draft evidence-audit` 命令，不要把 `CASE` 改回示例目录。
-
-工具只检查**你明确标注的比较**，不会自动找出所有漏标的结论，也不能代替人判断基线是否公平。[查看输入格式和退出码](docs/cli-guide.md#audit-a-draft-against-existing-results)
-
-<a name="自己的论文"></a>
-
-## 从演练走向自己的论文
-
-- **想试真实 Agent，但先不用私有评审：** 按[外部 Agent 演练指南](docs/cli-guide.md#run-an-external-agent-rehearsal)，在 macOS 接入已配置的 Codex 或 Claude Code CLI。它仍使用虚构问题，但与上面的脚本演练不同，会消耗订阅额度或 API 费用，结果也可能不同。
-- **要处理自己在 OpenReview 上可见的评审：** 从个人 macOS 终端进入[作者工作流](docs/cli-guide.md#respond-to-an-author-visible-openreview-forum)，或使用[本机工作台](website/bridge/README.md)。工作区放在 Git 仓库外；只有在会议规则允许、且亲自核对即将发送的摘录后，才授权外部 Agent 处理。此路径**只提议实验，不执行实验、不改论文**，终点是本地提交预检。没有正式 rebuttal 邀请，不改走 Public Comment。
-- **想理解或扩展框架：** 外部 Agent 提方案，只有 Python 控制器能写入核心状态。协议、运行和草稿保存在文件里；状态可从只追加的 `.rebuttal/state/events.jsonl` 重建。[系统架构](docs/development/architecture.md) · [数据模型](docs/development/data-models-and-state.md)
-
-**只看真实评审工作流的计划，不登录也不发送数据：** 安装完成后可以原样运行下面的占位示例。注意这里的 `--dry-run` 在 `review` **之前**，意思是只打印计划，不创建工作区、不调用模型。看到 `"network_accessed": false` 和 `"experiments": "design only"` 就是预期结果。准备处理真实材料时再按作者指南配置账号、确认共享范围。
-
-```sh
-rebuttal --dry-run --project-dir "$HOME/rebuttal-private/my-paper" review codex \
-  'https://openreview.net/forum?id=YOUR_FORUM_ID' --actor human:YOUR_NAME
-```
-
-### 第一次使用时的常见问题
-
-| 遇到什么 | 怎么处理 |
-| --- | --- |
-| 新开终端后提示 `rebuttal: command not found` | 回到项目文件夹，执行 `. .venv/bin/activate`，再试 `rebuttal --help`。原环境还在就不用重装。 |
-| 提示找不到 `examples/rebuttal_demo/run.py` | 在下载的 **RebuttalFlow** 文件夹运行脚本，不是在保存结果的目录运行。 |
-| 提示拒绝覆盖目录 | 这是为了保留旧结果。重新执行 `DEMO="$(mktemp -d)"`，用新目录再跑，不要删旧目录。 |
-| 浏览器停在那里，没继续跑 | 查看检查面板的待确认审批。第一道门需要勾选三条原话，**确认并继续**才会启用。 |
-
 <a name="演进路线图"></a>
 
 ## 📍 项目进展
 
-**已实现：** 审稿分流、实验执行、证据检查、可恢复工作流、审批与发布控制。**规划中：** MCP 适配器。离线验收使用测试样例和模拟传输，dry-run 不是 OpenReview 的真实提交回执。[实施路线图 →](docs/development/implementation-roadmap.md)
+**已本地实现：** CLI、12 个 stdio MCP 工具、可选 Thin Skill、三视图检查台、逐评审导出，以及既有的受控实验工作流。离线验收使用测试样例和模拟传输，dry-run 不是 OpenReview 的真实提交回执。[实施路线图 →](docs/development/implementation-roadmap.md)
 
 **还需要回答的三个问题：**
 

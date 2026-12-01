@@ -1,5 +1,19 @@
 # Local Workflow Studio
 
+## Inspect an existing paper
+
+Run `rebuttal ui --project-dir /path/to/paper --port 8766` in your trusted
+terminal. Open the printed loopback URL. This mode ships in the Python wheel,
+requires no npm installation and never asks for an OpenReview login.
+The alternate repository entry point is
+`python website/bridge/server.py --project-dir /path/to/paper`.
+The Board, Impact & Evidence, and Review & Submit tabs read the same persistent
+workspace as the CLI. The browser can confirm version-pinned Gate 1/2 decisions,
+audit, preview and export locally. It cannot create a publication ticket or post.
+Closing the server does not remove the workspace. Use Ctrl-C to stop serving.
+
+## Temporary private review sessions
+
 From the repository root in the trusted project virtual environment:
 
 ```sh

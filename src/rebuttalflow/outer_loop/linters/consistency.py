@@ -55,13 +55,13 @@ def consistency(b: AuditInput) -> list[Finding]:
             )
         text = b.files.get(d.block_id) or ""
         refs = "\n".join([text, *d.paper_edit_locations])
-        for keys in KEY.findall(refs):
+        for keys in KEY.findall(refs) if not b.lightweight_paper else []:
             for key in keys.split(","):
                 if key.strip() not in index:
                     fail(
                         "latex_ref_linter", d.block_id, "Missing compiled label: " + key
                     )
-        for kind, num in NUMBER.findall(refs):
+        for kind, num in NUMBER.findall(refs) if not b.lightweight_paper else []:
             kind = KINDS.get(kind.lower(), kind.lower())
             if (kind, num) not in numbers:
                 fail("latex_ref_linter", d.block_id, f"No compiled {kind} {num}.")

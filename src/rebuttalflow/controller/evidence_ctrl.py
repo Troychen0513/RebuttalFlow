@@ -86,14 +86,22 @@ def samples(ws: Workspace, s: Projection, t: TaskRecord) -> list[Sample]:
 
 
 def current(ws: Workspace, s: Projection, e: EvidenceRecord) -> bool:
-    t = s.tasks.items.get(e.task_id)
-    if not t or t.protocol_hash != e.protocol_hash:
-        return False
     try:
         published = workspace_file(ws, f"evidence/{e.evidence_id}/evidence.json")
         if EvidenceRecord.model_validate_json(published.read_bytes()) != e:
             return False
+        if e.external_source:
+            source = workspace_file(
+                ws, f"evidence/{e.evidence_id}/source.txt"
+            ).read_bytes()
+            return (
+                "sha256:" + hashlib.sha256(source).hexdigest()
+                == e.external_source.file_sha256
+            )
     except (StateError, ValidationError, OSError):
+        return False
+    t = s.tasks.items.get(e.task_id or "")
+    if not t or t.protocol_hash != e.protocol_hash:
         return False
     observations = samples(ws, s, t)
     return [x.run.run_id for x in observations] == e.source_run_ids and all(
@@ -123,7 +131,9 @@ class EvidenceController:
                 raise problem(
                     "runs", "Wait for a finished, archived run before validation", 4
                 )
-            eid = f"E{len(s.research.evidence) + 1:03d}"
+            eid = (
+                f"E{max((int(k[1:]) for k in s.research.evidence), default=0) + 1:03d}"
+            )
             result = checker(eid, t, source)
             for prior in reversed(s.research.evidence.values()):
                 if (

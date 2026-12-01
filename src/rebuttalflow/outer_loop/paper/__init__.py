@@ -102,6 +102,96 @@ def git(cwd: Path, *args: str) -> bytes:
     return p.stdout
 
 
+def manuscript_diff(
+    paper: Path, base: str, result: str | None
+) -> tuple[str, str | None, list[str], str]:
+    """Capture one tracked diff, relative to the paper root; no checkout or build."""
+
+    def resolve(ref: str) -> str:
+        return (
+            git(paper, "rev-parse", "--verify", "--end-of-options", ref + "^{commit}")
+            .decode()
+            .strip()
+        )
+
+    left, right = resolve(base), resolve(result) if result else None
+    args = [
+        "diff",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--no-renames",
+        "--relative",
+        "--binary",
+        "--numstat",
+        "-z",
+        "--patch",
+        left,
+        *([right] if right else []),
+        "--",
+        ".",
+        ":(exclude).rebuttal/**",
+    ]
+    raw = git(paper, *args)
+    if not raw:
+        raise problem(
+            "paper.git", "No tracked manuscript changes in the selected range", 2
+        )
+    # --no-renames gives one NUL-delimited numstat entry per path; both lists
+    # come from the same Git invocation even if the working tree is being edited.
+    stats, _, patch = raw.partition(b"\0\0")
+    try:
+        return (
+            left,
+            right,
+            [row.split(b"\t", 2)[2].decode() for row in stats.split(b"\0")],
+            patch.decode(),
+        )
+    except UnicodeError as exc:
+        raise problem(
+            "paper.git", "Use a manual note for a non-UTF-8 manuscript diff", 2
+        ) from exc
+
+
+def sync_manuscript(
+    project: Project,
+    change_id: str,
+    summary: str,
+    issues: list[str],
+    strategies: list[str],
+    base: str | None,
+    result: str | None,
+    version: int,
+    actor: str,
+    reason: str,
+    dry: bool,
+) -> object:
+    from rebuttalflow.controller.domain import Domain
+
+    data: dict[str, object] = {
+        "change_id": change_id,
+        "summary": summary,
+        "issue_ids": issues,
+        "strategy_ids": strategies,
+        "source_mode": "manual_note",
+    }
+    patch = None
+    if base or result:
+        paper = (
+            project.workspace.project_dir / project.validate_config().paths.paper_root
+        )
+        left, right, names, patch = manuscript_diff(paper, base or "HEAD", result)
+        data.update(
+            source_mode="git_sync",
+            base_commit=left,
+            result_commit=right,
+            changed_paths=names,
+            diff_ref=f"manuscript/changes/{change_id}.v{version + 1}.diff",
+        )
+    return Domain(project).propose(
+        "manuscript_change", data, version, actor, reason, dry_run=dry, diff=patch
+    )
+
+
 def checkout(paper: Path, ref: str, dest: Path) -> str:
     commit = (
         git(paper, "rev-parse", "--verify", "--end-of-options", ref + "^{commit}")

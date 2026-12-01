@@ -253,3 +253,35 @@ Controller 执行任意状态变更时，必须严格按以下 6 步执行：
 - 若步骤 3 成功后、步骤 5 完成前进程崩溃，系统会检测到 `events.jsonl` 最新 `event_id` 领先于 `state/*.json` 中的 `last_event_id`。
 - 提供确定性命令 `rebuttal state rebuild`（及 Controller 启动自检）：从头重放 `events.jsonl`，全量重建 `issues.json`、`tasks.json`、`runs.json`、`approvals.json`，并清理残留的 `.tmp` 文件。
 - 若 `events.jsonl` 末尾因断电出现不完整截断行，恢复程序必须报错并提示人工检查，**绝不静默丢弃损坏事件**。
+
+## 6. W1 项目关系与重放契约
+
+轻量接入：清单的 adoption_mode 为 audit_only / agent_native（默认）/ full_harness。
+Evidence 默认 local_controlled，必须存在来源 Run、Task、协议 hash。external_import 和
+manuscript_existing 必须绑定 external_source（原文件路径、原字节 SHA-256、导入人、时间、
+环境说明与 Issue 列表），禁止携带本地 Run、Task 或协议 hash；文件完整性不等于主张受支持。
+BYOM 的 source_mode 为 git_sync / manual_note / agent_patch；base_commit、build_id 均可空，
+登记手工摘要不需要 Git 或 LaTeX。Gate 1 以一次事件确认一批带版本的 Issue、Cluster、Strategy；
+Gate 2 将具名决定、策略替代及失效作为同一事件投影，不把常规支持结果强制送审。
+
+导入时归档原始 UTF-8 字节与来源 Hash；此类 Evidence 的 `validated` 仅代表文件完整性，
+`validation_report.local_execution_verified=false`，`human_verified`、Claim 采纳仍是独立判断。
+来源可显式附 claim_impacts，不从指标正负号推断主张。每项外部结果使用独立 ID。
+多份证据共同重评时 impact_id 绑定排序后的全部报告，科学结论不同的结果应分开提案。
+兼容边界：历史 Phase 1 的纯文本草稿仍可先登记文件型证据引用，原有审计负责在引用不存在时阻断；
+带 W1 关联的草稿在登记时即核验外键。CLI 中 human:<name> 延续既有本地具名操作者约定，不是身份认证服务。
+Git 同步只读一次 tracked diff（不含 .rebuttal），手工摘要不代表已经构建或核验。
+CLI 示例见 [Use existing results and manuscript edits](../cli-guide.md#use-existing-results-and-manuscript-edits)。
+
+- `project.json` 是项目清单的投影：project_id、paper_title、venue、forum_id、deadline、active_snapshot_id、active_workflow_stage、created_at、updated_at、version。路径、Agent、预算配置仍只属于 config.yaml。新建项目将一次性身份与创建时间作为 config 的初始化种子，保持空项目日志为空；旧项目显式迁移产生项目事件。清单元数据编辑记录为 project 事件，不能改身份与创建时间。
+- Issue 增加可空的 cluster_id、active_strategy_id、disposition、disposition_reason。部分回应、承认局限、不回应必须附原因。保留原 cluster、response_strategy 与逐条引用锚点。只有确认操作才设置活动指针；提案不能替代人类决策。
+- IssueCluster 记录标题、摘要、shared_context 与非空 issue_ids；proposed → confirmed/archived，confirmed → merged/split/archived。终态释放活动成员指针，不删除 Issue。合并或拆分后的分组单独提案并确认。
+- ResponseStrategy 记录 issue_ids、可选 cluster_id、六类 strategy_type、rationale、existing_evidence_refs、required_actions、linked_task_ids、expected_outcome、risks_or_caveats、supersedes_strategy_id、human_decision。引用 Evidence 用实体 ID（或 evidence:ID）；论文段落/表格等保留为文本。proposed → confirmed/rejected；confirmed → in_progress/needs_revision/completed/superseded；in_progress → needs_revision/completed/superseded；completed/needs_revision 可被替代。新策略使用独立 ID；确认替代策略时在同一事件内归档前任并切换活动指针。
+- ManuscriptChange 记录 issue_ids/claim_ids/strategy_ids、summary、base_commit/result_commit、changed_paths、diff_ref、build_id。proposed → applied → compiled → verified；applied/compiled/verified 可 stale/reverted，stale 可重新 applied 或 reverted。compiled/verified 需成功编译记录，verified 需具名人类。
+- StrategyReevaluation/ImpactAnalysisReport 字段见[反馈契约 §3](../improvement/adaptive-feedback-loop.md#3-新增核心数据模型与状态契约)。重评提案必须绑定当前策略版本及可重算的影响报告；仅人类可 confirmed/rejected。确认转向在单一事件内激活替代策略并使受影响下游待重审，不创建任务、不调度 Agent。
+- 写入携带 expected_version（新对象为 0，更新为当前对象版本；冲突退出 3）。proposed 可编辑，已确认策略的内容须通过新 ID 修订。草稿增加 strategy_ids、manuscript_change_ids、disposition_summary；新关系须在同一把锁下核对引用。
+- 有相应事件才生成 state/{clusters,strategies,manuscript_changes,reevaluations}.json 及 clusters/、strategies/、manuscript/changes/、reevaluations/ 中的可读 JSON。旧日志直接可读；project migrate 按原标签分组、每个旧策略文本生成独立提案，不确认、不改历史。没有旧 route 时使用 mixed，不猜测实验需求。
+- 新草稿注册事件携带 `source_scoped: true`：证据仍影响引用它的整封信，但不会因为信中并列另一条无关问题就获得该问题的归属。归属取自证据、任务、主张和确认的聚类。无此字段的历史事件保留原算法，确保当时保存的影响报告 ID 可重放。
+- impact 按明确引用扩散，排序、报告 ID 与 computed_at 仅取决于重放输入；stale 输出 (entity_type, entity_id, reason, source_id)。理由包含 review_updated、protocol_superseded、evidence_changed、cross_reviewer_drift、strategy_superseded、manuscript_changed、draft_modified。比较提交顺序而非墙钟；失效不抹去失败证据、已用审批或历史草稿。
+
+W2 的 `plan/propose` 把同一次提案的锚定 Issue、未锁定 Task、Cluster 和 Strategy 作为单个事件重放，校验不过不追加事件。它不能执行任何确认。独立的 `plan/confirm` 仍逐项检查具名操作者和乐观锁。现有待审策略的计划提案传入目标版本（已有版本 + 1）；改稿及回复命令则传入当前 expected_version。

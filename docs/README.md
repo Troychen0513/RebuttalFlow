@@ -19,20 +19,26 @@ ruff check .
 mypy src
 ```
 
-## 下一阶段改进（Integrated Rebuttal Workspace）
+## 最新架构演进（v0.3：面向强基模时代的轻量级 Agent 外骨骼）
 
-项目正在向「统一接口平面的一体化 Rebuttal 集成工作空间」演进，相关设计与分阶段改造规范位于：
+在强基模与「多数顶会 Rebuttal 期间 PDF 冻结」的真实约束下，项目正在进行减法重构与体验重塑——删除低 ROI 的 LaTeX 改稿编译、重型 Protocol Lock / Worktree / GPU 调度和自动发帖审批门，聚焦 **跨会话零失忆记忆（`rebuttal_brief()`）+ 五大杀手级能力（文献侦察包、算力 ROI 作战地图、实验活数字绑定、OpenReview 精准压字与防社死终检、三栏驾驶舱与导师单文件批注/隔离红队闭环）**：
 
-- [v0.2 产品与工程规划](design/integrated-rebuttal-workspace-v0.2.md)：Integrated Rebuttal Workspace 的产品定位、信息架构与 W0–W7 路线图。
-- [项目改进总纲](improvement/README.md)：基于现状代码的差距审计、统一接口架构与阶段进度追踪。
-  - [W1：项目中心数据模型、实体关系与失效规则](improvement/w1-domain-and-state.md)
-  - [W2：一体化工作流引擎与统一接口平面（CLI / MCP / Thin Skill）](improvement/w2-workflow-and-interfaces.md)
-  - [Adaptive Loop：动态研究反馈与策略调整闭环](improvement/adaptive-feedback-loop.md)
-  - [W3：持久化集成工作台 UI、端到端演示与评测体系](improvement/w3-workspace-ui-and-eval.md)
+- [v0.3 轻量级 Agent 外骨骼与重塑工程规范](design/lightweight-agent-exoskeleton-v0.3.md)：含现有代码库精确减法清单（删/简/留）、7 个精简模型、10 个 CLI 命令与 10 个 MCP 工具契约，以及 P0–P5 分阶段实施路线图。
+
+## 历史演进参考（v0.2 Lightweight Agent-Native Rebuttal Workspace）
+
+项目正在向「轻量化、Agent 原生、零锁定」的 Rebuttal 工作空间演进（MCP + Thin Skill 前置、支持 BYOE/BYOM 逃生口、3 道自然决策门、反例驱动的跨 Reviewer 防漂移闭环与极简 3 视图本地检查台），相关设计与 W0–W5 分阶段改造规范位于：
+
+- [v0.2 轻量化产品与工程规划](design/integrated-rebuttal-workspace-v0.2.md)：轻量化定位、3 档渐进接入、4 概念心智、3 视图检查台与 W0–W5 路线图。
+- [项目改进总纲](improvement/README.md)：基于现状代码的差距审计、低摩擦接入架构与阶段进度追踪。
+  - [W1：轻量项目内核、BYOE/BYOM 与失效规则](improvement/w1-domain-and-state.md)
+  - [W2：Agent 原生接口（MCP/Skill）与轻量化闭环引擎](improvement/w2-workflow-and-interfaces.md)
+  - [Adaptive Loop：动态研究反馈与跨 Reviewer 防漂移](improvement/adaptive-feedback-loop.md)
+  - [W3：极简 3 视图本地检查台、5 分钟上手与对比评测](improvement/w3-workspace-ui-and-eval.md)
 
 ## 开发规范
 
-`development/` 按开发任务组织当前契约和验收标准。`design/` 保存[v0.1 原始系统设计](design/research-harness-v0.1.md)与[v0.2 集成工作空间规划](design/integrated-rebuttal-workspace-v0.2.md)，用于了解演进背景与目标愿景，不直接替代当前实现契约。
+`development/` 按开发任务组织当前契约和验收标准。`design/` 保存[v0.1 原始系统设计](design/research-harness-v0.1.md)、[v0.2 集成工作空间规划](design/integrated-rebuttal-workspace-v0.2.md)与[v0.3 轻量级 Agent 外骨骼重塑规范](design/lightweight-agent-exoskeleton-v0.3.md)，用于记录演进背景、减法重构方案与目标契约。
 
 | 开发任务 | 专题规范 |
 | --- | --- |

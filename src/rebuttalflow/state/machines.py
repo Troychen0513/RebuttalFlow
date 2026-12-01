@@ -154,6 +154,41 @@ def check_run(old: RunStatus, new: RunStatus) -> None:
     _guard("run", old, new, edges.get(old, set()))
 
 
+DOMAIN_EDGES = {
+    "cluster": {
+        "proposed": {"confirmed", "archived"},
+        "confirmed": {"merged", "split", "archived"},
+    },
+    "strategy": {
+        "proposed": {"confirmed", "rejected"},
+        "confirmed": {"in_progress", "needs_revision", "completed", "superseded"},
+        "in_progress": {"needs_revision", "completed", "superseded"},
+        "completed": {"superseded"},
+        "needs_revision": {"superseded"},
+    },
+    "manuscript_change": {
+        "proposed": {"applied"},
+        "applied": {"compiled", "stale", "reverted"},
+        "compiled": {"verified", "stale", "reverted"},
+        "verified": {"stale", "reverted"},
+        "stale": {"applied", "reverted"},
+    },
+    "reevaluation": {"proposed": {"confirmed", "rejected"}},
+}
+
+
+def check_domain(kind: str, old: str, new: str, actor: str) -> None:
+    _guard(kind, old, new, DOMAIN_EDGES[kind].get(old, set()))
+    if not (actor.startswith("human:") and actor[6:].strip()):
+        raise StateError(
+            "human_required",
+            "actor",
+            "Decision requires a named human",
+            "Submit a proposal for review.",
+            5,
+        )
+
+
 def check_evidence(
     evidence: Evidence,
     new: EvidenceStatus,

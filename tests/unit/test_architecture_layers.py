@@ -27,6 +27,7 @@ ALLOWED = {
     },
     "cli": {
         "cli",
+        "mcp",
         "controller",
         "orchestrator",
         "outer_loop",
@@ -110,7 +111,8 @@ def test_internal_modules_are_acyclic():
 
 
 def test_publisher_isolation_and_no_embedded_agent_entrypoint():
-    assert not (ROOT / "mcp").exists()
+    assert (ROOT / "mcp/server.py").is_file()
+    assert not {"publisher", "state"} & ALLOWED["mcp"]
     prohibited = {
         "post_note",
         "post_note_edit",
@@ -168,6 +170,7 @@ def test_publisher_isolation_and_no_embedded_agent_entrypoint():
         ("inner_loop", "from ..adapters import launcher"),
         ("cli", "from ..state.snapshot import write"),
         ("mcp", "from rebuttalflow.publisher import submit"),
+        ("mcp", "from ..state import snapshot"),
     ],
 )
 def test_checker_rejects_forbidden_imports(package, source):

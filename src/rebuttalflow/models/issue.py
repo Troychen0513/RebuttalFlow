@@ -1,7 +1,7 @@
 from enum import StrEnum
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 Text = Annotated[str, Field(pattern=r"\S")]
 IssueType = Literal[
@@ -63,8 +63,35 @@ class TriageProposal(BaseModel, extra="forbid"):
 
 
 class Issue(IssueDescription):
+    original_quote: Text = Field(frozen=True)
+    source_note_id: Text = Field(frozen=True)
+    cluster_id: Text | None = None
+    active_strategy_id: Text | None = None
+    disposition: (
+        Literal[
+            "existing_evidence",
+            "clarified",
+            "new_analysis",
+            "new_experiment",
+            "partially_addressed",
+            "limitation_acknowledged",
+            "not_addressed",
+        ]
+        | None
+    ) = None
+    disposition_reason: Text | None = None
     task_ids: list[Text] = Field(default_factory=list)
     evidence_ids: list[Text] = Field(default_factory=list)
     response_block_id: Text | None = None
     status: IssueStatus = IssueStatus.NEW
     human_confirmed: bool = False
+
+    @model_validator(mode="after")
+    def explained(self) -> Self:
+        if (
+            self.disposition
+            in {"partially_addressed", "limitation_acknowledged", "not_addressed"}
+            and not self.disposition_reason
+        ):
+            raise ValueError("This disposition requires a reason")
+        return self

@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>RebuttalFlow · Local workspace</title>
+    <link rel="icon" href="/mark.svg" />
+    <link rel="stylesheet" href="/inspector.css" />
+    <script type="module" src="/inspector.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <img src="/mark.svg" width="32" height="32" alt="" />RebuttalFlow
+      </div>
+      <span class="env">Local workspace</span>
+      <button id="reload" title="Refresh project" aria-label="Refresh project">
+        <svg><use href="/icons.svg#RefreshCw"></use></svg>
+      </button>
+    </header>
+    <main>
+      <div class="heading">
+        <h1 id="title">Workspace</h1>
+        <span id="deadline"></span>
+      </div>
+      <nav aria-label="Workspace views">
+        <button data-view="board">Board</button
+        ><button data-view="impact">Impact &amp; Evidence</button
+        ><button data-view="review">Review &amp; Submit</button>
+      </nav>
+      <p role="status" id="notice" hidden></p>
+      <div id="view" aria-live="polite"></div>
+    </main>
+    <dialog id="decision">
+      <form id="decisionForm">
+        <h2 id="decisionTitle"></h2>
+        <p id="selection"></p>
+        <label
+          >Author name<input required name="actor" autocomplete="off"
+        /></label>
+        <label
+          >Decision reason<textarea required name="reason" rows="3"></textarea>
+        </label>
+        <footer>
+          <button type="button" id="cancel">Cancel</button
+          ><button class="primary" type="submit">Confirm decision</button>
+        </footer>
+      </form>
+    </dialog>
+    <dialog id="detail">
+      <button id="close" class="close">Close</button>
+      <div id="details"></div>
+    </dialog>
+  </body>
+</html>

@@ -5,7 +5,13 @@ from pydantic import BaseModel, Field
 Text = Annotated[str, Field(pattern=r"\S")]
 
 
-class ResponseBlock(BaseModel, extra="forbid"):
+class ResponseLinks(BaseModel, extra="forbid"):
+    strategy_ids: list[Text] = Field(default_factory=list)
+    manuscript_change_ids: list[Text] = Field(default_factory=list)
+    disposition_summary: dict[Text, Text] = Field(default_factory=dict)
+
+
+class ResponseBlock(ResponseLinks):
     schema_version: Literal["1.0"] = "1.0"
     block_id: Text
     target_reviewer: Text
@@ -22,7 +28,7 @@ class ResponseBlock(BaseModel, extra="forbid"):
     no_evidence_reason: Text | None = None
 
 
-class DraftInput(BaseModel, extra="forbid"):
+class DraftInput(ResponseLinks):
     schema_version: Literal["1.0"] = "1.0"
     block_id: Text
     target_reviewer: Text

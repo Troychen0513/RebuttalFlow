@@ -50,6 +50,20 @@ class Intent:
     actor: str
     reason: str
     dry: bool = False
+    strategy_id: str | None = None
+
+    def check_strategy(self, s: Projection, spec: TaskSpec) -> None:
+        if self.strategy_id is None:
+            return
+        strategy = s.strategies.items.get(self.strategy_id)
+        if (
+            not strategy
+            or strategy.status not in {"confirmed", "in_progress"}
+            or set(spec.linked_issue_ids) != set(strategy.issue_ids)
+        ):
+            raise problem(
+                "strategy_id", "Link all issues of one active confirmed strategy"
+            )
 
     def __post_init__(self) -> None:
         if not self.actor.strip() or not self.reason.strip():
@@ -118,6 +132,7 @@ class Tasks:
                         "acceptance_criteria": ["TODO"],
                     }
                 )
+            intent.check_strategy(s, spec)
             for key in {*spec.linked_issue_ids, issue}:
                 s.get_issue(key)
             if (
@@ -179,6 +194,7 @@ class Tasks:
         **updates: object,
     ) -> TaskRecord:
         check_version(s.tasks.items[old.task_id].version, old.version, old.task_id)
+        intent.check_strategy(s, spec or old)
         t = TaskRecord.model_validate(
             {
                 **old.model_dump(),

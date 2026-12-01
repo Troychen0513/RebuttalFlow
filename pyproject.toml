@@ -23,6 +23,7 @@ rebuttal = "rebuttalflow.cli.main:app"
 where = ["src"]
 
 [tool.setuptools.package-data]
+"rebuttalflow.cli" = ["resources/*.md","inspector_assets/*"]
 "rebuttalflow.orchestrator" = ["demo_comments.json"]
 
 [tool.ruff]

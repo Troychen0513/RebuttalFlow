@@ -13,6 +13,8 @@ import server
 from workflow import Reader
 
 from rebuttalflow.adapters import author_review
+from rebuttalflow.cli.inspector import Inspector
+from rebuttalflow.controller.project import Project
 from rebuttalflow.orchestrator import proposals
 
 # Reuse the core's design-only role responses and fictional author-visible snapshot.
@@ -24,6 +26,72 @@ MAIL, PASS, TOKEN = (
     "pw-memory-marker",
     "temporary-token-marker",
 )
+
+
+def test_persistent_inspector_gates_and_origin(tmp_path):
+    from rebuttalflow.models.issue import TriageItem
+    from rebuttalflow.orchestrator.native import WorkspaceTools
+    from rebuttalflow.outer_loop.ingestion import fetch
+    from rebuttalflow.outer_loop.ingestion.text import TextReviews
+
+    p = Project(tmp_path)
+    p.init()
+    source = tmp_path / "reviews.md"
+    source.write_text("Where is the control?")
+    snap = fetch(p, TextReviews(source))
+    WorkspaceTools(p).propose_plan(
+        snapshot_id=snap["snapshot_id"],
+        issues=[
+            TriageItem.model_validate(
+                {
+                    "id": "Q",
+                    "review_id": "R1",
+                    "source_note_id": "local-R1",
+                    "original_quote": "control",
+                    "summary": "Control",
+                    "concern": "Control",
+                    "route": "clarification",
+                    "type": "clarification",
+                    "response_strategy": "Clarify",
+                }
+            )
+        ],
+    )
+    with Inspector(p, 0) as srv:
+        thread = threading.Thread(target=srv.serve_forever, daemon=True)
+        thread.start()
+
+        def api(path, body=None, origin=None):
+            conn = http.client.HTTPConnection(*srv.server_address, timeout=5)
+            conn.request(
+                "GET" if body is None else "POST",
+                path,
+                None if body is None else json.dumps(body),
+                {"Origin": origin or srv.origin, "Content-Type": "application/json"},
+            )
+            res = conn.getresponse()
+            data = json.loads(res.read())
+            assert res.getheader("Content-Security-Policy")
+            conn.close()
+            return res.status, data
+
+        try:
+            pins = api("/api/workspace")[1]["proposed"]
+            body = {"plan": pins, "actor": "human:test", "reason": "Reviewed"}
+            assert api("/api/confirm-plan", body, "https://elsewhere.invalid")[0] == 403
+            assert api("/api/confirm-plan", {**body, "actor": "agent:p"})[0] == 403
+            assert api("/api/confirm-plan", body)[0] == 200
+            assert api("/api/confirm-plan", body)[0] == 409
+            assert api("/api/submit", {})[0] == 404
+            assert api("/api/export", {"output": "/tmp"})[0] == 400
+            assert api("/.rebuttal/config.yaml")[0] == 404
+        finally:
+            srv.shutdown()
+            thread.join()
+    with Project(tmp_path).session() as s:
+        assert s.get_issue("Q").human_confirmed
+
+
 URL = "https://openreview.net/forum?id=Paper123"
 
 

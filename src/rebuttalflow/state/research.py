@@ -60,7 +60,7 @@ class ResearchChange(BaseModel, extra="forbid"):
             e = self.evidence
             old = s.evidence.get(e.evidence_id)
             if self.operation == "validate":
-                t = tasks.get(e.task_id)
+                t = tasks.get(e.task_id) if e.task_id else None
                 if (
                     old
                     or e.version != 1

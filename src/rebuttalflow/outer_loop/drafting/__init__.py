@@ -59,7 +59,40 @@ def context(project: Project, *, dry_run: bool = False) -> dict[str, Any]:
         paper = state.research.builds[-1] if state.research.builds else None
         claims = state.research.claims
         response_only = state.research.workflow.response_only
+        active = {
+            k: r
+            for k, r in state.strategies.items.items()
+            if r.status in {"confirmed", "in_progress", "needs_revision", "completed"}
+        }
+        peer_replies: dict[str,dict[str,Any]] = {
+            k: {
+                "reviewer": d.target_reviewer,
+                "version": d.version,
+                "text": d.text,
+                "audited": d.audit_passed,
+                "issue_ids": d.issue_ids,
+            }
+            for k, d in state.outer.drafts.items()
+        }
+        related = {
+            k: e
+            for k, e in state.research.evidence.items()
+            if any(set(e.issue_ids).intersection(r.issue_ids) for r in active.values())
+            or any(k in c.contradicting_evidence_ids for c in claims.values())
+        }
     return {
+        "strategies": active,
+        "research_evidence": related,
+        "manuscript_changes": state.manuscript_changes.items,
+        "cluster_positions": {
+            k: [
+                d
+                for d in peer_replies.values()
+                if set(d["issue_ids"]).intersection(c.issue_ids)
+            ]
+            for k, c in state.clusters.items.items()
+            if c.status == "confirmed"
+        },
         "snapshot_id": entry.snapshot_id,
         "reviews": [
             {

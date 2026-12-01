@@ -1,6 +1,14 @@
 # RebuttalFlow CLI Guide
 
-[Project overview](../README.md) · [Offline example](../examples/rebuttal_demo/README.md) · [Documentation](README.md)
+R1 and R3 can cite the same result yet say opposite things after a late correction. Choose only as much state as you need: check an annotated comparison, manage linked letters across chats, or run controlled experiments. None of these starting points publishes a response.
+
+| Start here | First command | What to inspect |
+| --- | --- | --- |
+| Tier 1: verify an existing table | `rebuttal draft evidence-audit` with the three inputs below | The exact comparison, failed conditions and missing evidence; no workspace needed. |
+| Tier 2: continue in your own agent | `rebuttal review import-text reviews.md`, then `rebuttal setup codex --write` | The immutable quotes, proposed plan and versioned actions in `rebuttal next`. |
+| Tier 3: inspect or run | `rebuttal ui --project-dir PATH --port 0`; use `workflow run` only when needed | Board, Impact & Evidence, and Review & Submit. Experiments require a separately approved protocol. |
+
+[Install and try the three tiers](../README.md#quickstart) · [Synthetic one-command rehearsal](../examples/lightweight_workspace_demo/) · [Evaluation protocol](../examples/eval_harness/)
 
 ## Audit a draft against existing results
 
@@ -34,6 +42,75 @@ Malformed input exits `2`. Treat links as proposed coverage, not proof that the
 reviewer was answered. The caller supplies claim annotations, their interpretation,
 numbers and provenance; this does not inspect unannotated prose, certify the
 experiments, or grant publication authority.
+
+## Use a persistent paper workspace
+
+In your private paper directory, import a complete local review document, headed `# R1`, `# R2`, etc. No account is needed. Reimport a changed version to create another snapshot; the original quotes stay in history.
+
+```sh
+rebuttal review import-text reviews.md
+rebuttal setup codex                  # preview the snippet and skill path
+rebuttal setup codex --write          # or claude / cursor
+rebuttal --json status
+rebuttal next
+```
+
+Setup targets this directory and this installation, not a global profile. On a configuration conflict, merge the printed snippet yourself. The thin skill contains instructions, not state: the CLI, Controller and MCP server can be used without it. Open the project in your chosen client, propose quote-bound issues and strategies, inspect them, then confirm as the author:
+
+```sh
+rebuttal --dry-run plan confirm --all-proposed --actor human:author --reason "Checked scope"
+rebuttal plan confirm --all-proposed --actor human:author --reason "Checked scope"
+```
+
+Pin the reviewed versions with `--file` instead when another editor is active. MCP cannot perform this confirmation. `rebuttal next` orders blockers, decisions, stale corrections, executable work and finally local export. `rebuttal digest` groups progress by reviewer.
+
+## Use existing results and manuscript edits
+
+In an initialized project, keep your existing experiment runner and editor. Once
+issues exist, a typical local session is:
+
+```sh
+rebuttal --json project show
+rebuttal --dry-run project migrate
+rebuttal project migrate
+rebuttal --json strategy list
+rebuttal plan confirm --file plan.json --actor human:alice --reason "Checked quotes and scope"
+rebuttal evidence import --file scaling.csv --issue R1-W1 --issue R3-W1 --actor alice --environment-note slurm
+rebuttal manuscript sync M1 --issue R1-W1 --summary "Qualified Table 2 on Overleaf" --actor alice
+rebuttal --json impact evidence E001
+rebuttal --json stale
+```
+
+Use the actual IDs from your project. A batch file contains only the reviewed
+IDs and versions, e.g. `{"issues":{"R1-W1":1},"clusters":{"CL1":1},"strategies":{"S1":1}}`.
+Stale versions reject the **entire** batch (exit 3). Migration is optional; it
+never confirms legacy plans. Use `cluster propose` or `strategy propose --file ...`
+for new proposals. With `manuscript sync --base HEAD`, Git captures the tracked
+changes under the configured paper root instead of a manual note; add `--result REF`
+for a committed range. Neither mode compiles a PDF.
+
+Imported UTF-8 CSV, JSON or Markdown is archived with its exact byte hash.
+For an explicit source judgment, `evidence import --claim-impacts mapping.json`
+accepts e.g. `{"C001":"refutes"}`; the claim must exist. No verdict is inferred
+from a negative number. To pivot, propose a replacement with
+`supersedes_strategy_id`, then `adapt propose --file ...` referencing the predecessor,
+its version, the evidence, claim impacts, verdict and replacement. The Controller
+binds the impact report if its ID is omitted. `adapt confirm ID --expected-version V
+--actor human:alice --reason "..."` records the decision and switches strategies
+in one event. A routine supporting result needs no pivot. These commands neither
+launch jobs nor publish responses.
+
+## Audit and export replies
+
+```sh
+rebuttal --json stale
+rebuttal audit
+rebuttal export --output letters-v1
+```
+
+Strict export rechecks the workspace. A stale letter or cross-reviewer drift returns exit 4; a changed export does not overwrite a prior directory. Revise every affected reviewer, then rerun. On success the output contains clean Markdown per reviewer with character and whitespace-delimited word counts in the command summary. `--allow-stale` permits a deliberate working copy for stale findings, not other failed checks or publication. It never creates an approval.
+
+`rebuttal ui --project-dir PATH --port 0` prints the loopback address. Use Board to check the pinned plan, Impact & Evidence to inspect source types, diffs and Gate 2, and Review & Submit to check exact draft hashes and export locally. Close the server with Ctrl-C. Gate 3 signing remains outside the browser. For live paper work check the invitation and permissions; never use Public Comment as a fallback.
 
 ## Respond to an author-visible OpenReview forum
 
@@ -185,7 +262,7 @@ For a reply letter without a revised manuscript, start with `rebuttal workflow r
 
 From an initialized project, run `rebuttal --json workflow run --local forum.json`. Each invocation advances to a human gate (exit 5), a failed check (exit 4), or the local preview (exit 0). Inspect `workflow status`, perform the indicated action with the reported version, then use `workflow resume`. A single workflow owns one project. Repair dispatches require opting in with `--with-repair` when starting it.
 
-Triage and author workers receive a bounded context and an output schema in a scratch directory, not the paper repository. In manual mode place `proposal.json` at the indicated path. Each coding task still uses its own Git worktree. Empirical issues in the same cluster share a task draft; edit its scientific protocol before human approval. A resumed workflow reconciles committed records rather than restarting a run or reimporting its proposal. If an external worker's outcome is unknown, the harness asks for inspection rather than silently relaunching it.
+Triage and author workers receive a bounded context and an output schema in a scratch directory, not the paper repository. In manual mode place `proposal.json` at the indicated path. Each coding task still uses its own Git worktree. Confirmed strategies route to a reply, manuscript edit, explicit limitation, imported evidence or local task. An analysis or experiment can use existing evidence instead of launching a job. Local work shared across a cluster has one task draft; edit its scientific protocol before human approval. Adverse or inconclusive claim mappings pause for Gate 2; routine support without conflict does not. Projects without confirmed strategies retain legacy routing. A resumed workflow reconciles committed records rather than restarting a run or reimporting its proposal. If an external worker's outcome is unknown, the harness asks for inspection rather than silently relaunching it.
 
 **Measurements.** Write a JSON object with an `observations` array to `REBUTTAL_METRICS_PATH`. Each row describes one member of the approved baseline, variable and seed product. For example:
 

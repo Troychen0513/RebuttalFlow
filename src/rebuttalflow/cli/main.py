@@ -9,12 +9,14 @@ from pydantic import ValidationError
 from typer._click.exceptions import UsageError
 from typer.core import TyperGroup
 
+from rebuttalflow.cli import native_cmd, workspace_cmd
 from rebuttalflow.cli.common import Options
 from rebuttalflow.cli.demo_cmd import app as demo_app
 from rebuttalflow.cli.draft_cmd import app as draft_app
 from rebuttalflow.cli.draft_cmd import audit_cmd, preview_cmd
 from rebuttalflow.cli.evidence_cmd import app as evidence_app
 from rebuttalflow.cli.evidence_cmd import claims
+from rebuttalflow.cli.inspector import ui
 from rebuttalflow.cli.issue_cmd import app as issue_app
 from rebuttalflow.cli.paper_cmd import app as paper_app
 from rebuttalflow.cli.publish_cmd import approvals, submit_cmd
@@ -92,6 +94,23 @@ app = typer.Typer(
 config_app = typer.Typer()
 state_app = typer.Typer()
 app.add_typer(issue_app, name="issue")
+issue_app.command("disposition")(workspace_cmd.disposition)
+evidence_app.command("import")(workspace_cmd.import_result)
+app.add_typer(workspace_cmd.projects, name="project")
+app.add_typer(workspace_cmd.plans, name="plan")
+workspace_cmd.plans.command("propose")(native_cmd.plan_proposal)
+app.add_typer(native_cmd.mcp, name="mcp")
+app.command("setup")(native_cmd.configure)
+app.command("next")(native_cmd.next_cmd)
+app.command("export")(native_cmd.export)
+app.command("ui")(ui)
+review_app.command("import-text")(native_cmd.import_text)
+app.add_typer(workspace_cmd.clusters, name="cluster")
+app.add_typer(workspace_cmd.strategies, name="strategy")
+app.add_typer(workspace_cmd.manuscript, name="manuscript")
+app.add_typer(workspace_cmd.adapt, name="adapt")
+app.command("impact")(workspace_cmd.impact)
+app.command("stale")(workspace_cmd.stale)
 app.add_typer(evidence_app, name="evidence")
 app.add_typer(claims, name="claim")
 app.add_typer(paper_app, name="paper")

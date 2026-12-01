@@ -1,6 +1,7 @@
 import json
 
 from rebuttalflow.controller.experiment_files import write
+from rebuttalflow.controller.next_actions import compute_next_actions
 from rebuttalflow.controller.project import Project
 
 
@@ -16,6 +17,17 @@ def morning_digest(project: Project, *, dry: bool = False) -> dict[str, object]:
             for n in [*r.notices, *([r.failure_reason] if r.failure_reason else [])]
         ]
         result: dict[str, object] = {
+            **(progress := compute_next_actions(s)),
+            "reviewers": (
+                reviewers := {
+                    r: {
+                        i.id: i.status.value
+                        for i in s.issues.items.values()
+                        if i.review_id == r
+                    }
+                    for r in sorted({i.review_id for i in s.issues.items.values()})
+                }
+            ),
             "tasks": tasks,
             "runs": runs,
             "gpu_hours": hours,
@@ -33,6 +45,16 @@ def morning_digest(project: Project, *, dry: bool = False) -> dict[str, object]:
                 *(f"- {k}: {v}" for k, v in runs.items()),
                 "## Notices",
                 *(f"- {n}" for n in notices),
+                "## Reviewer progress",
+                *(
+                    f"- {r}: " + ", ".join(f"{k} ({v})" for k, v in issues.items())
+                    for r, issues in reviewers.items()
+                ),
+                "## Next actions",
+                *(
+                    f"- {a['priority']} / {a['target']}: {a['label']} | {a['command']}"
+                    for a in progress["next_actions"]
+                ),
             ]
             write(
                 project.workspace, "reports/morning_digest.md", "\n".join(lines) + "\n"

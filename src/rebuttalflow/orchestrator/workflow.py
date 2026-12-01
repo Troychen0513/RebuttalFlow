@@ -5,7 +5,9 @@ from hashlib import sha256
 from pathlib import Path
 from typing import Any
 
+from rebuttalflow.controller.domain import Domain
 from rebuttalflow.controller.evidence_ctrl import EvidenceController, current
+from rebuttalflow.controller.next_actions import compute_next_actions
 from rebuttalflow.controller.project import Project, StateError
 from rebuttalflow.controller.responses import Responses
 from rebuttalflow.controller.reviews import Reviews, check_version
@@ -96,7 +98,14 @@ class WorkflowRunner:
                 "next_action": w.next_action
                 or "Ingest reviews; no subprocess or network access",
             }
-        self.ctrl.view()  # Do not create a workflow lock in an uninitialized project.
+        # Recover committed projections before resuming an interrupted handoff.
+        with self.p.session(write=resume) as initial:
+            if (
+                initial.strategies.items
+                and not self.p.validate_config().paths.main_tex
+                and initial.research.workflow.status == "new"
+            ):
+                response_only = True
         with self.ctrl.exclusive():
             wf = self.ctrl.view().research.workflow
             check_request(wf)
@@ -198,9 +207,41 @@ class WorkflowRunner:
             self.pause(
                 "confirm", "Review and run issue confirm for: " + ", ".join(missing)
             )
+        s = self.ctrl.view()
+        progress = compute_next_actions(s)
+        for action in progress["next_actions"]:
+            if action["priority"] == "gate_required":
+                self.pause(
+                    "confirm" if action["target"] == "plan" else "evidence",
+                    action["label"] + ": " + action["command"],
+                )
         groups: dict[str, list[str]] = defaultdict(list)
+        if not s.research.workflow.author_forum:
+            for sid, route in progress["strategy_routes"].items():
+                strategy = s.strategies.items[sid]
+                if route in {"disposition", "manuscript", "external_result"}:
+                    action = next(
+                        a
+                        for a in progress["next_actions"]
+                        if a["target"] == sid and a["priority"] == "executable"
+                    )
+                    self.pause("planning", action["label"] + ": " + action["command"])
+                if (
+                    route == "local_task"
+                    or strategy.strategy_type in {"analysis", "experiment", "mixed"}
+                    and any(
+                        t.task_id in strategy.linked_task_ids
+                        or set(strategy.issue_ids) <= set(t.linked_issue_ids)
+                        for t in s.tasks.items.values()
+                    )
+                ):
+                    groups["strategy:" + sid] = list(strategy.issue_ids)
         for i in issues:
-            if i.route == "empirical" and not s.research.workflow.author_forum:
+            if (
+                not i.active_strategy_id
+                and i.route == "empirical"
+                and not s.research.workflow.author_forum
+            ):
                 groups[i.cluster or i.id].append(i.id)
         task_ids: list[str] = []
         for keys in groups.values():
@@ -217,6 +258,23 @@ class WorkflowRunner:
         for key in dict.fromkeys(task_ids):
             self.experiment(key)
         s = self.ctrl.view()
+        if s.strategies.items:
+            progress = compute_next_actions(s)
+            if progress["pending_decisions"]:
+                self.pause(
+                    "evidence",
+                    "Gate 2: review " + ", ".join(progress["pending_decisions"]),
+                )
+            stale = Domain(self.p).stale()
+            behind = [
+                i.entity_id for i in stale.items if i.entity_type == "response_block"
+            ]
+            if behind:
+                self.pause(
+                    "draft",
+                    "Refresh linked replies with draft generate: "
+                    + ", ".join(sorted(set(behind))),
+                )
         if not s.research.builds and not s.research.workflow.response_only:
             if not self.p.validate_config().paths.main_tex:
                 self.pause(
@@ -345,11 +403,23 @@ class WorkflowRunner:
         ctrl = EvidenceController(self.p)
         e = ctrl.validate(key, assess, self.intent)
         if e.validation_status != "validated":
+            if compute_next_actions(self.ctrl.view())["pending_decisions"]:
+                self.pause(
+                    "evidence",
+                    f"Gate 2: inconclusive result {e.evidence_id}; propose an adaptation.",
+                )
             self.pause(
                 "evidence",
                 f"{e.evidence_id} rejected: inspect validation_report before revising the protocol.",
                 4,
             )
+        s = self.ctrl.view()
+        if all(
+            s.get_issue(i).active_strategy_id for i in t.linked_issue_ids
+        ) and current(self.p.workspace, s, e):
+            # Integrity allows drafting, not an unverified scientific assertion.
+            # The claim/verification checks still apply when the draft cites a claim.
+            return
         if not e.human_verified:
             self.pause(
                 "evidence",

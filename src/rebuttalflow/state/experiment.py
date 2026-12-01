@@ -36,8 +36,8 @@ def human(actor: str) -> None:
         raise StateError(
             "human_required",
             "actor",
-            "Protocol approval requires a named human",
-            "Use human:<name> after reviewing the protocol and budget.",
+            "Confirmation requires a named human",
+            "Use human:<name> after reviewing the proposal.",
             5,
         )
 
@@ -67,6 +67,7 @@ class TaskRecord(TaskSpec):
 class ExperimentChange(BaseModel, extra="forbid"):
     operation: Literal[
         "create",
+        "edit",
         "validate",
         "approve",
         "revise",

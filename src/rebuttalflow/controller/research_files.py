@@ -14,6 +14,11 @@ def research_files(ws: Workspace, s: ResearchState) -> None:
                 {
                     k: {
                         "task_id": e.task_id,
+                        **(
+                            {"provenance_kind": e.provenance_kind}
+                            if e.external_source
+                            else {}
+                        ),
                         "status": e.validation_status,
                         "version": e.version,
                     }

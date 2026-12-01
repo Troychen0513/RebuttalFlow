@@ -12,6 +12,7 @@ from rebuttalflow.state.errors import StateError, invalid_schema
 from rebuttalflow.state.event_log import append_event
 from rebuttalflow.state.outer import VersionedIssue
 from rebuttalflow.state.snapshot import Projection, write_snapshot
+from rebuttalflow.state.staleness import evaluate_staleness
 
 
 class Issues:
@@ -121,6 +122,8 @@ class Issues:
         issue_type: str | None = None,
         cluster: str | None = None,
         reviewer: str | None = None,
+        disposition: str | None = None,
+        stale: bool | None = None,
         dry_run: bool = False,
     ) -> list[VersionedIssue]:
         try:
@@ -131,11 +134,22 @@ class Issues:
         except ValidationError as exc:
             raise invalid_schema(exc, "issue.list.filter") from exc
         with self.project.session(dry_run=dry_run) as state:
+            behind = (
+                {
+                    i.entity_id
+                    for i in evaluate_staleness(state).items
+                    if i.entity_type == "issue"
+                }
+                if stale is not None
+                else set()
+            )
             return [
                 i
                 for i in sorted(state.issues.items.values(), key=lambda i: i.id)
                 if (status is None or i.status == status)
                 and (issue_type is None or i.type == issue_type)
-                and (cluster is None or i.cluster == cluster)
+                and (cluster is None or cluster in {i.cluster, i.cluster_id})
+                and (disposition is None or disposition == i.disposition)
+                and (stale is None or (i.id in behind) == stale)
                 and (reviewer is None or i.review_id == reviewer)
             ]

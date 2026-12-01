@@ -1,14 +1,21 @@
-# 改进专题 1：项目中心数据模型、实体关系与失效规则（Phase W1）
+# 改进专题 1：轻量项目内核、BYOE/BYOM 与失效规则（Phase W1）
 
-> **对应规划章节：** [v0.2 规划 §6 & §9 (Phase W1)](../design/integrated-rebuttal-workspace-v0.2.md)  
+> **对应规划章节：** [v0.2 轻量化规划 §3, §7 & §8 (Phase W1)](../design/integrated-rebuttal-workspace-v0.2.md)  
 > **关联现有规范：** [数据模型与状态](../development/data-models-and-state.md) · [系统架构](../development/architecture.md)  
-> **设计原则：** 复用现有 `models/`、`state/`、`controller/` 基础设施；只对当前 Schema 真正缺失的概念建模；保持与现有 `.rebuttal/` 事件日志 100% 向后兼容。
+> **设计原则：** **底层严密、用户侧极简**——复用现有 `models/`、`state/`、`controller/`；只补齐跨 Reviewer 协作、BYOE/BYOM 逃生口与确定性失效分析真正必需的模型，保持与旧 `.rebuttal/` 100% 向后兼容。
 
 ---
 
-## 1. 目标实体关系图（ERD）
+## 1. 面向用户的 4 概念折叠 vs. 底层实体关系
 
-把现有的散点实体升级为一张显式可追溯的**项目关系网**，支持「多对多」与「状态回流」：
+为了避免 10+ 实体模型带来过高学习成本，**对外文档、CLI 摘要、MCP 工具与 UI 只暴露 4 个核心心智概念**，由底层类型化模型支撑确定性校验：
+
+| 用户看到的 4 个概念 | 对应的底层持久化实体 | 用户需要关心的核心问题 |
+| --- | --- | --- |
+| **1. Issues（问题与聚类）** | `ReviewSnapshot`、`Issue`（含 `disposition`）、`IssueCluster` | 评审问了什么？哪些问题跨 Reviewer 重叠？ |
+| **2. Plan（策略与任务）** | `ResponseStrategy`、`TaskSpec` | 每组问题怎么答（直答/改字/分析/补实验/局限）？哪些共享一个任务？ |
+| **3. Evidence & Edits（证据与改稿）** | `RunManifest`、`Evidence`（本地受控或 **BYOE 外部导入**）、`Claim`、`ManuscriptChange`（支持 **BYOM**）、`PaperBuild` | 真实结果是什么（含反例）？论文改了哪几处？影响了哪些评审？ |
+| **4. Replies & Audit（回复与防漂移审计）** | `ResponseBlock`、`ImpactAnalysisReport`、`StrategyReevaluation`、`AuditReport`、`ApprovalRecord` | 哪封草稿陈旧或跨评审自相矛盾？最终交哪一版？ |
 
 ```mermaid
 erDiagram
@@ -31,7 +38,7 @@ erDiagram
     Evidence }o--o{ Claim : supports_or_contradicts
     ManuscriptChange }o--o{ Issue : motivated_by
     ManuscriptChange }o--o{ Claim : updates
-    ManuscriptChange }o--|| PaperBuild : verified_by
+    ManuscriptChange }o--o| PaperBuild : optionally_verified_by
     ResponseBlock }o--o{ Issue : answers
     ResponseBlock }o--o{ ResponseStrategy : follows
     ResponseBlock }o--o{ Claim : states
@@ -42,142 +49,127 @@ erDiagram
 
 ---
 
-## 2. 具体模型演进方案（基于现状精准增量）
+## 2. 具体模型增量（克制精简，零重复存储）
 
-### 2.1 `RebuttalProject` 项目元信息（扩展 `config.yaml` / 新增 `project.json`）
+### 2.1 `ProjectManifest`（`.rebuttal/project.json`）
 
-- **现状**：`src/rebuttalflow/models/config.py` 中 `ProjectConfig` 仅有 `project_name`、`venue`、`openreview`、`paths`、`sensitive_paths`、`resources`、`agents`。
-- **改进**：新增轻量模型 `models/project.py::ProjectManifest`（持久化于 `.rebuttal/project.json`，同时可由配置/事件推导）：
+- **现状**：`ProjectConfig`（`config.yaml`）仅含环境与路径配置。
+- **改进**：新增轻量模型 `models/project.py::ProjectManifest`（完整字段与重放契约以 [数据模型与状态 §6](../development/data-models-and-state.md#6-w1-项目关系与重放契约) 为准）：
   - `schema_version: Literal["1.0"] = "1.0"`
-  - `project_id: Text`（稳定唯一标识，首次 `init` 或迁移生成）
+  - `project_id: Text`
   - `paper_title: Text | None = None`
   - `venue: Text | None = None`
   - `forum_id: Text | None = None`
-  - `deadline: AwareDatetime | None = None`（用于 Overview 倒计时与优先级排序）
+  - `deadline: AwareDatetime | None = None`
+  - `adoption_mode: Literal["audit_only", "agent_native", "full_harness"] = "agent_native"`（记录用户当前使用的轻量档位，允许随时无缝升级或降级）
   - `active_snapshot_id: Text | None = None`
   - `active_workflow_stage: Text | None = None`
-  - `created_at / updated_at: AwareDatetime`
-- **不重复存储**：`paper_root`、`code_root`、`agents` 等仍以 `config.yaml` 为唯一配置源，Overview 读取时合并展示，不复制字段。
-
-### 2.2 `IssueCluster`（升级 `Issue.cluster` 自由字符串为一等实体）
-
-- **现状**：`models/issue.py::IssueDescription.cluster` 仅为 `Text | None`。
-- **改进**：新增 `models/cluster.py::IssueCluster`：
-  - `cluster_id: str`（如 `CL001`）
-  - `title: Text`
-  - `summary: Text`
-  - `issue_ids: list[Text]`（至少 1 个有效 Issue）
-  - `shared_context: Text | None = None`（跨 Reviewer 共同关切背景）
-  - `status: Literal["proposed", "confirmed", "merged", "split", "archived"]`
   - `version: int = Field(ge=1)`
-  - `human_confirmed: bool = False`
-- **不变量**：聚类绝不覆盖、合并或隐藏单条 `Issue` 及其不可变的 `original_quote` 与 `source_note_id`。旧工作区中仅带字符串 `issue.cluster` 的记录在重放或读取时自动映射为只读兼容聚类视图。
+  - `created_at / updated_at: AwareDatetime`
+- **不变量**：不复制 `config.yaml` 的路径与环境配置，避免双写漂移。
 
-### 2.3 `Issue` 增强显式处置结论（Disposition）
+### 2.2 `IssueCluster` 与 `Issue.disposition`
 
-- **现状**：`IssueStatus` 已有 `new` → `triaged` → `planned` → `in_progress` → `evidence_ready` → `drafted` → `audited` → `approved` → `submitted` → `closed`（以及 `blocked` / `needs_human_review` / `rejected`），但缺少「最终是如何回应这条意见的」语义标签。
-- **改进**：在 `Issue` / `VersionedIssue` 上新增可选字段（兼容旧事件）：
+- **`models/cluster.py::IssueCluster`**：升级现状 `Issue.cluster: str | None` 为一等实体（`cluster_id`、`title`、`summary`、`shared_context`、非空 `issue_ids`、`status: proposed | confirmed | merged | split | archived`、`version`、`human_confirmed`）。
+  - **状态流转**：`proposed → confirmed / archived`，`confirmed → merged / split / archived`；进入终态时释放活动成员指针，但不删除任何 `Issue`；合并或拆分后的分组须单独提案并确认。
+  - **绝不吞并原话**：每条 `Issue` 的 `original_quote` 与 `source_note_id` 永久不可变；支持在 **Gate 1** 与 Issue/Strategy 一起**批量确认**，不必逐个弹窗。
+- **`Issue` 增量字段（全可选，兼容旧事件）**：
   - `disposition: Literal["existing_evidence", "clarified", "new_analysis", "new_experiment", "partially_addressed", "limitation_acknowledged", "not_addressed"] | None = None`
-  - `disposition_reason: Text | None = None`（当 `partially_addressed` / `limitation_acknowledged` / `not_addressed` 时必填）
+  - `disposition_reason: Text | None = None`（仅当 `partially_addressed` / `limitation_acknowledged` / `not_addressed` 时必填）
+  - `cluster_id: Text | None = None`
   - `active_strategy_id: Text | None = None`
-  - `cluster_id: Text | None = None`（与历史 `cluster` 字段平滑兼容）
 
-### 2.4 `ResponseStrategy`（核心新增实体）
+### 2.3 `ResponseStrategy`（核心计划实体，支持批量确认与版本演进）
 
-- **现状**：缺失。目前 Triage 只能填一段自由文本 `response_strategy` 和三选一 `route`。
-- **改进**：新增 `models/strategy.py::ResponseStrategy`：
+- 新增 `models/strategy.py::ResponseStrategy`：
   - `strategy_id: str`（如 `STR001`）
-  - `issue_ids: list[Text]`（支持单 Issue 或整个 `cluster_id` 对应的一组 Issue）
+  - `issue_ids: list[Text]`（单条 Issue 或跨 Reviewer 的整个 Cluster）
   - `cluster_id: Text | None = None`
   - `strategy_type: Literal["clarification", "writing", "analysis", "experiment", "limitation", "mixed"]`
-  - `rationale: Text`（为什么选这个策略，而非默认补实验）
-  - `existing_evidence_refs: list[Text]`（直接引用已有论文段落、表格、或已导入 `results.yaml` / `Evidence`）
-  - `required_actions: list[StrategyAction]`（结构化动作清单：类型、描述、是否需要新 `TaskSpec`、预估成本/风险）
-  - `linked_task_ids: list[Text]`
+  - `rationale: Text`（简明说明为何选该策略）
+  - `existing_evidence_refs: list[Text] = Field(default_factory=list)`（直接引用原论文表格/章节或已有 `Evidence`，无需强行补实验）
+  - `required_actions: list[StrategyAction] = Field(default_factory=list)`
+  - `linked_task_ids: list[Text] = Field(default_factory=list)`
   - `expected_outcome: Text`
-  - `risks_or_caveats: list[Text]`
   - `status: Literal["proposed", "confirmed", "in_progress", "needs_revision", "completed", "superseded", "rejected"]`
   - `version: int = Field(ge=1)`
-  - `supersedes_strategy_id: Text | None = None`（保留完整修订历史，支持实验无结论后修订策略）
-  - `human_decision: HumanDecision | None = None`（记录 `actor`、`decided_at`、`reason`）
-- **状态机约束**：
-  - Agent 只能创建 `proposed` 策略，禁止直接置为 `confirmed` 或 `completed`。
-  - 当关联 `TaskSpec` 失败或产生负面/不确定 `Evidence` 时，Controller 将当前策略流转为 `needs_revision`，提示生成新版本策略（`supersedes_strategy_id` 指向旧策略），**绝不覆盖历史策略**。
+  - `supersedes_strategy_id: Text | None = None`（反例触发策略转向时保留旧版本历史，绝不覆写）
+  - `human_decision: HumanDecision | None = None`
+- **防审批疲劳约束**：支持 `confirm_plan_batch()` 一次性批量确认多条 Issue、Cluster 与 `ResponseStrategy`（Gate 1）。
 
-### 2.5 `ManuscriptChange`（显式关联论文修改与 Git/LaTeX）
+### 2.4 BYOE（外部实验结果导入）扩展 `Evidence`
 
-- **现状**：`PaperBuild` 只记录一次编译结果，`ResponseBlock.paper_edit_locations` 只是字符串列表。
-- **改进**：新增 `models/manuscript.py::ManuscriptChange`：
+真实科研中，大量实验是在实验室多卡 Slurm 集群、Colab 或独立脚本中完成的，不应强迫所有实验都走本地 Worktree 才能进入工作空间。
+
+- 在现有 `models/evidence.py::Evidence` 上增量支持来源区分（保持默认向后兼容）：
+  - `provenance_kind: Literal["local_controlled", "external_import", "manuscript_existing"] = "local_controlled"`
+  - `external_source: ExternalResultSource | None = None`（记录原文件路径 `source_path`、原字节 `file_sha256`、`imported_by`、`imported_at`、`environment_note` 如 `"slurm-a100-cluster"` 及关联 `linked_issue_ids`）
+  - **来源互斥不变量**：`local_controlled` 必须绑定本地来源 `Run`、`Task` 与协议 hash；`external_import` 与 `manuscript_existing` 必须绑定 `external_source` 且**禁止携带**本地 `Run`、`Task` 或协议 hash。
+- **科学严谨性红线（不变量 #7）**：
+  - `external_import` / `manuscript_existing` 证据可以无摩擦进入 **跨 Reviewer 影响分析、陈旧检测与防数字越界审计**；
+  - 系统与审计报告必须**显式标明**其来源（文件完整性不等于主张受支持），绝不伪装成 `local_controlled` 协议锁定运行产物。
+
+### 2.5 BYOM（外部论文修改同步）`ManuscriptChange`
+
+作者经常直接在 Overleaf 或本地编辑器里修改 `.tex`，无需强迫通过 RebuttalFlow 代理编辑：
+
+- 新增 `models/manuscript.py::ManuscriptChange`：
   - `change_id: str`（如 `MC001`）
   - `issue_ids: list[Text]`
-  - `claim_ids: list[Text]`
-  - `strategy_ids: list[Text]`
+  - `claim_ids: list[Text] = Field(default_factory=list)`
+  - `strategy_ids: list[Text] = Field(default_factory=list)`
   - `summary: Text`
-  - `base_commit: Text`
+  - `source_mode: Literal["git_sync", "manual_note", "agent_patch"] = "git_sync"`
+  - `base_commit: Text | None = None`（可空；登记 Overleaf 手工摘要不需要 Git）
   - `result_commit: Text | None = None`
-  - `changed_paths: list[Text]`
-  - `diff_ref: Text | None = None`（指向 `.rebuttal/manuscript/changes/MC001.diff`）
-  - `build_id: Text | None = None`（指向已编译的 `PaperBuild`）
-  - `status: Literal["proposed", "applied", "compiled", "verified", "stale", "reverted"]`
+  - `changed_paths: list[Text] = Field(default_factory=list)`
+  - `diff_ref: Text | None = None`
+  - `build_id: Text | None = None`（可空；登记 Overleaf/手工摘要不需要本机 LaTeX）
+  - `status: Literal["proposed", "applied", "compiled", "verified", "stale", "reverted"]`（仅当声称 `compiled` 或 `verified` 时才要求关联成功的 `PaperBuild` 编译记录，且 `verified` 需具名人类）
   - `version: int = Field(ge=1)`
 
-### 2.6 `ResponseBlock` 关系补强
+### 2.6 `ResponseBlock` 与动态反馈模型
 
-在现有 `models/response.py::ResponseBlock` 与 `DraftInput` 上增量扩展（全部提供默认空列表以保证向后兼容）：
-- `strategy_ids: list[Text] = Field(default_factory=list)`
-- `manuscript_change_ids: list[Text] = Field(default_factory=list)`
-- `disposition_summary: dict[Text, Text] = Field(default_factory=dict)`（可选，用于显式说明每条涵盖 Issue 的处置方式）
-
-### 2.7 动态研究反馈与跨问题影响模型（衔接 Adaptive Loop）
-
-为支撑新证据产出后的策略重评估与跨 Reviewer 影响扩散，在 `models/adaptation.py` 中新增两个轻量模型（完整字段与状态规则见 SSOT 专题 [Adaptive Research-to-Rebuttal Loop](adaptive-feedback-loop.md#3-新增核心数据模型与状态契约)）：
-- `ImpactAnalysisReport`：由 `state/impact.py::analyze_impact()` 确定性计算，记录触发源、受影响的 Reviewer 列表、受影响的 `Issue / Cluster / Strategy / Claim / ManuscriptChange / ResponseBlock / Audit / Approval` 及潜在跨 Reviewer 矛盾。
-- `StrategyReevaluation`：记录基于新证据对既有 `ResponseStrategy` 的重评估结论（`still_valid | needs_additional_task | needs_strategy_pivot | blocked_needs_human`）、对各关联 `Claim` 的作用（`supports | weakens | refutes | inconclusive`）、指向的新版替代策略 ID 与人类确认记录，确保旧策略仅置为 `superseded` 而不被覆盖。
+- **`ResponseBlock` 轻量增量字段**（默认空值，完全向后兼容）：
+  - `strategy_ids: list[Text] = Field(default_factory=list)`
+  - `manuscript_change_ids: list[Text] = Field(default_factory=list)`
+  - `disposition_summary: dict[Text, Text] = Field(default_factory=dict)`
+- **动态反馈模型（`models/adaptation.py`）**：`ImpactAnalysisReport` 与 `StrategyReevaluation`，完整字段与 Gate 2 规则见 SSOT 专题 [Adaptive Research-to-Rebuttal Loop](adaptive-feedback-loop.md#3-新增核心数据模型与状态契约)。
 
 ---
 
-## 3. 确定性依赖、影响分析与陈旧（Staleness）推导规则
+## 3. 确定性影响分析与陈旧（Staleness）推导引擎
 
-不引入重型通用 DAG 调度引擎，而是提供两个无副作用纯函数：`state/impact.py::analyze_impact()`（单次变更的跨问题影响扩散）与 `state/staleness.py::evaluate_staleness(projection) -> StalenessReport`（全局陈旧状态推导），由 `Projection` 确定性算出以下失效关系，供 CLI、MCP、Audit 与 UI 统一消费：
+这是 RebuttalFlow 相比普通 Markdown Skill 的核心技术壁垒——用纯 Python 确定性推导（无副作用、零 LLM 猜测）接管「牵一发而动全身」的记忆负担：
 
-| 上游变更事件 | 下游受影响对象 | 推导结果（Stale Reason） | 解除条件 |
+- `state/impact.py::analyze_impact(projection, trigger_entity_type, trigger_entity_id) -> ImpactAnalysisReport`
+- `state/staleness.py::evaluate_staleness(projection) -> StalenessReport`
+
+| 上游变更事件 | 下游自动标脏对象 | Stale 原因码 | 解除条件 |
 | --- | --- | --- | --- |
-| 新 `ReviewSnapshot` 中某 `source_note_id` 的内容 Hash 变化 | 关联 `Issue`、其 `ResponseStrategy`、覆盖该 Issue 的 `ResponseBlock` | `review_updated` | 人工重新确认 Issue 并在需要时更新策略/草稿 |
-| `TaskSpec.protocol_version` 升级或 `protocol_hash` 变化 | 旧协议下的 `Evidence`、引用该 Evidence 的 `Claim` 与 `ResponseBlock` | `protocol_superseded` | 新协议运行产出新 `validated` Evidence 并更新引用 |
-| `Evidence` 更新或新增削弱/反驳证据（`weakens` / `refutes` / `inconclusive`） | 关联 `ResponseStrategy`、全部共享该证据的跨 Reviewer `Issue` / `Claim` / `ResponseBlock`、既有 `AuditReport` | `evidence_changed` / `cross_reviewer_drift` | 完成 `StrategyReevaluation` 人工确认 + 同步更新全部受影响草稿 + 重新 Audit |
-| `ResponseStrategy` 被新版替代（`superseded`） | 引用旧策略的 `ManuscriptChange`、`ResponseBlock`、`AuditReport` | `strategy_superseded` | 更新关联论文改动与回复草稿至新版策略并重新 Audit |
-| 新增 `ManuscriptChange` 或 `PaperBuild.pdf_sha256` 变化 | 引用旧 `build_id` / 旧 `pdf_hash` 的 `ResponseBlock`、`ApprovalRecord` | `manuscript_changed` | 重新编译/更新草稿绑定 `pdf_hash` + 重新 Audit |
-| `ResponseBlock` 文本或版本变更 | 对应 `ApprovalRecord`、`CriticRecord` | `draft_modified` | 重新 Audit + 重新签发一次性审批 |
+| 新 `ReviewSnapshot` 中某 `source_note_id` 内容 Hash 变化 | 关联 `Issue`、`ResponseStrategy`、`ResponseBlock` | `review_updated` | 人类复核变动并更新相关策略/草稿 |
+| `TaskSpec` 协议升级或 `protocol_hash` 变化 | 旧协议 `Evidence`、引用它的 `Claim` 与 `ResponseBlock` | `protocol_superseded` | 新协议产出 `Evidence` 并刷新引用 |
+| 新增/更新 `Evidence`（本地运行或 **BYOE 导入**），尤其当 `claim_impact` 为 `weakens` / `refutes` / `inconclusive` | 关联 `ResponseStrategy`、全部共享该证据的跨 Reviewer `Issue` / `Claim` / `ResponseBlock`、既有 `AuditReport` | `evidence_changed` / `cross_reviewer_drift` | 完成 Gate 2 确认（如需要）+ 同步更新所有受影响 Reviewer 草稿 + 重跑 Audit |
+| `ResponseStrategy` 被新版替代（`superseded`） | 引用旧策略的 `ManuscriptChange`、`ResponseBlock`、`AuditReport` | `strategy_superseded` | 更新关联改稿与草稿并重跑 Audit |
+| 新增 `ManuscriptChange`（含 **BYOM 同步**）或 `PaperBuild.pdf_sha256` 变化 | 引用旧改动/旧 `pdf_hash` 的 `ResponseBlock`、`ApprovalRecord` | `manuscript_changed` | 核对受影响草稿一致性 + 重跑 Audit |
+| `ResponseBlock` 正文或版本变更 | 对应 `ApprovalRecord`、`CriticRecord` | `draft_modified` | 重跑 Audit + 重新执行 Gate 3 审批 |
 
 ---
 
-## 4. 状态存储、事件日志与兼容迁移
+## 4. 事件日志与 100% 向后兼容
 
-### 4.1 事件类型扩展（`models/events.py`）
-
-保留全部既有 `entity_type`，增量扩展：
-- `entity_type` 增加：`"project"`, `"cluster"`, `"strategy"`, `"manuscript_change"`（或统一收口在新的 `workspace` 批处理事件，建议按实体拆清以利于时间线展示与 UI Activity 过滤）。
-- 快照投影 `state/snapshot.py::Projection` 按需写出（仅当存在对应事件时落盘，保持现有空工作区行为不变）：
-  - `state/clusters.json`
-  - `state/strategies.json`
-  - `state/manuscript_changes.json`
-  - 可读产物目录：`.rebuttal/clusters/`、`.rebuttal/strategies/`、`.rebuttal/manuscript/changes/`。
-
-### 4.2 向后兼容与迁移保证
-
-1. **只读兼容**：旧版 `.rebuttal/state/events.jsonl`（不含新事件）在升级后无需手动迁移即可 `replay()`、`status`、`audit`、`workflow resume`。
-2. **惰性/显式迁移命令**：新增 `rebuttal project migrate [--dry-run]`（可选）：
-   - 为旧工作区补建 `project.json`；
-   - 将旧 `Issue.cluster` 字符串提升为 `proposed` 状态的 `IssueCluster`；
-   - 将旧 `Issue.response_strategy` + `route` 提升为 `proposed` 状态的 `ResponseStrategy`（保留原文本）。
-3. **引用完整性校验**：在 `controller/` 写入时强校验所有引用 ID（`issue_ids`、`cluster_id`、`strategy_ids`、`task_ids`、`evidence_ids`、`claim_ids`、`manuscript_change_ids`）必须存在且未处于非法状态，杜绝悬空引用。
+1. **事件扩展（`models/events.py`）**：按实体增量增加 `entity_type`（`"project"`, `"cluster"`, `"strategy"`, `"manuscript_change"`, `"reevaluation"`），快照仅在存在对应事件时按需落盘，不污染空工作区。
+2. **零成本兼容旧项目**：现有 `.rebuttal/state/events.jsonl` 无需手动升级即可直接 `replay()`、`status`、`audit`、`workflow resume`；可选提供 `rebuttal project migrate [--dry-run]` 将历史字符串 `issue.cluster` 与 `issue.response_strategy` 平滑提升为新实体。
+3. **严格引用完整性**：`controller/` 写入时校验所有外键 ID 合法性，杜绝悬空引用。
 
 ---
 
 ## 5. W1 验收与测试清单
 
-- [ ] **单元测试**：`ProjectManifest`、`IssueCluster`、`ResponseStrategy`、`ManuscriptChange` Schema 校验与非法字段拒绝（`extra="forbid"`）。
-- [ ] **状态机与版本冲突测试**：`expected_version` 乐观锁冲突返回退出码 3；禁止 Agent 越权确认策略。
-- [ ] **事件重放与崩溃恢复**：删除 `state/*.json` 后执行 `rebuttal state rebuild`，所有新增实体与关联关系 100% 一致恢复。
-- [ ] **旧工作区兼容测试**：直接加载 `tests/fixtures/` 中的现有工作区样本，所有历史集成测试与故障注入测试全量通过。
-- [ ] **陈旧推导测试**：覆盖上表 5 类上游变更场景，`evaluate_staleness()` 输出确定性的 stale 列表与原因码。
+- [x] **Schema 与向后兼容**：新增模型严格 `extra="forbid"`；直接加载现有 `tests/fixtures/` 与全部历史单测/故障测试 100% 通过。
+- [x] **BYOE & BYOM 逃生口测试**：不配置 LaTeX、不启动 Worktree/GPU Runner，仅导入外部 CSV/JSON 结果与同步本地 Git diff，即可正确写入 `Evidence (external_import)` 与 `ManuscriptChange (git_sync)` 并进入审计。
+- [x] **批量确认与乐观锁测试**：`confirm_plan_batch()` 单次原子事务完成 Gate 1 批量确认；版本冲突返回退出码 3；禁止 Agent 越权确认。
+- [x] **确定性影响与陈旧测试**：覆盖上表 6 类上游变更（含 BYOE 负面结果影响 R1 与 R3），`analyze_impact()` 与 `evaluate_staleness()` 输出准确原因码。
+- [x] **崩溃重建测试**：删除 `state/*.json` 后执行 `rebuttal state rebuild`，所有新增实体与关联关系 100% 一致还原。
+
+对应测试：[模型与旧日志](../../tests/unit/test_workspace_w1.py)、[轻量工作区与 R1/R3 转向](../../tests/integration/test_lightweight_workspace.py)、[事件已提交但快照未落盘时的审批恢复](../../tests/fault_injection/test_workspace_decision_recovery.py)。

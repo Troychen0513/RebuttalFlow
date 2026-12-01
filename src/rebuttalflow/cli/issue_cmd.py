@@ -19,6 +19,8 @@ def list_issues(
     issue_type: Annotated[str | None, typer.Option("--type")] = None,
     cluster: str | None = None,
     reviewer: str | None = None,
+    disposition: str | None = None,
+    stale: bool | None = None,
 ) -> None:
     opts: Options = ctx.obj
     opts.emit(
@@ -29,6 +31,8 @@ def list_issues(
                 issue_type=issue_type,
                 cluster=cluster,
                 reviewer=reviewer,
+                disposition=disposition,
+                stale=stale,
                 dry_run=opts.dry_run,
             )
         ]

@@ -30,6 +30,7 @@ class OuterState(BaseModel, extra="forbid"):
 
 class Change(BaseModel, extra="forbid"):
     schema_version: Literal["1.0"] = "1.0"
+    source_scoped: bool = False
     operation: Literal[
         "fetch", "flag", "triage", "confirm", "register", "audit", "critique"
     ]
@@ -43,7 +44,9 @@ class Change(BaseModel, extra="forbid"):
         self, state: OuterState, issues: dict[str, VersionedIssue], actor: str
     ) -> None:
         if (
-            (self.review is not None) != (self.operation == "fetch")
+            self.source_scoped
+            and self.operation != "register"
+            or (self.review is not None) != (self.operation == "fetch")
             or (self.draft is not None) != (self.operation == "register")
             or (self.audit is not None) != (self.operation == "audit")
             or (self.critique is not None) != (self.operation == "critique")

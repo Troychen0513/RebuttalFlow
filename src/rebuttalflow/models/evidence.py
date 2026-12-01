@@ -1,7 +1,7 @@
 from enum import StrEnum
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, Field, JsonValue
+from pydantic import AwareDatetime, BaseModel, Field, JsonValue, model_validator
 
 Text = Annotated[str, Field(pattern=r"\S")]
 
@@ -14,12 +14,28 @@ class EvidenceStatus(StrEnum):
     SUPERSEDED = "superseded"
 
 
+class ExternalResultSource(BaseModel, extra="forbid"):
+    claim_impacts: dict[
+        Text, Literal["supports", "weakens", "refutes", "inconclusive"]
+    ] = Field(default_factory=dict)
+    source_path: Text
+    file_sha256: str = Field(pattern="^sha256:[0-9a-f]{64}$")
+    imported_by: Text
+    imported_at: AwareDatetime
+    environment_note: Text | None = None
+    linked_issue_ids: list[Text] = Field(min_length=1)
+
+
 class Evidence(BaseModel, extra="forbid"):
     schema_version: Literal["1.0"] = "1.0"
     evidence_id: Text
-    source_run_ids: list[Text] = Field(min_length=1)
-    task_id: Text
-    protocol_hash: str = Field(pattern="^sha256:[0-9a-f]{64}$")
+    provenance_kind: Literal[
+        "local_controlled", "external_import", "manuscript_existing"
+    ] = "local_controlled"
+    external_source: ExternalResultSource | None = None
+    source_run_ids: list[Text] = Field(default_factory=list)
+    task_id: Text | None = None
+    protocol_hash: str | None = Field(default=None, pattern="^sha256:[0-9a-f]{64}$")
     claim_ids: list[Text] = Field(default_factory=list)
     issue_ids: list[Text] = Field(default_factory=list)
     metrics: dict[str, JsonValue]
@@ -27,6 +43,30 @@ class Evidence(BaseModel, extra="forbid"):
     validation_report: dict[str, JsonValue] = Field(default_factory=dict)
     artifact_paths: list[Text] = Field(default_factory=list)
     human_verified: bool = False
+
+    @model_validator(mode="after")
+    def provenance(self) -> Self:
+        if self.provenance_kind == "local_controlled":
+            if (
+                self.external_source
+                or not self.source_run_ids
+                or not self.task_id
+                or not self.protocol_hash
+            ):
+                raise ValueError(
+                    "Controlled evidence requires runs, task and locked protocol"
+                )
+        elif (
+            not self.external_source
+            or self.source_run_ids
+            or self.task_id is not None
+            or self.protocol_hash is not None
+            or self.external_source.linked_issue_ids != self.issue_ids
+        ):
+            raise ValueError(
+                "External evidence requires source metadata, matching issues and no controlled run binding"
+            )
+        return self
 
 
 class Observation(BaseModel, extra="forbid"):

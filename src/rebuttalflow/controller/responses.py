@@ -15,7 +15,7 @@ from rebuttalflow.controller.evidence_ctrl import current
 from rebuttalflow.controller.paper_ctrl import intact
 from rebuttalflow.controller.project import Project, StateError
 from rebuttalflow.controller.reviews import check_version, invalid, latest
-from rebuttalflow.models.audit import AuditReport, CriticRecord
+from rebuttalflow.models.audit import AuditReport, CriticRecord, Finding
 from rebuttalflow.models.claim import ClaimRecord
 from rebuttalflow.models.config import VenueConfig
 from rebuttalflow.models.evidence import Evidence
@@ -23,8 +23,10 @@ from rebuttalflow.models.issue import IssueStatus
 from rebuttalflow.models.paper import PaperBuild
 from rebuttalflow.models.response import DraftInput, RegisteredDraft
 from rebuttalflow.models.review import ArchiveEntry, ReviewData
+from rebuttalflow.state.domain import refs, validate_draft_refs
 from rebuttalflow.state.outer import Change, VersionedIssue
 from rebuttalflow.state.snapshot import Projection
+from rebuttalflow.state.staleness import evaluate_staleness
 
 
 @dataclass
@@ -41,11 +43,15 @@ class AuditInput:
     claims: dict[str, ClaimRecord] = field(default_factory=dict)
     require_claim_checks: bool = False
     response_only: bool = False
+    lightweight_paper: bool = False
+    workspace_findings: list[Finding] = field(default_factory=list)
 
     @property
     def requires_build(self) -> bool:
-        return self.strict_research and (
-            not self.response_only or self.build is not None
+        return (
+            self.strict_research
+            and not self.lightweight_paper
+            and (not self.response_only or self.build is not None)
         )
 
 
@@ -58,13 +64,36 @@ def review_basis(s: Projection, block: str) -> str:
             draft.version,
             s.research.builds[-1].build_id if s.research.builds else None,
             [
-                s.get_issue(k).model_dump(
-                    mode="json", exclude={"version", "status", "resume_from"}
+                s.get_issue(k_issue).model_dump(
+                    mode="json",
+                    exclude={
+                        "version",
+                        "status",
+                        "resume_from",
+                        *(
+                            k
+                            for k in (
+                                "cluster_id",
+                                "active_strategy_id",
+                                "disposition",
+                                "disposition_reason",
+                            )
+                            if getattr(s.get_issue(k_issue), k) is None
+                        ),
+                    },
                 )
-                for k in draft.issue_ids
+                for k_issue in draft.issue_ids
             ],
             {k: c.model_dump(mode="json") for k, c in s.research.claims.items()},
-            {k: e.model_dump(mode="json") for k, e in s.research.evidence.items()},
+            {
+                k: e.model_dump(
+                    mode="json",
+                    exclude={"provenance_kind", "external_source"}
+                    if e.provenance_kind == "local_controlled"
+                    else set(),
+                )
+                for k, e in s.research.evidence.items()
+            },
         ]
     )
 
@@ -106,7 +135,8 @@ class Responses:
                 r"E[0-9]{3,}", record.evidence_id
             ):
                 continue
-            result[record.evidence_id] = record
+            if record.provenance_kind == "local_controlled":
+                result[record.evidence_id] = record
         return result
 
     def context(
@@ -168,6 +198,18 @@ class Responses:
                     "approval", "Cannot revise a reserved or published response"
                 )
             check_version(old.version if old else 0, version, data.block_id)
+            if (
+                self._strict(state)
+                or state.strategies.items
+                or state.clusters.items
+                or data.strategy_ids
+                or data.manuscript_change_ids
+                or data.disposition_summary
+            ):
+                validate_draft_refs(state, data)
+            else:
+                # Historical Phase 1 drafts may cite file-only evidence; the audit checks it.
+                refs(data.claim_ids, state.research.claims, "claim_ids")
             path = draft_name(data.target_reviewer)
             if (old and path != old.draft_path) or any(
                 d.draft_path.casefold() == path.casefold()
@@ -252,7 +294,12 @@ class Responses:
             )
             self.project.commit_outer(
                 state,
-                Change(operation="register", draft=draft, issues=changes),
+                Change(
+                    operation="register",
+                    draft=draft,
+                    issues=changes,
+                    source_scoped=True,
+                ),
                 actor,
                 reason,
                 dry_run=dry_run,
@@ -272,6 +319,7 @@ class Responses:
             except UnicodeError:
                 files[draft.block_id] = None
         build = state.research.builds[-1] if state.research.builds else None
+        staleness = evaluate_staleness(state)
         return AuditInput(
             self.project.validate_config().venue,
             entry,
@@ -284,6 +332,37 @@ class Responses:
             bool(build and intact(self.project.workspace, build)),
             state.research.claims,
             response_only=state.research.workflow.response_only,
+            lightweight_paper=bool(
+                state.external_text or state.manuscript_changes.items
+            )
+            and not (
+                state.tasks.items
+                or build
+                or self.project.validate_config().paths.main_tex
+                or state.research.workflow.status != "new"
+                and not (
+                    state.strategies.items and state.research.workflow.response_only
+                )
+            ),
+            workspace_findings=[
+                Finding(
+                    rule=item.reason,
+                    level="FAIL",
+                    target=item.entity_id,
+                    message=f"Refresh this response after {item.source_id}.",
+                )
+                for item in staleness.items
+                if item.entity_type == "response_block"
+            ]
+            + [
+                Finding(
+                    rule="gate_two_required",
+                    level="FAIL",
+                    target=eid,
+                    message="Resolve the adverse result at Gate 2 before signing off.",
+                )
+                for eid in staleness.pending_decisions
+            ],
         )
 
     def critique(self, record: CriticRecord, actor: str, reason: str) -> None:

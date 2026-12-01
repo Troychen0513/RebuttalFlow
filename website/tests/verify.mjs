@@ -5,6 +5,7 @@ import { readFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { verifyInspector } from "./inspector.mjs";
 
 const root = fileURLToPath(new URL("../dist/", import.meta.url));
 const data = JSON.parse(await readFile(new URL("../src/data/fixture.json", import.meta.url)));
@@ -319,6 +320,7 @@ async function localConsent(agent, width) {
 }
 try {
   browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || undefined });
+  await verifyInspector(browser, shots);
   for (const [w, h] of [
     [1440, 900],
     [1024, 768],

@@ -247,6 +247,14 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument(
+        "--project-dir",
+        type=Path,
+        help="Inspect this persistent workspace instead of creating temporary sessions.",
+    )
+    parser.add_argument(
+        "--port", type=int, default=8766, help="Port for the persistent inspector."
+    )
+    parser.add_argument(
         "--workspace-parent",
         help="Existing private parent outside Git; every session gets a fresh directory.",
     )
@@ -258,6 +266,12 @@ if __name__ == "__main__":
     )
     opts = parser.parse_args()
     os.umask(0o077)
+    if opts.project_dir:
+        from rebuttalflow.cli.inspector import run
+        from rebuttalflow.controller.project import Project
+
+        run(Project(opts.project_dir), opts.port)
+        raise SystemExit(0)
     with Bridge(opts.workspace_parent, agent=opts.agent) as http:
         print("Local Workflow Studio: " + ORIGIN, flush=True)
         http.serve_forever()

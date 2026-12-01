@@ -21,6 +21,12 @@ class StateEvent(BaseModel, extra="forbid"):
         "approval",
         "outer_loop",
         "research",
+        "project",
+        "cluster",
+        "strategy",
+        "manuscript_change",
+        "reevaluation",
+        "plan",
     ]
     entity_id: Text
     action: Literal["state_transition", "create", "update", "protocol_lock", "approve"]

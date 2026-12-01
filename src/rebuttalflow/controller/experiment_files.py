@@ -27,6 +27,7 @@ def project_files(
         root = f"tasks/{task.task_id}/"
         if change is None or change.operation in {
             "create",
+            "edit",
             "validate",
             "approve",
             "revise",
