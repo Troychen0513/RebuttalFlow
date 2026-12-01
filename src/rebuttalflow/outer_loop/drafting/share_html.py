@@ -10,6 +10,7 @@ from markdown_it import MarkdownIt
 from rebuttalflow.controller.project import Project
 from rebuttalflow.models.metric import MetricCard
 from rebuttalflow.models.response import ResponseDraft
+from rebuttalflow.models.review import ReviewSnapshot
 from rebuttalflow.outer_loop.drafting.render import TOKEN, render
 
 MARKDOWN = (
@@ -79,17 +80,19 @@ def visible_text(text: str) -> str:
     return "".join(pieces)
 
 
+def _review_key(review: ReviewSnapshot | None) -> str:
+    if review is None:
+        return "no-reviews"
+    # Match identifiers in packs created from the materialized review snapshot.
+    content = review.model_dump_json(indent=2) + "\n"
+    return hashlib.sha256(content.encode("utf-8")).hexdigest()
+
+
 def review_key(p: Project) -> str:
-    return (
-        hashlib.sha256(
-            (p.workspace.root / "reviews/raw_snapshot.json").read_bytes()
-        ).hexdigest()
-        if p.read().review
-        else "no-reviews"
-    )
+    return _review_key(p.read().review)
 
 
-def share(p: Project, out: Path) -> None:
+def share(p: Project, out: Path, *, targets: list[str] | None = None) -> None:
     s = p.read()
     if (
         out.resolve().is_relative_to(p.workspace.root)
@@ -99,8 +102,13 @@ def share(p: Project, out: Path) -> None:
     reviews = (
         {r.reviewer_id: r.raw_text for r in s.review.reviewers} if s.review else {}
     )
+    selected = set(targets or ())
+    if missing := selected - reviews.keys() - s.drafts.keys():
+        raise ValueError("Unknown share target: " + ", ".join(sorted(missing)))
     sections = []
     for k in dict.fromkeys(["common", *reviews, *s.drafts]):
+        if selected and k not in selected:
+            continue
         d = s.drafts.get(k)
         if not d and k not in reviews:
             continue
@@ -118,12 +126,17 @@ def share(p: Project, out: Path) -> None:
             if d
             else ""
         )
+        heading = (
+            f"Response v{d.version} · {d.char_count} characters"
+            if d
+            else "Response draft pending"
+        )
         sections.append(
-            f'<section data-target="{escape(k)}"><h2>{escape(k)}</h2><div class="pair"><aside><h3>Review</h3><pre>{escape(reviews.get(k, ""))}</pre></aside><article><h3>Response · {d.char_count if d else 0} characters</h3>{preview(d.rendered_text) if d else ""}{tables}</article></div></section>'
+            f'<section data-target="{escape(k)}"><h2>{escape(k)}</h2><div class="pair"><aside><h3>Review</h3><pre>{escape(reviews.get(k, ""))}</pre></aside><article><h3>{heading}</h3>{preview(d.rendered_text) if d else ""}{tables}</article></div></section>'
         )
     with out.open("x", encoding="utf-8") as f:
         f.write(
-            HTML.replace("PACK_KEY", review_key(p)).replace(
+            HTML.replace("PACK_KEY", _review_key(s.review)).replace(
                 "PACK_SECTIONS", "".join(sections)
             )
         )

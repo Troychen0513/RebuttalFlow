@@ -251,10 +251,19 @@ def ui(ctx: typer.Context, port: int = 0, enable_agent_bridge: bool = False) -> 
 
 
 @app.command()
-def share(ctx: typer.Context, out: Path = Path("review-pack.html")) -> None:
+def share(
+    ctx: typer.Context,
+    out: Path = Path("review-pack.html"),
+    target: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--target", help="Share this review. Repeat for multiple targets."
+        ),
+    ] = None,
+) -> None:
     """Export an offline advisor pack. See also: feedback, redteam."""
     path = ctx.obj.workspace.project_dir / out
-    share_pack(ctx.obj, path)
+    share_pack(ctx.obj, path, targets=target)
     typer.echo(str(path))
 
 

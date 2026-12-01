@@ -13,7 +13,7 @@
 | `check [--target R1] [--json]` | 有阻断项则非零退出。按审稿人/公共预算计数，统一换行为 LF 后按 UTF-16 计算。 |
 | `export [--out NEW_DIR] [--format openreview\|one-page-tex]` | 只有终检无阻断项才导出。默认逐封 Markdown + 字符摘要；TeX 不自动编译。 |
 | `ui [--port 0] [--enable-agent-bridge]` | 三栏 loopback 审阅。默认划词只入队；启用桥接还需配置 `default_agent`，生成建议后须手工接受。 |
-| `share [--out review-pack.html]` | 离线批注与盲测组入口；用 `feedback import advisor-comments.json`、`feedback list`、`feedback resolve ID`、`redteam prepare --persona R1` 或显式 `redteam run --persona ac --agent claude`。 |
+| `share [--out review-pack.html] [--target R1]` | 导出供导师或合作者批注的 HTML。可重复 `--target` 只分享选择的评审和当前回复。标题显示草稿版本，批注仍用 `feedback import advisor-comments.json` 回收。 |
 
 隐藏维护入口：`state rebuild` 依据日志恢复派生文件；`mcp serve` 是 MCP 的 stdio 入口。`squeeze-check R1 --candidate short.md` 只验证候选稿，不修改草稿。
 
