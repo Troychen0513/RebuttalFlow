@@ -4,8 +4,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Literal
 
-from rebuttalflow.controller.project import Project, Projection
+from rebuttalflow.controller.project import Project
 from rebuttalflow.outer_loop.linters import check
+from rebuttalflow.state.projection import Projection
 
 Format = Literal["openreview", "one-page-tex"]
 
