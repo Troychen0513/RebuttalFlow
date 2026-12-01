@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "rebuttalflow"
-version = "0.1.0"
+version = "0.3.0"
 description = "External, file-first research harness for humans and coding agents"
 readme = "README.md"
 license = "MIT"
@@ -13,7 +13,6 @@ requires-python = ">=3.11"
 dependencies = ["pydantic>=2,<3", "typer>=0.29,<0.30", "pyyaml>=6", "filelock>=3.13"]
 
 [project.optional-dependencies]
-openreview = ["openreview-py>=2.9.4,<3"]
 dev = ["pytest>=8", "pytest-cov", "ruff", "mypy", "types-PyYAML"]
 
 [project.scripts]
@@ -24,7 +23,6 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 "rebuttalflow.cli" = ["resources/*.md","inspector_assets/*"]
-"rebuttalflow.orchestrator" = ["demo_comments.json"]
 
 [tool.ruff]
 target-version = "py311"

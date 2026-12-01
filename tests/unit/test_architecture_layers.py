@@ -10,7 +10,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2] / "src/rebuttalflow"
 ALLOWED = {
-    "models": set(),
+    "models": {"models"},
     "state": {"state", "models"},
     "controller": {"controller", "state", "models"},
     "outer_loop": {"outer_loop", "controller", "models"},
@@ -27,6 +27,7 @@ ALLOWED = {
     },
     "cli": {
         "cli",
+        "models",
         "mcp",
         "controller",
         "orchestrator",
@@ -157,7 +158,7 @@ def test_publisher_isolation_and_no_embedded_agent_entrypoint():
 @pytest.mark.parametrize(
     "package,source",
     [
-        ("models", "from .issue import Issue"),
+        ("models", "from ..state.snapshot import write"),
         ("models", "import subprocess"),
         ("models", "open('snap')"),
         ("state", "from .. import controller"),

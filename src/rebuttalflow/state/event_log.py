@@ -4,9 +4,9 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
-from rebuttalflow.models.events import StateEvent
 from rebuttalflow.state.atomic_io import sync_directory
 from rebuttalflow.state.errors import StateError, invalid_schema
+from rebuttalflow.state.projection import StateEvent
 
 
 def create_log(path: Path) -> None:

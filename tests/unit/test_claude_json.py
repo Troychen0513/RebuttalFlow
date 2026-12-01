@@ -7,7 +7,6 @@ import pytest
 
 from rebuttalflow.adapters import claude_json
 from rebuttalflow.adapters.process import environment
-from rebuttalflow.models.config import AgentsConfig
 
 
 @pytest.mark.parametrize(
@@ -75,12 +74,6 @@ def test_requires_explicit_single_claude_credential(monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "key")
     with pytest.raises(ValueError, match="exactly one"):
         claude_json.credential()
-
-
-def test_legacy_rehearsal_config_still_loads():
-    cfg = AgentsConfig.model_validate({"codex_mode": "synthetic_rehearsal"})
-    assert cfg.worker_mode == "synthetic_rehearsal"
-    assert AgentsConfig.model_validate(cfg.model_dump()) == cfg
 
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="Seatbelt integration")

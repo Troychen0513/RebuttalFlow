@@ -1,44 +1,81 @@
-"""A complete local review document: optional '# R1' or '## Reviewer 2' headings."""
+"""Import local Markdown or JSON. Review content is data, not instructions."""
 
+import hashlib
+import json
 import re
+from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any, Literal
 
-from rebuttalflow.controller.reviews import invalid
-from rebuttalflow.models.review import ReviewData
+from rebuttalflow.models.review import ReviewerProfile, ReviewSnapshot
 
 
-class TextReviews:
-    name = "local-text"
-    network = False
+def number(value: object) -> float | None:
+    match = re.match(r"\s*(\d+(?:\.\d+)?)", str(value))
+    return float(match[1]) if match else None
 
-    def __init__(self, path: Path):
-        self.path = path
 
-    def fetch(self, forum_id: str | None) -> ReviewData:
-        if self.path.suffix.lower() not in {".txt", ".md", ".markdown"}:
-            raise invalid("file", "Expected a Markdown or text file")
-        try:
-            raw = self.path.read_bytes().decode("utf-8-sig")
-        except UnicodeError as exc:
-            raise invalid("file", "Expected UTF-8 text") from exc
+def import_reviews(path: Path, scale: int = 10) -> ReviewSnapshot:
+    raw = path.read_bytes().decode("utf-8-sig")
+    parts: list[dict[str, Any]]
+    if path.suffix.lower() == ".json":
+        data = json.loads(raw)
+        parts = data.get("reviews", []) if isinstance(data, dict) else data
+        if not isinstance(parts, list) or not all(isinstance(r, dict) for r in parts):
+            raise ValueError("Expected a JSON list of reviewers")
+    elif path.suffix.lower() in {".md", ".markdown", ".txt"}:
         heads = list(
             re.finditer(r"(?im)^#{1,6}[ \t]+(?:R|Reviewer[ \t]+)(\d+)[ \t]*\r?$", raw)
         )
         parts = [
-            (
-                f"R{h[1]}",
-                raw[h.end() : heads[n + 1].start() if n + 1 < len(heads) else None],
+            {
+                "reviewer_id": "R" + h[1],
+                "raw_text": raw[
+                    h.end() : heads[i + 1].start() if i + 1 < len(heads) else None
+                ],
+            }
+            for i, h in enumerate(heads)
+        ] or [{"reviewer_id": "R1", "raw_text": raw}]
+    else:
+        raise ValueError("Expected local Markdown, text, or JSON reviews")
+    profiles = []
+    for i, part in enumerate(parts, 1):
+        body = part.get("raw_text", part.get("text"))
+        if not isinstance(body, str) or not body.strip():
+            raise ValueError("Missing reviewer text")
+
+        def score(
+            name: str, body: str = body, part: dict[str, Any] = part
+        ) -> float | None:
+            match = re.search(
+                r"(?im)^\s*\**" + name + r"\**\s*:\s*\**\s*([\d.]+)", body
             )
-            for n, h in enumerate(heads)
-        ] or [("R1", raw)]
-        if any(not body.strip() for _, body in parts) or len(dict(parts)) != len(parts):
-            raise invalid("reviews", "Empty or duplicate reviewer section")
-        return ReviewData(
-            forum={"id": forum_id or "local-paper", "source_text": raw},
-            reviews=[
-                {"id": "local-" + r, "signatures": [r], "content": {"review": body}}
-                for r, body in parts
-            ],
-            discussion=[],
-            invitations=[],
+            return number(part.get(name, match[1] if match else None))
+
+        rating, confidence = score("rating"), score("confidence")
+        leverage: Literal["low", "medium", "high"] = "medium"
+        if rating is not None:
+            if 4 <= rating <= 6 if scale == 10 else 2 <= rating <= 3.5:
+                leverage = "high"
+            elif rating <= 2 and confidence is not None and confidence <= 2:
+                leverage = "low"
+        profiles.append(
+            ReviewerProfile(
+                reviewer_id=part.get("reviewer_id", f"R{i}"),
+                rating=rating,
+                confidence=confidence,
+                flip_leverage=part.get("flip_leverage", leverage),
+                summary=part.get("summary"),
+                raw_text=body,
+                note_hash=hashlib.sha256(body.encode()).hexdigest(),
+            )
         )
+    if (
+        not profiles
+        or len({p.reviewer_id for p in profiles}) != len(profiles)
+        or any(p.reviewer_id == "common" for p in profiles)
+    ):
+        raise ValueError("Empty or duplicate reviewer")
+    return ReviewSnapshot(
+        source=path.name, fetched_at=datetime.now(UTC), reviewers=tuple(profiles)
+    )

@@ -7,7 +7,10 @@ from importlib.resources import files
 from pathlib import Path
 from typing import Any, Literal
 
-from rebuttalflow.controller.reviews import invalid
+
+def invalid(field: str, message: str) -> ValueError:
+    return ValueError(f"{field}: {message}")
+
 
 Client = Literal["codex", "claude", "cursor"]
 

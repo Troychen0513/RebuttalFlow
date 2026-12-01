@@ -10,20 +10,7 @@ from pydantic_core import to_jsonable_python
 from rebuttalflow.controller.project import Project, StateError
 from rebuttalflow.orchestrator.native import WorkspaceTools
 
-TOOLS = (
-    "project_status",
-    "list_issues",
-    "get_context",
-    "get_manuscript_status",
-    "evaluate_impact",
-    "propose_plan",
-    "record_external_result",
-    "record_manuscript_change",
-    "create_or_update_task",
-    "propose_adaptation",
-    "propose_response_update",
-    "run_audit",
-)
+TOOLS: tuple[str, ...] = ()
 VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 
 

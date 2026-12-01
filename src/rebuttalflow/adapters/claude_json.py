@@ -7,10 +7,10 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
 
-from rebuttalflow.adapters.process import launch
-from rebuttalflow.adapters.proposal_session import (
+from rebuttalflow.adapters.process import (
     SANDBOX,
     cli_binary,
+    launch,
     proposal_prompt,
     require_sandbox,
 )

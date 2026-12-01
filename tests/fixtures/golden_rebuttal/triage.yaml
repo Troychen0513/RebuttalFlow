@@ -1,7 +1,0 @@
-snapshot_id: REPLACE_WITH_FETCHED_ID
-issues:
-  - {id: R1-Q1, review_id: R1, source_note_id: n1, original_quote: "Define the score.", summary: Definition, concern: Ambiguous notation, type: clarification, route: clarification, response_strategy: Cite definition in Section 2.}
-  - {id: R1-W1, review_id: R1, source_note_id: n1, original_quote: "How does latency scale?", summary: Scaling, concern: Latency growth, type: empirical, route: empirical, cluster: scaling, response_strategy: Describe missing measurement without claiming a result.}
-  - {id: R2-W1, review_id: R2, source_note_id: n2, original_quote: "Please evaluate larger inputs.", summary: Input sizes, concern: Generalization, type: empirical, route: empirical, cluster: scaling, response_strategy: Plan a shared scaling experiment.}
-  - {id: R2-Q1, review_id: R2, source_note_id: n2, original_quote: "State the independence assumption.", summary: Theory, concern: Missing assumption, type: theory, route: writing, response_strategy: Qualify the theorem., assumptions: [Independent observations]}
-  - {id: R3-W1, review_id: R3, source_note_id: n3, original_quote: "Discuss the single-domain limitation.", summary: Limitation, concern: Scope, type: limitation, route: writing, response_strategy: Acknowledge the restriction.}
