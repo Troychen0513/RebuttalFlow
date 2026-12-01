@@ -1,6 +1,6 @@
 # RebuttalFlow
 
-[English](README.md) · [CLI 指南](docs/cli-guide.md) · [v0.3 规范](docs/design/lightweight-agent-exoskeleton-v0.3.md)
+[English](README.md) · [CLI 指南](docs/cli-guide.md) · [作者回复指南](docs/author-response-guide.md) · [v0.3 规范](docs/design/lightweight-agent-exoskeleton-v0.3.md)
 
 给作者和 Coding Agent 共用的本地 Rebuttal 工作区。冻结 PDF、审稿原话、实验数字和回复模板各有明确来源；跨会话用一份短简报恢复进度，不依赖聊天历史。
 
