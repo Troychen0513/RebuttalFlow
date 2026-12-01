@@ -1,6 +1,6 @@
+import difflib
 import json
 from datetime import date
-from difflib import unified_diff
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -117,7 +117,7 @@ def draft_diff(
     old = before.rendered_text if before else ""
     new = after.rendered_text
     diff = "\n".join(
-        unified_diff(
+        difflib.unified_diff(
             old.split("\n") if old else [],
             new.split("\n") if new else [],
             fromfile=f"{target}@{start}",
