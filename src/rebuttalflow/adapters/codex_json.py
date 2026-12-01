@@ -1,15 +1,17 @@
+import shutil
+
+from rebuttalflow.adapters.claude_json import sandbox
+
 """Proposal-only Codex CLI sessions using the operator's subscription login."""
 
 import json
 import os
 import platform
-import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
 
 from rebuttalflow.adapters.process import (
-    SANDBOX,
     cli_binary,
     launch,
     proposal_prompt,
@@ -39,27 +41,6 @@ def auth_home() -> str:
     )
 
 
-def preflight() -> None:
-    require_sandbox()
-    with TemporaryDirectory() as tmp:
-        p = subprocess.run(
-            [str(binary()), "login", "status"],
-            env={
-                "HOME": str(Path.home()),
-                "CODEX_HOME": auth_home(),
-                "PATH": os.defpath,
-            },
-            cwd=tmp,
-            check=False,
-            capture_output=True,
-            timeout=20,
-        )
-    if p.returncode or b"using chatgpt" not in (p.stdout + p.stderr).lower():
-        raise ValueError(
-            "Sign in to Codex CLI using ChatGPT (codex login); this demo does not use API-key billing"
-        )
-
-
 def request(
     role: str,
     instruction: str,
@@ -68,8 +49,9 @@ def request(
     archive: Path,
     timeout: float,
     *,
-    fictional: bool = True,
+    fictional: bool = False,
 ) -> str:
+    require_sandbox()
     prompt_path = archive / "prompt.txt"
     prompt_path.write_text(
         proposal_prompt(role, instruction, context, schema, fictional), encoding="utf-8"
@@ -78,32 +60,12 @@ def request(
     with TemporaryDirectory(prefix="codex-rehearsal-") as tmp:
         cwd = Path(tmp).resolve()
         target = cwd / "answer.json"
-        home = Path.home().resolve()
-
-        def q(p: object) -> str:
-            return json.dumps(str(p))
-
-        # Keep the authenticated CLI's runtime available, but not past research
-        # sessions or the current project. Only inherited dispatch logs are writable there.
-        store = Path(auth_home())
-        history = " ".join(
-            f"(subpath {q(store / name)})"
-            for name in ("sessions", "archived_sessions", "memories")
-        )
-        project = archive.parents[2]
-        policy = (
-            f"(version 1)(allow default)(deny file-read-data (require-all (subpath {q(home)}) "
-            f"(require-not (subpath {q(auth_home())}))(require-not (literal {q(exe)}))"
-            f"(require-not (subpath {q(cwd)}))))"
-            f"(deny file-read-data (subpath {q(project)}) {history} (literal {q(store / 'history.jsonl')}))"
-            f"(deny file-write* (require-all (subpath {q(project)}) "
-            f"(require-not (literal {q(archive / 'stdout.log')}))(require-not (literal {q(archive / 'stderr.log')}))))"
-        )
+        # Copy only CLI authentication, never settings, hooks, MCP or session history.
+        store = cwd / "auth"
+        store.mkdir(mode=0o700)
+        shutil.copyfile(Path(auth_home()) / "auth.json", store / "auth.json")
         args = [
-            SANDBOX,
-            "-p",
-            policy,
-            str(exe),
+            *sandbox(exe, cwd),
             "exec",
             "--ignore-user-config",
             "--ignore-rules",
@@ -120,8 +82,6 @@ def request(
             'web_search="disabled"',
             "-c",
             "project_doc_max_bytes=0",
-            "-c",
-            'model_reasoning_effort="high"',
             "--enable",
             "skip_host_skill_discovery",
         ]
@@ -147,7 +107,7 @@ def request(
             archive,
             timeout,
             prefixes=[],
-            extra={"CODEX_HOME": auth_home()},
+            extra={"CODEX_HOME": str(store), "HOME": str(cwd), "TMPDIR": str(cwd)},
             stdin_path=prompt_path,
         )
         if (

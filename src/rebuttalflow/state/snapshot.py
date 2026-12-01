@@ -62,6 +62,19 @@ def artifacts(state: Projection) -> Iterator[tuple[str, str]]:
     for target, draft in state.drafts.items():
         yield f"drafts/{target}.tmpl.md", draft.template_text
         yield f"drafts/{target}.rendered.md", draft.rendered_text
+    yield (
+        "feedback/queue.json",
+        json.dumps(
+            [
+                a.model_dump(mode="json")
+                for a in state.comments.values()
+                if a.author == "Author" and a.status == "open"
+            ],
+            ensure_ascii=False,
+            indent=2,
+        )
+        + "\n",
+    )
     for name, records in (
         ("refs/index", state.refs),
         ("feedback/comments", state.comments),
@@ -83,6 +96,7 @@ def materialize(ws: Workspace, state: Projection) -> None:
         path = ws.root / name
         if path.resolve() != path:
             raise ValueError("Symlinked workspace artifact")
+        path.parent.mkdir(exist_ok=True)
         if not path.exists() or path.read_bytes() != text.encode():
             atomic_write(path, text)
     for tmp in ws.state.glob("*.tmp"):

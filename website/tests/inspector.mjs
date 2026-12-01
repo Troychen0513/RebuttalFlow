@@ -1,257 +1,58 @@
 import assert from "node:assert/strict";
-import { spawn, execFileSync } from "node:child_process";
-import { mkdtemp, writeFile, readFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { createInterface } from "node:readline";
+import {spawn,execFileSync} from "node:child_process";
+import {mkdtemp,readFile,mkdir,rm} from "node:fs/promises";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import {fileURLToPath,pathToFileURL} from "node:url";
+import {createInterface} from "node:readline";
 
-export async function verifyInspector(browser, shots) {
-  const root = await mkdtemp(join(tmpdir(), "rf-inspector-"));
-  const bin =
-    process.env.REBUTTAL_BIN ||
-    fileURLToPath(new URL("../../.venv/bin/rebuttal", import.meta.url));
-  const cli = (...args) =>
-    JSON.parse(
-      execFileSync(bin, ["--project-dir", root, "--json", ...args], {
-        encoding: "utf8",
-      }),
-    );
-  const file = async (name, data) => {
-    const path = join(root, name);
-    await writeFile(
-      path,
-      typeof data === "string" ? data : JSON.stringify(data),
-    );
-    return path;
-  };
-  const snap = cli(
-    "review",
-    "import-text",
-    await file(
-      "reviews.md",
-      "# R1\nDoes the result hold under disorder?\n# R3\nIs the gain stable across seeds?",
-    ),
-  );
-  const issues = ["R1", "R3"].map((r, i) => ({
-    id: r + "-Q",
-    review_id: r,
-    source_note_id: "local-" + r,
-    original_quote: i
-      ? "Is the gain stable across seeds?"
-      : "Does the result hold under disorder?",
-    summary: i ? "Seed stability" : "Ordering robustness",
-    concern: "Check the generality of the observed gain.",
-    type: "clarification",
-    route: "clarification",
-    response_strategy: "Compare held-out conditions",
-  }));
-  const ids = issues.map((i) => i.id);
-  const strategy = {
-    strategy_id: "S1",
-    issue_ids: ids,
-    strategy_type: "analysis",
-    cluster_id: "Scope",
-    rationale: "Compare ordered and shuffled inputs.",
-    expected_outcome: "Stable gain",
-  };
-  cli(
-    "plan",
-    "propose",
-    "--file",
-    await file("plan.json", {
-      snapshot_id: snap.snapshot_id,
-      issues,
-      strategies: [strategy],
-      clusters: [
-        {
-          cluster_id: "Scope",
-          title: "Robustness",
-          summary: "Shared concern",
-          issue_ids: ids,
-        },
-      ],
-    }),
-  );
-  const proc = spawn(bin, ["ui", "--project-dir", root, "--port", "0"], {
-    stdio: ["ignore", "pipe", "inherit"],
-  });
-  const closed = new Promise((resolve) => proc.once("exit", resolve));
-  const ctx = await browser.newContext({
-    viewport: { width: 1280, height: 820 },
-  });
-  try {
-    const lines = createInterface({ input: proc.stdout });
-    const [first] = await Promise.race([
-      new Promise((r) => lines.once("line", (l) => r([l]))),
-      closed.then(() => {
-        throw Error("Inspector exited before startup");
-      }),
-    ]);
-    const origin = first.match(/http:\/\/127\.0\.0\.1:\d+/)[0];
-    const page = await ctx.newPage();
-    const errors = [];
-    page.on("pageerror", (e) => errors.push(e.message));
-    await page.goto(origin);
-    await page.getByText("Ordering robustness", { exact: true }).waitFor();
-    async function confirm(button) {
-      await page.getByRole("button", { name: button, exact: true }).click();
-      await page.getByLabel("Author name").fill("offline-tester");
-      await page.getByLabel("Decision reason").fill("Reviewed synthetic case");
-      await page.getByRole("button", { name: "Confirm decision" }).click();
-      await page.getByText("Decision recorded.", { exact: true }).waitFor();
+export async function verifyInspector(browser,shots){
+  const root=await mkdtemp(join(tmpdir(),"rf-v03-"));
+  const bin=process.env.REBUTTAL_BIN||fileURLToPath(new URL("../../.venv/bin/rebuttal",import.meta.url));
+  const demo=fileURLToPath(new URL("../../examples/lightweight_workspace_demo/run.py",import.meta.url));
+  execFileSync(join(bin,"..","python"),[demo,"--output",root]);
+  const cli=(...args)=>execFileSync(bin,["--project-dir",root,...args],{encoding:"utf8"});
+  cli("share");
+  const proc=spawn(bin,["--project-dir",root,"ui","--port","0"],{stdio:["ignore","pipe","inherit"]});
+  const closed=new Promise(r=>proc.once("exit",r));
+  const ctx=await browser.newContext({viewport:{width:1280,height:820}});
+  try{
+    const lines=createInterface({input:proc.stdout});
+    const origin=await Promise.race([new Promise(r=>lines.once("line",l=>r(l.match(/http:\/\/127\.0\.0\.1:\d+/)[0]))),closed.then(()=>{throw Error("Inspector did not start")})]);
+    const page=await ctx.newPage(),errors=[];
+    page.on("pageerror",e=>errors.push(e.message));
+    await page.goto(origin);await page.getByRole("heading",{name:"Response to R1"}).waitFor();
+    assert.equal(await page.locator("#response table tbody tr").count(),2);
+    assert.match(await page.locator("#bindings span").getAttribute("title"),/retrieval.csv/);
+    await page.getByRole("button",{name:"R3",exact:true}).click();
+    await page.getByRole("heading",{name:"Response to R3"}).waitFor();
+    if(shots){await mkdir(shots,{recursive:true});await page.screenshot({path:join(shots,"v03-desk.png")})}
+    async function select(selector){
+      await page.locator(selector).first().evaluate(node=>{const r=document.createRange();r.selectNodeContents(node);getSelection().removeAllRanges();getSelection().addRange(r);document.dispatchEvent(new Event("selectionchange"))});
     }
-    await confirm("Confirm selected plan");
-    if (shots)
-      await page.screenshot({ path: join(shots, "inspector-board.png") });
-    const draft = async (r, s, v) => {
-      const i = cli("issue", "show", r + "-Q");
-      cli(
-        "draft",
-        "generate",
-        "--file",
-        await file("draft.json", {
-          block_id: r,
-          target_reviewer: r,
-          issue_ids: [i.id],
-          issue_versions: { [i.id]: i.version },
-          strategy_ids: [s],
-          text: v
-            ? "The shuffled condition is a counterexample."
-            : "We will compare both conditions.",
-        }),
-        "--expected-version",
-        String(v),
-        "--actor",
-        "agent:test",
-        "--reason",
-        "Revise response",
-      );
-    };
-    await draft("R1", "S1", 0);
-    await draft("R3", "S1", 0);
-    cli(
-      "claim",
-      "register",
-      "--file",
-      await file("claim.json", {
-        claim_id: "C001",
-        statement: "Generalizes",
-        paper_location: "Intro",
-        claim_type: "empirical",
-        confidence_status: "hypothesis",
-      }),
-      "--expected-version",
-      "0",
-      "--actor",
-      "agent:test",
-      "--reason",
-      "Classify",
-    );
-    cli(
-      "evidence",
-      "import",
-      "--file",
-      await file("result.csv", "condition,gain\nshuffled,-1\n"),
-      "--issue",
-      "R1-Q",
-      "--actor",
-      "agent:test",
-      "--claim-impacts",
-      await file("effects.json", { C001: "refutes" }),
-    );
-    cli(
-      "plan",
-      "propose",
-      "--file",
-      await file("pivot.json", {
-        strategies: [
-          {
-            ...strategy,
-            strategy_id: "S2",
-            supersedes_strategy_id: "S1",
-            strategy_type: "limitation",
-          },
-        ],
-      }),
-    );
-    cli(
-      "adapt",
-      "propose",
-      "--file",
-      await file("adapt.json", {
-        reevaluation_id: "A",
-        strategy_id: "S1",
-        strategy_version: 2,
-        trigger_evidence_ids: ["E001"],
-        claim_impacts: { C001: "refutes" },
-        proposed_strategy_id: "S2",
-        verdict: "needs_strategy_pivot",
-        rationale: "Limit claims to ordered inputs.",
-      }),
-      "--actor",
-      "agent:test",
-    );
-    await page.getByLabel("Refresh project").click();
-    await page
-      .getByRole("button", { name: "Impact & Evidence", exact: true })
-      .click();
-    await page.getByText("external_import", { exact: true }).waitFor();
-    await page
-      .getByRole("button", { name: "Impact preview", exact: true })
-      .click();
-    await page.getByText("R1 · R3", { exact: true }).waitFor();
-    await confirm("Confirm adaptation");
-    await page.getByText("S1 (superseded) → S2", { exact: true }).waitFor();
-    if (shots)
-      await page.screenshot({ path: join(shots, "inspector-impact.png") });
-    await draft("R1", "S2", 1);
-    await page.getByLabel("Refresh project").click();
-    await page
-      .getByRole("button", { name: "Review & Submit", exact: true })
-      .click();
-    await page.getByText("cross_reviewer_drift", { exact: true }).waitFor();
-    assert(
-      await page.getByRole("button", { name: "Export Markdown" }).isDisabled(),
-    );
-    await page.getByRole("button", { name: "Run audit" }).click();
-    await page
-      .getByText("Refresh this response after E001.", { exact: true })
-      .first()
-      .waitFor();
-    await page.setViewportSize({ width: 375, height: 812 });
-    assert(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth <= innerWidth,
-      ),
-    );
-    if (shots)
-      await page.screenshot({
-        path: join(shots, "inspector-drift-mobile.png"),
-      });
-    await draft("R3", "S2", 1);
-    await page.getByLabel("Refresh project").click();
-    await page.getByRole("button", { name: "Run audit" }).click();
-    await page.getByRole("button", { name: "Preview submission" }).click();
-    await page
-      .getByRole("heading", { name: "Local submission preview" })
-      .waitFor();
-    await page.getByRole("button", { name: "Export Markdown" }).click();
-    const msg = await page
-      .getByRole("status")
-      .filter({ hasText: "Exported to" })
-      .innerText();
-    assert.match(
-      await readFile(join(msg.replace("Exported to ", ""), "R3.md"), "utf8"),
-      /counterexample/,
-    );
-    assert.deepEqual(errors, []);
-    console.log(
-      "Persistent inspector: live Gate 1/2, cross-reviewer block, preview and reviewer exports verified.",
-    );
-  } finally {
-    await ctx.close();
-    proc.kill();
-    await closed;
-  }
+    await select("#response p");await page.getByLabel("Revision request").fill("Shorten this comparison.");
+    await page.getByRole("button",{name:"Queue feedback"}).click();
+    await page.getByText("Author: Shorten this comparison.").waitFor();
+    assert.equal(JSON.parse(await readFile(join(root,".rebuttal/feedback/queue.json"))).length,1);
+    assert.match(await page.locator(".live-number").first().getAttribute("title"),/retrieval.csv/);
+    await page.setViewportSize({width:375,height:812});
+    await page.evaluate(async()=>{getSelection().removeAllRanges();scrollTo(0,0);await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))});
+    const panels=await page.locator(".desk>section").evaluateAll(nodes=>nodes.map(n=>n.getBoundingClientRect().toJSON()));
+    assert(panels[0].bottom<=panels[1].top+1 && panels[1].bottom<=panels[2].top+1);
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    if(shots){await page.screenshot({path:join(shots,"v03-mobile.png")});await page.locator('section[aria-label="Feedback"]').scrollIntoViewIfNeeded();await page.screenshot({path:join(shots,"v03-mobile-feedback.png")})}
+    const network=[];
+    page.on("request",r=>{if(/^https?:/.test(r.url()))network.push(r.url())});
+    await page.goto(pathToFileURL(join(root,"review-pack.html")).href);
+    await select('section[data-target="R1"] article p');
+    await page.getByLabel("Comment",{exact:true}).fill("Check the matched settings.");
+    await page.getByRole("button",{name:"Add comment",exact:true}).click();
+    const download=page.waitForEvent("download");
+    await page.getByRole("button",{name:"Export comments JSON"}).click();
+    const file=join(root,"advisor-comments.json");await(await download).saveAs(file);
+    cli("feedback","import",file);
+    assert(JSON.parse(cli("feedback","list")).comments.some(c=>c.instruction==="Check the matched settings."&&c.target==="R1"));
+    assert.deepEqual(network,[]);assert.deepEqual(errors,[]);
+    console.log("v0.3 inspector: desktop/mobile, live table, selection queue and offline HTML annotation round trip passed.");
+  }finally{await ctx.close();proc.kill();await closed;await rm(root,{recursive:true,force:true})}
 }

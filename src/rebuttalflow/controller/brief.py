@@ -3,6 +3,7 @@ from typing import Literal
 
 from rebuttalflow.controller.battle_map import leverage
 from rebuttalflow.controller.project import Project
+from rebuttalflow.state.staleness import stale as stale_drafts
 
 
 def clip(s: str, size: int) -> str:
@@ -15,7 +16,10 @@ def brief(
 ) -> str | dict[str, str]:
     s, c = p.read(), p.config()
     reviewers = (
-        sorted(s.review.reviewers, key=lambda r: (-leverage(r), r.reviewer_id))
+        sorted(
+            s.review.reviewers,
+            key=lambda r: (-leverage(r, c.rating_scale), r.reviewer_id),
+        )
         if s.review
         else []
     )
@@ -44,9 +48,13 @@ def brief(
             f"{r.reviewer_id} {r.rating}/{r.confidence} {r.flip_leverage} {n}/{c.char_limit} ({c.char_limit - n:+} left) {clip(stance, 20)}"
         )
     stale = [
-        f"{k}:{','.join(v.stale_reasons)}"
-        for k, v in s.drafts.items()
-        if v.stale_reasons
+        f"{k}:{','.join(reasons)}" for k, reasons in stale_drafts(s.drafts).items()
+    ]
+    movements = [
+        f"{m.metric_id}.{k}:{v}->{m.scalars.get(k, 'missing')}"
+        for m in s.metrics.values()
+        for k, v in m.previous_scalars.items()
+        if v != m.scalars.get(k)
     ]
     comments = [a for a in s.comments.values() if a.status == "open"]
     threats = [
@@ -69,7 +77,9 @@ def brief(
         or "-",
         "Metrics": "; ".join(
             [
-                *stale,
+                *stale[:1],
+                *movements[:1],
+                *stale[1:],
                 *(f"{m.metric_id}:{m.claim_direction}" for m in s.metrics.values()),
             ]
         )
@@ -78,9 +88,11 @@ def brief(
         + ",".join(r.ref_id for r in s.refs.values() if not r.differentiation_note),
         "Feedback": f"{len(comments)} open {comments[0].instruction[:20] if comments else ''}; dealbreakers:{','.join(threats) or '-'}; next: "
         + ", ".join(
-            (["review drift"] if stale else [])
-            + (["address feedback"] if comments or threats else [])
-            + [i.id for i in pending[:3]]
+            (
+                (["review drift"] if stale else [])
+                + (["address feedback"] if comments or threats else [])
+                + [i.id for i in pending[:3]]
+            )[:3]
             or ["preflight"]
         ),
     }

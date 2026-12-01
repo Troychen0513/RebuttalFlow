@@ -20,6 +20,7 @@ from rebuttalflow.adapters.process import environment
     ],
 )
 def test_claude_proposal_contract(tmp_path, monkeypatch, overrides):
+    monkeypatch.setattr(claude_json, "require_sandbox", lambda: None)
     archive = tmp_path / "dispatch"
     archive.mkdir()
     monkeypatch.setattr(claude_json, "binary", lambda: Path("/trusted/claude"))

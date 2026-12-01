@@ -82,3 +82,74 @@ def test_stdio(native):
     assert len(replies) == 4 and len(TOOLS) == 10
     assert [x["name"] for x in replies[1]["result"]["tools"]] == list(TOOLS)
     assert not replies[2]["result"]["isError"] and "error" in replies[3]
+
+
+def test_partial_update_preserves_historical_quote_and_links(native):
+    native.upsert_issues(issues())
+    native.upsert_issues(
+        [{"id": "R1-W1", "status": "ready", "stance_note": "Measured."}]
+    )
+    issue = native.get_context("issue", "R1-W1")
+    assert (
+        issue.status == "ready"
+        and issue.original_quote == "Where is the ablation?"
+        and issue.overlap_group == "shared"
+    )
+    with pytest.raises(ValueError):
+        native.upsert_issues([{"id": "new", "status": "ready"}])
+
+
+def test_cross_reviewer_numbers_and_coverage(native):
+    native.upsert_issues(issues())
+    native.save_draft("R1", "Accuracy is 91%.", ["R1-W1"])
+    native.save_draft("R3", "Accuracy: 90%.", ["R3-W1"])
+    codes = {f["code"] for f in native.check_preflight()["findings"]}
+    assert {"uncovered", "inconsistent"} <= codes
+
+
+def test_installed_stdio_pipe_and_command_surface(tmp_path):
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    from typer.main import get_command
+    from typer.testing import CliRunner
+
+    from rebuttalflow.cli.main import app
+
+    visible = {
+        name for name, cmd in get_command(app).commands.items() if not cmd.hidden
+    }
+    assert visible == {
+        "init",
+        "setup",
+        "brief",
+        "map",
+        "metric",
+        "recon",
+        "check",
+        "export",
+        "ui",
+        "share",
+    }
+    runner = CliRunner()
+    assert runner.invoke(app, ["--project-dir", str(tmp_path), "init"]).exit_code == 0
+    binary = Path(sys.executable).parent / "rebuttal"
+    # A fresh Python process, real stdin/stdout, no providers or worker CLI.
+    result = subprocess.run(
+        [str(binary), "--project-dir", str(tmp_path), "mcp", "serve"],
+        input=json.dumps(
+            {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "tools/call",
+                "params": {"name": "rebuttal_brief", "arguments": {}},
+            }
+        )
+        + "\n",
+        text=True,
+        capture_output=True,
+        timeout=10,
+        check=True,
+    )
+    assert not json.loads(result.stdout)["result"]["isError"] and not result.stderr

@@ -52,6 +52,8 @@ def check(
     for k, d in s.drafts.items():
         if target and k != target:
             continue
+        if not d.rendered_text.strip():
+            flag(k, "missing_draft", "Response is empty.")
         result = squeeze(
             d,
             d.template_text,

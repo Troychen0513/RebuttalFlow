@@ -89,7 +89,19 @@ def probe(title: str, submitted: date | None, transport: Transport) -> dict[str,
                 published = entry.findtext(ATOM + "published", "")[:10]
                 meta = {
                     "canonical_title": name,
-                    "url": url,
+                    "url": next(
+                        (
+                            link.get("href")
+                            for link in entry.findall(ATOM + "link")
+                            if link.get("type") == "application/pdf"
+                            and link.get("href")
+                        ),
+                        url,
+                    ),
+                    "venue": entry.findtext(
+                        "{http://arxiv.org/schemas/atom}journal_ref"
+                    )
+                    or "arXiv",
                     "arxiv_id": arxiv_id,
                     "authors": [
                         e.text
@@ -142,7 +154,7 @@ def probe(title: str, submitted: date | None, transport: Transport) -> dict[str,
         except ValueError:
             failed = True
     repo = re.search(
-        r"https://github\.com/([\w.-]+/[\w.-]+)",
+        r"(?:our (?:implementation|repository)|(?:source )?code|implementation)\b[^.!?\n]{0,85}?https://github\.com/([\w.-]+/[\w.-]+)",
         meta.get("abstract") or "",
         re.IGNORECASE,
     )

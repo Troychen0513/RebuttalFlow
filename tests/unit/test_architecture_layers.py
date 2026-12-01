@@ -14,8 +14,6 @@ ALLOWED = {
     "state": {"state", "models"},
     "controller": {"controller", "state", "models"},
     "outer_loop": {"outer_loop", "controller", "models"},
-    "inner_loop": {"inner_loop", "controller", "models"},
-    "publisher": {"publisher", "controller", "models"},
     "adapters": {"adapters", "models"},
     "orchestrator": {
         "orchestrator",
@@ -23,7 +21,6 @@ ALLOWED = {
         "models",
         "adapters",
         "outer_loop",
-        "inner_loop",
     },
     "cli": {
         "cli",
@@ -32,10 +29,8 @@ ALLOWED = {
         "controller",
         "orchestrator",
         "outer_loop",
-        "inner_loop",
-        "publisher",
     },
-    "mcp": {"mcp", "controller", "orchestrator", "outer_loop", "inner_loop"},
+    "mcp": {"mcp", "controller", "orchestrator", "outer_loop"},
 }
 
 
@@ -62,7 +57,7 @@ def violations(source, package):
         for name in imports(node, package):
             parts = name.split(".")
             if parts[0] == "rebuttalflow":
-                if len(parts) < 2 or parts[1] not in ALLOWED[layer]:
+                if len(parts) < 2 or parts[1] not in ALLOWED.get(layer, set()):
                     yield f"line {node.lineno}: {layer} -> {name}"
             elif layer == "adapters" and parts[0] not in sys.stdlib_module_names:
                 yield f"line {node.lineno}: forbidden adapter dependency {name}"
@@ -111,36 +106,22 @@ def test_internal_modules_are_acyclic():
     tuple(graph.static_order())  # raises CycleError with the offending import chain
 
 
-def test_publisher_isolation_and_no_embedded_agent_entrypoint():
+def test_retired_services_and_llm_sdks_are_absent():
     assert (ROOT / "mcp/server.py").is_file()
-    assert not {"publisher", "state"} & ALLOWED["mcp"]
-    prohibited = {
-        "post_note",
-        "post_note_edit",
-        "post_invitation",
-        "post_group",
-    }
+    assert not list((ROOT / "publisher").glob("*.py"))
+    assert not list((ROOT / "inner_loop").rglob("*.py"))
     for path in ROOT.rglob("*.py"):
-        relative = path.relative_to(ROOT).as_posix()
-        package = ".".join(path.relative_to(ROOT.parent).parent.parts)
         for node in ast.walk(ast.parse(path.read_text())):
-            if relative.startswith("cli/") and relative != "cli/publish_cmd.py":
-                assert not any(
-                    n.startswith("rebuttalflow.publisher")
-                    for n in imports(node, package)
-                )
-            if isinstance(node, ast.Constant) and node.value in (
-                "OPENREVIEW_PUBLISHER_TOKEN",
-                "/notes/edits",
-                "POST",
-            ):
-                assert relative == "publisher/transport.py"
+            if isinstance(node, ast.Constant) and isinstance(node.value, str):
+                assert node.value not in {"OPENREVIEW_PUBLISHER_TOKEN", "/notes/edits"}
             if isinstance(node, ast.Attribute):
-                assert node.attr not in prohibited, (path, node.attr)
-                if node.attr == "login_user":
-                    assert relative == "outer_loop/ingestion/author.py"
-            if relative not in {"outer_loop/ingestion/author.py", "cli/review_cmd.py"}:
-                assert not any("ingestion.author" in n for n in imports(node, package))
+                assert node.attr not in {
+                    "post_note",
+                    "post_note_edit",
+                    "post_invitation",
+                    "post_group",
+                    "login_user",
+                }
             if isinstance(node, ast.Import | ast.ImportFrom):
                 names = (
                     [a.name for a in node.names]

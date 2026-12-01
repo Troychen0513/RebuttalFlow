@@ -1,5 +1,7 @@
 # 交互式工作台：网站与部署规范
 
+> 历史展示站（v0.1/v0.2）：下文旧版流程不属于 v0.3 运行契约。当前本机工作台请运行 `rebuttal ui`；旧版真实工作流桥接器已移除。
+
 > **目标目录：** `website/`（前端静态站 + 可选本地 Bridge `website/bridge/`）  
 > **设计对标：** n8n、LangGraph Studio、Trigger.dev、Temporal、Linear  
 > **当前设计：** 与论文框架图共用图标和配色的浅色交互工作台。公开站在浏览器内演练；只有本机 Bridge 提供只读同步和审批预演。

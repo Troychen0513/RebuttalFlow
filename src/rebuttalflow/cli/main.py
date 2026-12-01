@@ -1,23 +1,42 @@
 import json
 from datetime import date
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
 import typer
 from pydantic_core import to_jsonable_python
+from typer._click.core import Context
+from typer.core import TyperGroup
 
+from rebuttalflow.cli.inspector import run as serve_ui
 from rebuttalflow.cli.onboarding import Client
 from rebuttalflow.cli.onboarding import setup as install
-from rebuttalflow.controller.project import Project
+from rebuttalflow.controller.project import Project, StateError
 from rebuttalflow.mcp.server import serve
 from rebuttalflow.models.metric import Direction
 from rebuttalflow.models.workspace import PRESETS, Venue, WorkspaceConfig
+from rebuttalflow.orchestrator.blind import Agent, run_blind
 from rebuttalflow.orchestrator.native import WorkspaceTools
 from rebuttalflow.outer_loop.drafting.export import Format, export_replies
+from rebuttalflow.outer_loop.drafting.share_html import share as share_pack
 from rebuttalflow.outer_loop.ingestion.text import import_reviews
 from rebuttalflow.outer_loop.recon.store import recon as collect_refs
 
-app = typer.Typer(no_args_is_help=True, pretty_exceptions_enable=False)
+
+class CommandGroup(TyperGroup):
+    def invoke(self, ctx: Context) -> Any:
+        try:
+            return super().invoke(ctx)
+        except (OSError, ValueError, StateError) as exc:
+            typer.echo(str(exc), err=True)
+            raise typer.Exit(
+                exc.exit_code if isinstance(exc, StateError) else 2
+            ) from exc
+
+
+app = typer.Typer(
+    cls=CommandGroup, no_args_is_help=True, pretty_exceptions_enable=False
+)
 state = typer.Typer()
 app.add_typer(state, name="state", hidden=True)
 
@@ -117,19 +136,6 @@ app.add_typer(mcp, name="mcp", hidden=True)
 def mcp_serve(ctx: typer.Context) -> None:
     serve(ctx.obj)
 
-
-def pending() -> None:
-    """Reserved v0.3 interface."""
-    raise typer.BadParameter("Not implemented in this phase")
-
-
-for name in (
-    "ui",
-    "share",
-    "feedback",
-    "redteam",
-):
-    app.command(name=name, hidden=name in {"feedback", "redteam"})(pending)
 
 metric = typer.Typer(no_args_is_help=True)
 app.add_typer(metric, name="metric", help="Bind and refresh local experiment outputs.")
@@ -236,3 +242,63 @@ def recon_add(
     issue: Annotated[list[str] | None, typer.Option("--issue")] = None,
 ) -> None:
     emit(collect_refs(ctx.obj, [title], {title: issue or []}, False))
+
+
+@app.command("ui")
+def ui(ctx: typer.Context, port: int = 0, enable_agent_bridge: bool = False) -> None:
+    """Open the loopback review desk."""
+    serve_ui(ctx.obj, port, enable_agent_bridge)
+
+
+@app.command()
+def share(ctx: typer.Context, out: Path = Path("review-pack.html")) -> None:
+    """Export an offline advisor pack. See also: feedback, redteam."""
+    path = ctx.obj.workspace.project_dir / out
+    share_pack(ctx.obj, path)
+    typer.echo(str(path))
+
+
+feedback = typer.Typer(no_args_is_help=True)
+redteam = typer.Typer(no_args_is_help=True)
+app.add_typer(feedback, name="feedback", hidden=True)
+app.add_typer(redteam, name="redteam", hidden=True)
+
+
+@feedback.command("import")
+def import_feedback(ctx: typer.Context, file: Path) -> None:
+    data = json.loads(file.read_bytes())
+    emit(
+        WorkspaceTools(ctx.obj).manage_feedback(
+            "import", {"comments": data} if isinstance(data, list) else data
+        )
+    )
+
+
+@feedback.command("list")
+def feedback_list(ctx: typer.Context) -> None:
+    emit(WorkspaceTools(ctx.obj).manage_feedback())
+
+
+@feedback.command("resolve")
+def feedback_resolve(ctx: typer.Context, comment_id: str) -> None:
+    emit(WorkspaceTools(ctx.obj).manage_feedback("resolve", {"comment_id": comment_id}))
+
+
+@redteam.command("prepare")
+def prepare(ctx: typer.Context, persona: str = "ac", out: Path | None = None) -> None:
+    p: Project = ctx.obj
+    data = WorkspaceTools(p).manage_feedback("prepare_redteam", {"persona": persona})
+    dest = out or Path("redteam-" + persona.replace(":", "-") + ".json")
+    dest = p.workspace.project_dir / dest
+    if dest.resolve().is_relative_to(p.workspace.root):
+        raise ValueError("Choose a packet path outside .rebuttal")
+    with dest.open("x", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+    typer.echo(str(dest))
+
+
+@redteam.command("run")
+def redteam_run(
+    ctx: typer.Context, agent: Annotated[Agent, typer.Option()], persona: str = "ac"
+) -> None:
+    emit(run_blind(ctx.obj, persona, agent))

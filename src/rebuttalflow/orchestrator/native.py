@@ -2,12 +2,15 @@ from typing import Any, Literal
 
 from rebuttalflow.controller.battle_map import battle_map, upsert
 from rebuttalflow.controller.brief import brief
+from rebuttalflow.controller.feedback import manage
 from rebuttalflow.controller.metrics import refresh, save
 from rebuttalflow.controller.project import Project
-from rebuttalflow.models.issue import Issue
+from rebuttalflow.controller.redteam import packet
+from rebuttalflow.models.issue import IssueInput
 from rebuttalflow.models.metric import Direction, Value
 from rebuttalflow.models.response import LockedSpan
 from rebuttalflow.outer_loop.drafting.render import render
+from rebuttalflow.outer_loop.drafting.share_html import review_key, visible_text
 from rebuttalflow.outer_loop.linters import check
 from rebuttalflow.outer_loop.recon.store import recon
 
@@ -48,14 +51,14 @@ class WorkspaceTools:
             raise ValueError(f"Unknown {kind}: {id}")
         return group[id]
 
-    def upsert_issues(self, issues: list[Issue]) -> dict[str, float]:
+    def upsert_issues(self, issues: list[IssueInput]) -> dict[str, float]:
         """Upsert verbatim concerns and recompute ROI for affected groups."""
         self.writable()
-        return upsert(self.project, [Issue.model_validate(i) for i in issues])
+        return upsert(self.project, [IssueInput.model_validate(i) for i in issues])
 
     def get_battle_map(self) -> dict[str, list[dict[str, Any]]]:
         """Group concerns into four ROI-ranked views."""
-        return battle_map(self.project.read())
+        return battle_map(self.project.read(), self.project.config().rating_scale)
 
     def recon_references(
         self,
@@ -114,4 +117,15 @@ class WorkspaceTools:
         self, action: str = "list", data: dict[str, Any] | None = None
     ) -> Any:
         """List or resolve feedback; prepare and record blinded critiques."""
-        raise ValueError("Feedback is scheduled for P5")
+        data = data or {}
+        if action == "prepare_redteam":
+            return packet(self.project, str(data.get("persona", "ac")))
+        if action != "list":
+            self.writable()
+        if (
+            action == "import"
+            and "workspace" in data
+            and data["workspace"] != review_key(self.project)
+        ):
+            raise ValueError("Comments belong to another workspace")
+        return manage(self.project, action, data, visible_text)

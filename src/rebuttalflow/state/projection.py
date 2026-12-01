@@ -10,7 +10,7 @@ from rebuttalflow.models.recon import ReferenceRecon
 from rebuttalflow.models.response import ResponseDraft
 from rebuttalflow.models.review import ReviewSnapshot
 from rebuttalflow.models.workspace import Key, Record
-from rebuttalflow.state.machines import validate_issue
+from rebuttalflow.state.machines import validate_issue, validate_review
 
 
 class Changes(Record):
@@ -44,6 +44,7 @@ class Projection(Changes):
         if d.review is not None:
             if self.event_count:
                 raise ValueError("Review snapshot is immutable")
+            validate_review(d.review)
             self.review = d.review
         for key, item in d.issues.items():
             validate_issue(item, self.issues.get(key), self.review)

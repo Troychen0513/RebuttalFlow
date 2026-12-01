@@ -223,6 +223,7 @@ def save(
     template: str,
     issues: list[str] | None,
     spans: list[LockedSpan] | None,
+    expected_version: int | None = None,
 ) -> ResponseDraft:
     cfg = p.config()
 
@@ -232,6 +233,10 @@ def save(
         ):
             raise ValueError("Unknown draft target")
         old = s.drafts.get(target)
+        if expected_version is not None and (
+            not old or old.version != expected_version
+        ):
+            raise ValueError("Draft changed; request a fresh suggestion")
         links = issues if issues is not None else old.issue_ids if old else []
         if any(
             k not in s.issues or target not in {"common", s.issues[k].reviewer_id}

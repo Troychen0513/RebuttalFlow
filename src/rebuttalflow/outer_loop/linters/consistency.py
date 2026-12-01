@@ -14,13 +14,24 @@ def conflicts(s: Projection) -> list[tuple[str, str]]:
             None
         }
         for name, n, unit in re.findall(
-            r"\b([A-Za-z][\w.-]*)\s*(?:=|:)\s*(-?\d+(?:\.\d+)?)\s*(%?)", d.rendered_text
+            r"\b([A-Za-z][\w.-]*)\s*(?:=|:|\bis\b|\bwas\b)\s*([+-]?\d+(?:\.\d+)?)\s*(%?)",
+            d.rendered_text,
+            re.IGNORECASE,
         ):
-            for g in groups or {"global"}:
+            # Explicit metric labels must also agree between independent groups.
+            for g in (groups or {"global"}) | {"workspace"}:
                 values[str(g), name.lower() + unit][k].add(Decimal(n))
     return [
         (target, f"{label} conflicts across {', '.join(sorted(by_target))} ({group})")
         for (group, label), by_target in values.items()
-        if len(by_target) > 1 and len({frozenset(v) for v in by_target.values()}) > 1
+        if (
+            group != "workspace"
+            or not any(
+                g != "workspace" and label == other and set(m) == set(by_target)
+                for (g, other), m in values.items()
+            )
+        )
+        and len(by_target) > 1
+        and len({frozenset(v) for v in by_target.values()}) > 1
         for target in by_target
     ]

@@ -40,3 +40,50 @@ def test_squeeze_and_export(project, tmp_path):
     assert (out / "summary.json").is_file()
     with pytest.raises(ValueError):
         export_replies(project, project.workspace.root / "drafts", "openreview")
+
+
+def test_bound_table_tex_export(project, tmp_path):
+    t = WorkspaceTools(project)
+    (tmp_path / "m.json").write_text('{"gain":1.25}')
+    t.bind_metric("M", "m.json", [])
+    t.save_draft("common", "Summary: 90%.\n\n{{table:M}}")
+    out = tmp_path / "tex"
+    export_replies(project, out, "one-page-tex")
+    result = (out / "rebuttal.tex").read_text()
+    assert r"\begin{tabular}" in result and r"90\%" in result and "1.25" in result
+
+
+def test_forbidden_terms_warnings_and_neutral_links(project):
+    import yaml
+
+    cfg = project.config()
+    cfg.forbidden_terms = ["Example Lab"]
+    (project.workspace.root / "config.yaml").write_text(
+        yaml.safe_dump(cfg.model_dump(mode="json"))
+    )
+    t = WorkspaceTools(project)
+    t.save_draft("common", "Example Lab: author@example.org. Our previous work [1].")
+    assert {f["code"] for f in t.check_preflight()["findings"]} == {
+        "forbidden_term",
+        "email",
+        "self_reference",
+    }
+    t.save_draft(
+        "common", "We thank the reviewer. https://anonymous.4open.science/r/foo"
+    )
+    assert t.check_preflight()["passed"]
+
+
+def test_no_export_of_empty_or_unsynced_draft(project, tmp_path):
+    t = WorkspaceTools(project)
+    t.save_draft("common", "  ")
+    assert not t.check_preflight()["passed"]
+    source = tmp_path / "x.json"
+    source.write_text('{"gain":2}')
+    t.bind_metric("M", "x.json", [])
+    t.save_draft("common", "Gain: {{metric:M.gain}}")
+    source.write_text('{"gain":3}')
+    assert not t.check_preflight()["passed"]
+    with pytest.raises(ValueError, match="unsynced_metric"):
+        export_replies(project, tmp_path / "out", "openreview")
+    assert not (tmp_path / "out").exists()

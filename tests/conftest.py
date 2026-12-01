@@ -7,6 +7,14 @@ from rebuttalflow.controller.project import Project
 
 @pytest.fixture(autouse=True)
 def offline(monkeypatch):
+    resolve = socket.getaddrinfo
+
+    def local_dns(host, *args, **kwargs):
+        if host not in {"127.0.0.1", "::1", "localhost", None}:
+            pytest.fail("External DNS forbidden in tests")
+        return resolve(host, *args, **kwargs)
+
+    monkeypatch.setattr(socket, "getaddrinfo", local_dns)
     original = socket.socket.connect
 
     def connect(sock, address):

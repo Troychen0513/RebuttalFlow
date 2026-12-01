@@ -2,7 +2,6 @@
 
 import json
 import os
-import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
@@ -55,23 +54,6 @@ def sandbox(exe: Path, cwd: Path) -> list[str]:
     return [SANDBOX, "-p", policy, str(exe)]
 
 
-def preflight() -> None:
-    require_sandbox()
-    credential()
-    with TemporaryDirectory(prefix="rebuttal-claude-") as tmp:
-        cwd = Path(tmp).resolve()
-        probe = subprocess.run(
-            [*sandbox(binary(), cwd), "--version"],
-            cwd=cwd,
-            env={"HOME": str(cwd), "TMPDIR": str(cwd), "PATH": os.defpath},
-            capture_output=True,
-            timeout=15,
-            check=False,
-        )
-    if probe.returncode or b"Claude Code" not in probe.stdout:
-        raise ValueError("Claude Code could not start inside the proposal sandbox")
-
-
 def request(
     role: str,
     instruction: str,
@@ -80,8 +62,9 @@ def request(
     archive: Path,
     timeout: float,
     *,
-    fictional: bool = True,
+    fictional: bool = False,
 ) -> str:
+    require_sandbox()
     auth = credential()
     exe = binary()
     prompt_path = archive / "prompt.txt"

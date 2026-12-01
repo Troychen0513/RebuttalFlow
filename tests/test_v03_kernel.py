@@ -64,3 +64,76 @@ def test_concurrent_init_and_log_corruption(tmp_path):
     with pytest.raises(StateError, match="Incomplete"):
         p.rebuild()
     assert p.workspace.log.read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    "failure",
+    ["absent", "empty", "malformed", "sequence", "duplicate", "field", "repeat_review"],
+)
+def test_replay_fails_closed(project, failure):
+    import json
+
+    log = project.workspace.log
+    line = log.read_bytes()
+    record = json.loads(line)
+    if failure == "absent":
+        log.unlink()
+    elif failure == "empty":
+        log.write_bytes(b"")
+    elif failure == "malformed":
+        log.write_bytes(b"null\n")
+    elif failure == "duplicate":
+        log.write_bytes(line + line)
+    elif failure == "field":
+        del record["schema_version"]
+        log.write_text(json.dumps(record) + "\n")
+    elif failure == "sequence":
+        record["sequence"] = 9
+        log.write_text(json.dumps(record) + "\n")
+    else:
+        record.update(
+            event_id="second",
+            sequence=2,
+            action="replace_reviews",
+            changes={
+                "review": {
+                    "source": "fake",
+                    "fetched_at": record["at"],
+                    "reviewers": [],
+                }
+            },
+        )
+        log.write_bytes(line + (json.dumps(record) + "\n").encode())
+    before = log.read_bytes() if log.exists() else None
+    with pytest.raises(StateError):
+        project.rebuild()
+    assert (log.read_bytes() if log.exists() else None) == before
+
+
+def test_invalid_yaml_diagnostic_and_paths(project, tmp_path):
+    path = project.workspace.root / "config.yaml"
+    path.write_text("empty: [\n")
+    with pytest.raises(StateError) as err:
+        project.read()
+    assert err.value.diagnostic()["code"] == "invalid_yaml"
+    path.write_text(
+        "schema_version: '2.0'\nproject_name: demo\nsecret: do_not_print_it\n"
+    )
+    with pytest.raises(StateError) as err:
+        project.read()
+    assert err.value.code == "invalid_schema" and "do_not_print_it" not in str(
+        err.value
+    )
+    with pytest.raises(ValueError):
+        project.source(str(path))
+
+
+def test_symlink_projection_not_followed(project, tmp_path):
+    path = project.workspace.state / "snapshot.json"
+    other = tmp_path / "do_not_touch"
+    other.write_text("sentinel")
+    path.unlink()
+    path.symlink_to(other)
+    with pytest.raises(ValueError, match="Symlink"):
+        project.rebuild()
+    assert other.read_text() == "sentinel"

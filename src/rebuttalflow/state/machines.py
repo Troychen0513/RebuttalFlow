@@ -1,3 +1,5 @@
+import hashlib
+
 from rebuttalflow.models.issue import Issue
 from rebuttalflow.models.review import ReviewSnapshot
 
@@ -16,3 +18,12 @@ def validate_issue(
         issue.original_quote,
     ):
         raise ValueError("Cannot alter the original quote or reviewer")
+
+
+def validate_review(review: ReviewSnapshot) -> None:
+    keys = [r.reviewer_id.casefold() for r in review.reviewers]
+    if "common" in keys or len(keys) != len(set(keys)):
+        raise ValueError("Duplicate or reserved reviewer ID")
+    for r in review.reviewers:
+        if hashlib.sha256(r.raw_text.encode()).hexdigest() != r.note_hash:
+            raise ValueError("Reviewer text does not match its note hash")

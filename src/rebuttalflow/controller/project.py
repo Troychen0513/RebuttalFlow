@@ -1,10 +1,13 @@
+import errno
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from uuid import uuid4
 
 from rebuttalflow.models.review import ReviewSnapshot
 from rebuttalflow.models.workspace import WorkspaceConfig
+from rebuttalflow.state.atomic_io import sync_directory
 from rebuttalflow.state.errors import StateError
 from rebuttalflow.state.event_log import append_event, create_log
 from rebuttalflow.state.locking import locked
@@ -58,10 +61,26 @@ class Project:
             cfg = cfg.model_copy(
                 update={"frozen_pdf_path": str(path.relative_to(ws.project_dir))}
             )
-        ws.scaffold(cfg)
-        with locked(ws.state / ".lock", self.lock_timeout):
-            create_log(ws.log)
-            self._commit(Projection(), "init", Changes(review=review))
+        # Publish the whole initialized workspace, never a half-written config or log.
+        with TemporaryDirectory(dir=ws.project_dir, prefix=".rf-init-") as tmp:
+            staged = Project(Path(tmp))
+            staging = staged.workspace
+            staging.scaffold(cfg)
+            with locked(staging.state / ".lock", self.lock_timeout):
+                create_log(staging.log)
+                staged._commit(Projection(), "init", Changes(review=review))
+            try:
+                staging.root.rename(ws.root)
+            except OSError as exc:
+                if exc.errno not in (errno.EEXIST, errno.ENOTEMPTY):
+                    raise
+                raise StateError(
+                    "already_initialized",
+                    str(ws.root),
+                    "Workspace already exists",
+                    "init never overwrites it.",
+                ) from exc
+            sync_directory(ws.project_dir)
 
     def _commit(self, state: Projection, action: str, changes: Changes) -> None:
         event = StateEvent(

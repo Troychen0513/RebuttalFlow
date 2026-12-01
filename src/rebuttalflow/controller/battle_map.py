@@ -2,7 +2,7 @@ from collections import defaultdict
 from typing import Any
 
 from rebuttalflow.controller.project import Changes, Project, Projection
-from rebuttalflow.models.issue import Issue
+from rebuttalflow.models.issue import Issue, IssueInput
 from rebuttalflow.models.review import ReviewerProfile
 
 EFFORT = {
@@ -15,17 +15,17 @@ EFFORT = {
 SEVERITY = {"must_win": 2.0, "high": 1.5, "normal": 1.0, "low": 0.6}
 
 
-def leverage(r: ReviewerProfile) -> float:
+def leverage(r: ReviewerProfile, scale: int = 10) -> float:
     if r.flip_leverage == "high":
         return 1.5
     if r.flip_leverage == "low":
         return 0.6
-    if r.rating is not None and r.rating <= 4 and (r.confidence or 0) >= 4:
+    if r.rating is not None and r.rating <= scale * 0.4 and (r.confidence or 0) >= 4:
         return 1.2
     return 1.0
 
 
-def groups(s: Projection) -> list[dict[str, Any]]:
+def groups(s: Projection, scale: int = 10) -> list[dict[str, Any]]:
     profiles = {r.reviewer_id: r for r in s.review.reviewers} if s.review else {}
     buckets: dict[tuple[str, str, bool], list[Issue]] = defaultdict(list)
     for i in s.issues.values():
@@ -37,7 +37,7 @@ def groups(s: Projection) -> list[dict[str, Any]]:
         reviewers = sorted({i.reviewer_id for i in items})
         score = (
             sum(
-                leverage(profiles[r])
+                leverage(profiles[r], scale)
                 * max(SEVERITY[i.priority] for i in items if i.reviewer_id == r)
                 for r in reviewers
             )
@@ -51,6 +51,8 @@ def groups(s: Projection) -> list[dict[str, Any]]:
                 "reviewers": reviewers,
                 "issues": sorted(i.id for i in items),
                 "deferred": deferred,
+                "shared_or_borderline": len(reviewers) >= 2
+                or any(profiles[r].flip_leverage == "high" for r in reviewers),
                 "pdf_anchors": sorted({i.pdf_anchor for i in items if i.pdf_anchor}),
                 "ref_ids": sorted({ref for i in items for ref in i.ref_ids}),
                 "task_brief": "; ".join(dict.fromkeys(i.summary for i in items))
@@ -61,15 +63,18 @@ def groups(s: Projection) -> list[dict[str, Any]]:
     return sorted(rows, key=lambda r: (-r["roi_score"], r["group"], r["action_type"]))
 
 
-def battle_map(s: Projection) -> dict[str, list[dict[str, Any]]]:
+def battle_map(s: Projection, scale: int = 10) -> dict[str, list[dict[str, Any]]]:
     result: dict[str, list[dict[str, Any]]] = {
         k: [] for k in ("pdf_refute", "experiments", "citation_clarify", "boundaries")
     }
-    for row in groups(s):
+    for row in groups(s, scale):
         action = row["action_type"]
         bucket = (
             "boundaries"
-            if row["deferred"] or action == "limitation"
+            if row["deferred"]
+            or action == "limitation"
+            or action == "experiment"
+            and not row["shared_or_borderline"]
             else {"pdf_refute": "pdf_refute", "experiment": "experiments"}.get(
                 action, "citation_clarify"
             )
@@ -78,17 +83,31 @@ def battle_map(s: Projection) -> dict[str, list[dict[str, Any]]]:
     return result
 
 
-def upsert(project: Project, issues: list[Issue]) -> dict[str, float]:
+def upsert(project: Project, issues: list[IssueInput]) -> dict[str, float]:
     def update(s: Projection) -> Changes:
         if not s.review:
             raise ValueError("Import reviews at init first")
         if len({i.id for i in issues}) != len(issues):
             raise ValueError("Duplicate issue ID")
+        merged = dict(s.issues)
         known = {r.reviewer_id for r in s.review.reviewers}
-        if any(i.reviewer_id not in known for i in issues):
-            raise ValueError("Unknown reviewer")
-        merged = {**s.issues, **{i.id: i for i in issues}}
-        ranked = groups(s.model_copy(update={"issues": merged}))
+        for input_issue in issues:
+            old = merged.get(input_issue.id)
+            fields = input_issue.model_dump(exclude_unset=True)
+            issue = Issue.model_validate(
+                {**(old.model_dump() if old else {}), **fields}
+            )
+            if issue.reviewer_id not in known:
+                raise ValueError("Unknown reviewer")
+            if (
+                set(issue.metric_ids) - s.metrics.keys()
+                or set(issue.ref_ids) - s.refs.keys()
+            ):
+                raise ValueError("Unknown metric or reference")
+            merged[issue.id] = issue
+        ranked = groups(
+            s.model_copy(update={"issues": merged}), project.config().rating_scale
+        )
         scores = {key: r["roi_score"] for r in ranked for key in r["issues"]}
         changed = {
             k: v.model_copy(update={"roi_score": scores[k]}) for k, v in merged.items()
