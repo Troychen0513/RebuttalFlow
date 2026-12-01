@@ -24,37 +24,43 @@ def recon(
     owners = {r.reviewer_id for r in state.review.reviewers} if state.review else set()
     if any(set(ids) - state.issues.keys() - owners for ids in links.values()):
         raise ValueError("Unknown issue or reviewer link")
-    targets = {t: set(links.get(t, [])) for t in titles or []}
+    requested = [(title, links.get(title, [])) for title in titles or []]
     if titles is None:
         for r in state.review.reviewers if state.review else ():
-            for t in candidates(r.raw_text):
-                targets.setdefault(t, set()).add(r.reviewer_id)
-        for ref in state.refs.values():
-            targets.setdefault(ref.query_title, set()).update(ref.mentioned_by)
-    cached = {r.query_title.casefold(): r for r in state.refs.values()}
+            requested.extend(
+                (title, [r.reviewer_id]) for title in candidates(r.raw_text)
+            )
+        requested.extend(
+            (ref.query_title, ref.mentioned_by) for ref in state.refs.values()
+        )
+    targets: dict[str, tuple[str, set[str]]] = {}
+    for title, mentioned_by in requested:
+        key = _title_key(title)
+        if not key or len(title) > 300:
+            raise ValueError("Invalid reference title")
+        targets.setdefault(key, (title.strip(), set()))[1].update(mentioned_by)
+    cached = {_title_key(r.query_title): r for r in state.refs.values()}
     date_used = submitted or p.config().submission_date
     fetched: dict[str, dict[str, Any]] = {}
-    for t in targets:
-        if not t.strip() or len(t) > 300:
-            raise ValueError("Invalid reference title")
-        old = cached.get(t.casefold())
+    for key, (title, _) in targets.items():
+        old = cached.get(key)
         if online and (not old or old.fetch_status != "fetched"):
-            fetched[t] = probe(t, date_used, transport or http)
+            fetched[key] = probe(title, date_used, transport or http)
     ids: list[str] = []
 
     def merge(s: Projection) -> Changes:
         delta = Changes()
-        index = {r.query_title.casefold(): r for r in s.refs.values()}
+        index = {_title_key(r.query_title): r for r in s.refs.values()}
         n = max(
             [int(k[4:]) for k in s.refs if k.startswith("REF-") and k[4:].isdigit()]
             or [0]
         )
-        for t, owners in targets.items():
-            old = index.get(t.casefold())
+        for name, (title, owners) in targets.items():
+            old = index.get(name)
             if not old:
                 n += 1
-                old = ReferenceRecon(ref_id=f"REF-{n:02}", query_title=t)
-            data = fetched.get(t, {}) if old.fetch_status != "fetched" else {}
+                old = ReferenceRecon(ref_id=f"REF-{n:02}", query_title=title)
+            data = fetched.get(name, {}) if old.fetch_status != "fetched" else {}
             ref = ReferenceRecon.model_validate(
                 {
                     **old.model_dump(),
@@ -67,7 +73,6 @@ def recon(
                     ref.first_public_date, date_used
                 )
             ids.append(ref.ref_id)
-            index[t.casefold()] = ref
             if ref != s.refs.get(ref.ref_id):
                 delta.refs[ref.ref_id] = ref
             for key in owners & s.issues.keys():
@@ -80,3 +85,7 @@ def recon(
 
     result = p.transact("recon_references", merge)
     return [result.refs[k] for k in ids]
+
+
+def _title_key(title: str) -> str:
+    return " ".join(title.casefold().split())
