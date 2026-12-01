@@ -1,0 +1,133 @@
+from datetime import UTC, datetime
+from typing import Literal
+
+from rebuttalflow.controller.battle_map import leverage
+from rebuttalflow.controller.project import Project
+from rebuttalflow.state.staleness import stale as stale_drafts
+
+# UTF-8 payload budgets, not tokenizer counts. Keep room for all six headings.
+SECTION_BYTES = {
+    "Project": 200,
+    "Reviewers": 850,
+    "Open": 430,
+    "Metrics": 420,
+    "Recon": 180,
+    "Feedback": 320,
+}
+
+
+def clip(s: str, size: int) -> str:
+    raw = s.encode()
+    return s if len(raw) <= size else raw[: size - 3].decode(errors="ignore") + "..."
+
+
+def brief(
+    p: Project, reviewer: str | None, fmt: Literal["markdown", "json"]
+) -> str | dict[str, str]:
+    s, c = p.read(), p.config()
+    reviewers = (
+        sorted(
+            s.review.reviewers,
+            key=lambda r: (-leverage(r, c.rating_scale), r.reviewer_id),
+        )
+        if s.review
+        else []
+    )
+    if reviewer and reviewer not in {r.reviewer_id for r in reviewers}:
+        raise ValueError("Unknown reviewer")
+    issues = sorted(
+        (i for i in s.issues.values() if not reviewer or i.reviewer_id == reviewer),
+        key=lambda i: (-i.roi_score, i.id),
+    )
+    pending = [i for i in issues if i.status not in {"deferred", "ready"}]
+    common = s.drafts.get("common")
+    common_count = common.char_count if common else 0
+    overview = [
+        f"common {common_count}/{c.common_char_limit} ({c.common_char_limit - common_count:+} left)"
+    ]
+    reviewer_rows = []
+    for r in reviewers:
+        if reviewer and r.reviewer_id != reviewer:
+            continue
+        d = s.drafts.get(r.reviewer_id)
+        n = d.char_count if d else 0
+        stance = next(
+            (
+                i.stance_note
+                for i in reversed(list(s.issues.values()))
+                if i.reviewer_id == r.reviewer_id and i.stance_note
+            ),
+            "-",
+        )
+        reviewer_rows.append(
+            (
+                f"{r.reviewer_id} {r.rating}/{r.confidence} {r.flip_leverage} {n}/{c.char_limit} ({c.char_limit - n:+} left)",
+                stance,
+            )
+        )
+    # Reserve every reviewer's budget first, then divide spare space between stances.
+    fixed = len(overview[0].encode()) + sum(
+        len(row.encode()) + 3 for row, _ in reviewer_rows
+    )
+    per_stance = min(
+        120, (SECTION_BYTES["Reviewers"] - fixed) // max(1, len(reviewer_rows))
+    )
+    overview.extend(
+        row + (" " + clip(stance, per_stance) if per_stance >= 4 else "")
+        for row, stance in reviewer_rows
+    )
+    stale = [
+        f"{k}:{','.join(reasons)}" for k, reasons in stale_drafts(s.drafts).items()
+    ]
+    movements = [
+        f"{m.metric_id}.{k}:{v}->{m.scalars.get(k, 'missing')}"
+        for m in s.metrics.values()
+        for k, v in m.previous_scalars.items()
+        if v != m.scalars.get(k)
+    ]
+    comments = [a for a in s.comments.values() if a.status == "open"]
+    threats = [
+        f.target
+        for f in s.redteam.values()
+        if not f.resolved and f.severity == "dealbreaker"
+    ]
+    left = (
+        (c.deadline.replace(tzinfo=c.deadline.tzinfo or UTC) - datetime.now(UTC)).days
+        if c.deadline
+        else None
+    )
+    summaries = {
+        "Project": f"{c.venue} PDF:{c.frozen_pdf_path or '-'} due:{c.deadline or '-'} ({left if left is not None else '-'}d) ready:{sum(i.status == 'ready' for i in issues)}/{len(issues)}",
+        "Reviewers": "; ".join(overview) or "-",
+        "Open": "; ".join(
+            f"{i.id} {i.roi_score:g} {i.action_type} {i.overlap_group or '-'}"
+            for i in pending
+        )
+        or "-",
+        "Metrics": "; ".join(
+            [
+                *stale[:1],
+                *movements[:1],
+                *stale[1:],
+                *(f"{m.metric_id}:{m.claim_direction}" for m in s.metrics.values()),
+            ]
+        )
+        or "-",
+        "Recon": f"{sum(r.fetch_status == 'fetched' for r in s.refs.values())}/{len(s.refs)} fetched; compare: "
+        + ",".join(r.ref_id for r in s.refs.values() if not r.differentiation_note),
+        "Feedback": f"{len(comments)} open {comments[0].instruction[:20] if comments else ''}; dealbreakers:{','.join(threats) or '-'}; next: "
+        + ", ".join(
+            (
+                (["review drift"] if stale else [])
+                + (["address feedback"] if comments or threats else [])
+                + [i.id for i in pending[:3]]
+            )[:3]
+            or ["preflight"]
+        ),
+    }
+    compact = {k: clip(v, SECTION_BYTES[k]) for k, v in summaries.items()}
+    return (
+        compact
+        if fmt == "json"
+        else "\n".join(f"**{k}**: {v}" for k, v in compact.items())
+    )

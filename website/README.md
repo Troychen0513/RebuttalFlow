@@ -1,5 +1,7 @@
 # RebuttalFlow showcase
 
+> 历史展示站（v0.1/v0.2）：下文旧版流程不属于 v0.3 运行契约。当前本机工作台请运行 `rebuttal ui`；旧版真实工作流桥接器已移除。
+
 A bilingual (English / 中文) research project page, interactive Studio and public evidence audit.
 The root introduces the framework, its three stages, file-first workspace, quickstart and citation.
 The R1-Q01 revision trace belongs in the [Studio](https://zhoujun-ye.github.io/RebuttalFlow/#studio),

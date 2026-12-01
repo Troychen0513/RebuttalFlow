@@ -1,0 +1,79 @@
+import json
+import re
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from typing import Literal
+
+from rebuttalflow.controller.project import Project
+from rebuttalflow.outer_loop.linters import check
+
+Format = Literal["openreview", "one-page-tex"]
+
+
+def tex(text: str) -> str:
+    special = {
+        "\\": r"\textbackslash{}",
+        "~": r"\textasciitilde{}",
+        "^": r"\textasciicircum{}",
+    }
+    return re.sub(r"[\\~^%&#_{}$]", lambda m: special.get(m[0], "\\" + m[0]), text)
+
+
+def export_replies(p: Project, out: Path, fmt: Format) -> dict[str, int]:
+    s = p.read()
+    report = check(p, state=s)
+    if not report["passed"]:
+        raise ValueError(
+            "Preflight failed: " + json.dumps(report["findings"], ensure_ascii=False)
+        )
+    out = out.absolute()
+    if out.resolve() != out or out.exists() or out.is_relative_to(p.workspace.root):
+        raise ValueError("Choose a new export directory outside .rebuttal")
+    counts = {k: d.char_count for k, d in s.drafts.items()}
+    with TemporaryDirectory(dir=out.parent) as tmp:
+        dest = Path(tmp) / "export"
+        dest.mkdir()
+        if fmt == "openreview":
+            for key, d in s.drafts.items():
+                (dest / (key + ".md")).write_text(d.rendered_text, encoding="utf-8")
+        else:
+            body = [
+                r"\documentclass[10pt]{article}",
+                r"\usepackage[margin=1in]{geometry}",
+                r"\begin{document}",
+            ]
+            for k, d in s.drafts.items():
+                body.append(r"\paragraph{" + tex(k) + "}")
+                # Replace bound tables with tabular blocks, escaping all author data.
+                remaining = d.rendered_text
+                for line in remaining.split("\n\n"):
+                    for m in s.metrics.values():
+                        if m.markdown_table in line:
+                            before, after = line.split(m.markdown_table, 1)
+                            body.extend(
+                                [
+                                    tex(before),
+                                    r"\begin{tabular}{" + ("l" * len(m.columns)) + "}",
+                                    " & ".join(tex(c) for c in m.columns) + r" \\",
+                                    r"\hline",
+                                    *(
+                                        " & ".join(tex(str(row[c])) for c in m.columns)
+                                        + r" \\"
+                                        for row in m.rows
+                                    ),
+                                    r"\end{tabular}",
+                                    tex(after),
+                                ]
+                            )
+                            break
+                    else:
+                        body.append(tex(line))
+                    body.append("")
+            (dest / "rebuttal.tex").write_text(
+                "\n".join([*body, r"\end{document}", ""]), encoding="utf-8"
+            )
+        (dest / "summary.json").write_text(
+            json.dumps(counts, indent=2) + "\n", encoding="utf-8"
+        )
+        dest.rename(out)
+    return counts

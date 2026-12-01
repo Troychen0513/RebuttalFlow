@@ -7,17 +7,17 @@ within the same self-supervised category. `Planaria-1` through `Planaria-3`
 refer to the three slash-separated entries in their published order. The exercise
 does not rerun the experiments, evaluate baseline fairness, or resolve the reviews.
 
-With RebuttalFlow installed, run from the repository root:
+For the v0.3 preflight, use a fresh directory and the local excerpts:
 
 ```sh
-CASE=examples/public_evidence_audit
-rebuttal draft evidence-audit --reviews "$CASE/reviews.yaml" \
-  --results "$CASE/results.yaml" --draft "$CASE/draft.yaml"
+work=$(mktemp -d)
+rebuttal --project-dir "$work" init "$PWD/examples/public_evidence_audit/reviews.md"
+rebuttal --project-dir "$work" check --json
 ```
 
-Exit `4` is expected: the report is emitted, but the draft needs review.
-See the [generated Markdown report](report.md). Use global `--json` before
-`draft` for machine-readable output.
+The first check reports `missing_draft`. Use `save_draft` to add a reply,
+then check again. The historical [evidence report](report.md) and inputs below
+remain available: a green formatting/coverage check does not establish claim support.
 
 | Claim | Expected verdict | Why |
 | --- | --- | --- |

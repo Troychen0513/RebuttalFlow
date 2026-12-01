@@ -1,1301 +1,279 @@
-# RebuttalFlow: An Integrated Rebuttal Workspace
-## Product and Engineering Development Plan
+# RebuttalFlow: A Lightweight, Agent-Native Rebuttal Workspace
+## Product and Engineering Development Plan (v0.2)
 
-**Status:** Proposed next-stage development plan  
-**Scope:** Evolve the existing RebuttalFlow project into an integrated, project-centric workspace for producing stronger rebuttals and stronger paper revisions.  
-**Implementation principle:** Preserve the existing File-First Harness and deterministic control plane. Improve the product model, workflow continuity, and user experience around them; do not rewrite the core.
+**Status:** W0–W5 implemented and tested locally. The five-minute onboarding goal and real-model comparisons remain unmeasured; there was no deployment or live submission.  
+**Scope:** Evolve RebuttalFlow into a lightweight, zero-friction, project-centric Rebuttal Workspace that plugs directly into the tools researchers already use (Codex, Claude Code, Cursor, Overleaf, remote GPU clusters) while preserving the deterministic File-First Harness underneath.  
+**Implementation principle:** Preserve the existing File-First state kernel, Controller authority, 8 Golden Invariants, and Layer 0–5 DAG. Reduce user-facing ceremony, collapse cognitive overhead, and put real-world researcher adoption first.
 
 ---
 
 # 1. Executive Summary
 
-RebuttalFlow should evolve from an external rebuttal workflow orchestrator into an **Integrated Rebuttal Workspace**.
+RebuttalFlow should evolve from an engineering-heavy workflow harness into a **Lightweight, Agent-Native Rebuttal Workspace**.
 
-Its purpose is not merely to generate a response letter, nor to prove that an Agent followed a protocol. Its purpose is to help researchers turn reviewer feedback into a stronger paper and a stronger rebuttal through one coordinated workflow.
+Its goal is simple: **make real researchers actually want to use it during a stressful 7-day conference rebuttal.**
+
+To earn real adoption and community impact, RebuttalFlow must not ask researchers to abandon Codex/Claude Code, migrate off Overleaf, or move experiments off their lab Slurm clusters into a heavy 7-tab web app. Instead, it should act as the **persistent project brain and deterministic guardrail layer** sitting quietly inside their paper repository (`.rebuttal/`).
 
 The product promise:
 
-> **From Reviews to a Stronger Paper.**  
-> An integrated workspace for understanding reviewer feedback, planning research actions, executing experiments, revising manuscripts, and crafting evidence-backed rebuttals.
-
-The central product outcome is:
-
-- Researchers understand what each reviewer is really asking.
-- Related concerns across reviewers are connected rather than handled independently.
-- Each concern is translated into an explicit response strategy and, where needed, research tasks.
-- Experiments, analysis, manuscript changes, and response drafts share one project context.
-- New evidence can change the response strategy and trigger downstream work.
-- Researchers can see what is complete, what is blocked, and what still needs their judgment.
-- The final response and revised manuscript are consistent and ready for human approval.
-
-Codex, Claude Code, and other coding agents remain the execution workers. RebuttalFlow supplies the persistent project model, workflow coordination, domain-specific interfaces, and deterministic controls.
-
-**The product must not require users to abandon Codex or learn a new agent runtime.** It should make their existing agents more useful by giving them a shared, persistent rebuttal project to work within.
+> **From Reviews to a Stronger, Consistent Paper — Without Changing How You Work.**  
+> A lightweight, agent-native rebuttal workspace that tracks every reviewer concern, connects experiments and manuscript edits across reviewers, catches contradictions and negative-result drift, and plugs straight into Codex and Claude Code.
 
 ## 1.1 The positioning hierarchy
 
 | Layer | What it means |
 |---|---|
-| User outcome | A stronger rebuttal and a stronger revised paper |
-| Product value | One integrated workspace for the entire rebuttal process |
-| Core workflow | Reviews → Issues → Strategies → Tasks → Experiments → Evidence → Manuscript & Responses → Approval |
-| Technical foundation | File-First state, Controller, Orchestrator, external Agent adapters, validators, audit and publisher |
+| **User hook (why try it in 5 min)** | Catch cross-reviewer contradictions, unsupported numbers, missed concerns, and stale drafts automatically |
+| **User outcome** | A stronger rebuttal and a consistent revised paper with less manual coordination overhead |
+| **Product form** | Lightweight Agent-Native Workspace (MCP + Thin Skill + CLI + minimal 3-view local inspector) |
+| **Core loop** | Reviews → Issues & Clusters → Plan (Strategy/Tasks) → Evidence & Paper Edits → Adaptive Impact Check → Replies & Sign-off |
+| **Technical foundation** | File-First `.rebuttal/` state, Python Controller, deterministic impact/staleness engine, isolated adapters & publisher |
 
-Do not lead the product story with Event Sourcing, Protocol Hashes, Agent Adapters, or Publisher isolation. These are implementation mechanisms. Lead with the work researchers need to complete.
+Do not lead the product story with Event Sourcing, Protocol Hashes, or 10+ domain schemas. Keep deterministic rigor invisible until it saves the researcher from a real mistake.
 
 ## 1.2 What RebuttalFlow is not
 
-- Not another general-purpose coding agent.
-- Not merely a prompt or Skill that generates response letters.
-- Not a replacement for OpenReview, Overleaf, Git, or experiment-tracking systems.
+- Not another general-purpose coding agent or chat IDE.
+- Not a heavy desktop/web platform that forces you to live inside a custom UI.
+- Not a replacement for OpenReview, Overleaf, Git, or remote Slurm/cluster experiment runners.
+- Not a bureaucratic approval system that interrupts researchers on every minor edit.
 - Not an autonomous scientific authority that decides whether a claim is true.
-- Not a requirement to use a particular LLM or coding agent.
-- Not a general-purpose research platform in the next release.
-
-Rebuttal is the first focused workflow. The underlying architecture may later support other research workflows, but the immediate product should remain Rebuttal-first.
+- Not a general-purpose research platform in this release (Rebuttal-first only).
 
 ---
 
-# 2. Product Motivation: Why Does a Workspace Need to Exist?
+# 2. Product Motivation: What Actually Hurts During a 7-Day Rebuttal?
 
-## 2.1 The real workflow is fragmented
+## 2.1 The real pain is high-stakes drift, not lack of a dashboard
 
-A serious rebuttal is not a single writing task. It often involves a sequence of interdependent research activities:
+A conference rebuttal is a **low-frequency (1–3 times/year), high-stress (5–10 days), multi-artifact sprint**. Researchers already have strong tools for individual steps: Codex/Claude Code to code and draft, Overleaf/LaTeX to edit the paper, Slurm/GPUs to run experiments, and OpenReview to read reviews.
 
-1. Read reviewer comments and understand the underlying concerns.
-2. Compare concerns with the current manuscript and existing results.
-3. Decide whether to clarify, analyze, run a new experiment, revise a claim, or acknowledge a limitation.
-4. Coordinate experiments and analysis.
-5. Interpret new results, including negative or inconclusive results.
-6. Update the manuscript.
-7. Write reviewer-specific responses.
-8. Check consistency, venue constraints, and final submission content.
+They do **not** want another complex management portal to configure before a deadline. What they are genuinely afraid of are concrete, paper-killing failure modes:
 
-Today, these activities are often spread across OpenReview, PDF/LaTeX, Codex or Claude Code, Git, terminals, notebooks, CSV files, experiment trackers, and documents.
+1. **Cross-reviewer contradictions:** Updating a number or softening a claim for Reviewer 1 while forgetting that Reviewer 3 asked a related question and still sees the old claim.
+2. **Negative or inconclusive results getting glossed over:** A supplementary experiment weakens or reverses an earlier hypothesis, yet an AI-drafted reply still overclaims or cites incomplete seeds.
+3. **Manuscript–response drift:** Editing Table 2 or Section 4 in the paper, then submitting a rebuttal whose numbers, section labels, or claims no longer match the revised PDF.
+4. **Session amnesia across days:** Working across 15+ Codex/Claude sessions, remote cluster runs, and co-author edits—constantly re-pasting reviews and losing track of which atomic questions are still unanswered.
 
-The main product problem is not that these tools cannot perform their individual jobs. It is that the researcher must manually coordinate the relationships between them.
+## 2.2 Competitive landscape and RebuttalFlow's real moat
 
-Examples:
+Academic rebuttal tooling has rapidly matured across three categories:
 
-- One experiment may answer questions from multiple reviewers.
-- Two apparently different reviewer comments may express the same underlying concern.
-- A result may invalidate an earlier response strategy.
-- A manuscript edit may need to be reflected in multiple reviewer responses.
-- A response may cite a result that is incomplete, outdated, or no longer matches the current manuscript.
-- A new review snapshot may change which tasks are still relevant.
+1. **Academic text-level frameworks** (e.g., `Paper2Rebuttal`, `DRPG`, `RebuttalAgent`): strong at review decomposition, literature retrieval, and persuasion planning, but mostly text-only—they do not manage real code/experiment lifecycles, negative-result pivots, or deterministic cross-artifact staleness.
+2. **Lightweight Coding Agent Skills / local folders** (e.g., `awesome-rebuttal`, `RebuttalStudio`, `Review2Rebuttal`): great low-friction adoption inside Claude Code / Codex, but they rely on LLM discipline to maintain Markdown checklists and cannot deterministically compute cross-reviewer impact or enforce invalidation when evidence changes.
+3. **Native Coding Agents** (Codex, Claude Code, Cursor): maximally flexible, but conversation-centric and prone to context drift across days and reviewers.
 
-A chat session is a poor primary container for this work because the project spans many tasks, artifacts, agents, and days.
+**RebuttalFlow's defensible differentiation is not "splitting reviews into issues" or "building a 7-page web UI."** It is the combination of:
 
-## 2.2 The missing abstraction is the Rebuttal Project
-
-RebuttalFlow should be **Project-centric rather than Conversation-centric**.
-
-The primary object is a persistent Rebuttal Project representing one paper's response cycle.
-
-A project contains:
-
-- Review snapshots
-- Reviewer concerns and atomic issues
-- Issue clusters
-- Response strategies
-- Research tasks
-- Experiment protocols
-- Agent dispatches
-- Runs and artifacts
-- Evidence
-- Scientific claims
-- Manuscript revisions
-- Response drafts
-- Audits
-- Human decisions and approvals
-
-The workspace makes the relationships visible and actionable.
+1. **Zero-friction native integration** into Codex / Claude Code / Cursor via **MCP + Thin Skill** (matching the convenience of a Skill);
+2. **Escape-hatch friendliness** (Bring Your Own Experiments from Slurm/CSV and Bring Your Own Manuscript Edits from Overleaf/Git—no all-or-nothing lock-in);
+3. **Deterministic Adaptive Research-to-Rebuttal Loop**: when new evidence weakens, refutes, or leaves a claim inconclusive, RebuttalFlow deterministically computes every affected reviewer, claim, manuscript edit, and draft (`Cross-issue Impact Analysis`), flags stale replies (`cross_reviewer_drift`), and blocks inconsistent submissions while keeping the full negative-result history intact.
 
 ## 2.3 Why not just Codex + Skill?
 
-Codex + Skill is a valid way to perform many individual tasks. RebuttalFlow must not claim that an LLM cannot do those tasks.
-
-The product distinction is that a Skill is usually an instruction package invoked within an agent session. RebuttalFlow is a persistent, domain-specific project environment that coordinates work across sessions, agents, and tools.
-
-| Dimension | Codex + Skill alone | RebuttalFlow |
+| Dimension | Codex + Skill alone | RebuttalFlow (Agent-Native Workspace) |
 |---|---|---|
-| Main unit of work | Conversation or task | Persistent Rebuttal Project |
-| Reviewer issue tracking | Agent-maintained files or ad hoc context | Structured issues, versions, links, lifecycle |
-| Cross-reviewer relationships | Must be inferred and maintained | Explicit clusters and shared tasks |
-| Strategy-to-execution connection | Prompt and file conventions | Typed response strategies and linked tasks |
-| Experiment execution | Agent's scripts and tools | Existing controlled runner, worktrees, budgets, run archive |
-| Result-to-response linkage | Manual or agent-maintained | Explicit Evidence / Claim / Response mappings |
-| Manuscript-response consistency | Requires user coordination | Project-level checks and audit |
-| Continuity | Depends on session and files | Durable state and resumable workflow |
-| Visibility | Conversation history | Project overview and work queues |
-| Agent choice | Agent-specific | External agent adapters and manual handoff |
-
-A sufficiently sophisticated Skill plus custom scripts could recreate much of this. That is not a reason to avoid building RebuttalFlow: it is evidence that researchers otherwise have to assemble and maintain their own domain-specific workflow infrastructure.
-
-The value proposition is **less coordination overhead, fewer disconnected artifacts, better continuity, and a clearer path from reviewer concern to completed research and final response**.
+| Adoption friction | Very low (drop in a Skill) | Equally low (install MCP + Thin Skill; works in-place in your repo) |
+| Primary memory | Chat history + ad hoc Markdown | Persistent `.rebuttal/` state shared across sessions and agents |
+| Cross-reviewer linkage | Relies on LLM remembering to update other drafts | Deterministic graph (`analyze_impact`) finds every affected reviewer |
+| Negative/inconclusive results | Easy to gloss over or leave stale drafts behind | Explicit `claim_impact` (`weakens/refutes/inconclusive`) + automatic staleness invalidation |
+| External experiments & edits | Ad hoc paste into chat | First-class BYOE (CSV/JSON/Markdown import) & BYOM (Git diff sync) + optional controlled Worktree runner |
+| Submission safety | Prompt-level reminders | Deterministic coverage/consistency audit + content-hash bound final sign-off |
+| Agent choice | Tied to one session/runtime | Switch freely between Codex, Claude Code, Cursor, or CLI on the same `.rebuttal/` project |
 
 ---
 
-# 3. Product Principles
+# 3. Product Principles (Lightweight & Adoption-First)
 
-These principles should guide every product and engineering decision.
+## P1. Zero-friction progressive adoption (3-Tier Funnel)
+Never force a researcher to configure OpenReview credentials, LaTeX, GPUs, and agent sandboxes before getting value. Support three independent entry levels:
 
-## P1. Project-centric, not chat-centric
+- **Tier 1 — 5-Minute Triage & Audit (Zero Lock-in):** Import reviews (OpenReview or local file) + existing results/drafts → get atomic issue breakdown, cross-reviewer clusters, and a 30-second audit catching missed questions, unsupported numbers, and cross-reviewer contradictions.
+- **Tier 2 — Agent-Native Project Brain (Primary Daily Workflow):** Connect RebuttalFlow via **MCP + Thin Skill** inside Codex / Claude Code / Cursor. Keep working in your terminal/IDE; RebuttalFlow silently maintains project state, external result imports, impact previews, and staleness alerts.
+- **Tier 3 — Full Controlled Execution & Sign-off (High-Stakes Empirical Rebuttals):** Turn on Protocol Lock, isolated Git Worktree execution, local runs, minimal local inspector UI, and content-hash bound publication preview/approval.
 
-A conversation is an interaction surface. It is not the source of truth for project progress.
+## P2. Simple user mental model (4 concepts, not 12)
+Keep rich typed schemas in Python (`models/`), but expose only **4 intuitive concepts** to researchers:
+1. **Issues** — immutable reviewer quotes, interpretations, cross-reviewer clusters, and final disposition.
+2. **Plan** — how you will handle each issue/cluster (`clarification`, `writing`, `analysis`, `experiment`, `limitation`, `mixed`) plus any linked tasks.
+3. **Evidence & Edits** — experiment results (local controlled runs OR imported external results from Slurm/CSV) and manuscript diffs.
+4. **Replies & Audit** — reviewer-specific drafts, cross-reviewer consistency/staleness checks, and final sign-off.
 
-## P2. Every reviewer concern must have a visible disposition
+## P3. Gate consequential decisions, not routine work (3 Natural Gates)
+Too many approval gates cause users to abandon the tool before deadline. Collapse human sign-off into **3 natural checkpoints** with batch confirmation:
+1. **Gate 1 — Plan Check (Batch):** Review extracted issues, clusters, and proposed strategies/tasks together in one readable summary and confirm in bulk.
+2. **Gate 2 — Evidence & Pivot Check (Exception-driven):** Only interrupt when new evidence weakens/refutes a claim, an experiment is inconclusive/failed, or a change creates cross-reviewer impact requiring a strategy pivot.
+3. **Gate 3 — Final Sign-off:** Content-hash bound approval of the exact response text (and revised PDF if applicable) before publication.
 
-An issue should not disappear because an Agent wrote a plausible paragraph. It should have an explicit status and disposition, such as:
+## P4. Escape hatches everywhere (BYOE & BYOM)
+Real rebuttals happen across Slurm clusters, Colab notebooks, Overleaf, and co-author emails.
+- **BYOE (Bring Your Own Experiment):** Import metrics/tables from any external run via CLI/MCP and immediately get provenance tracking, impact analysis, and drift checks.
+- **BYOM (Bring Your Own Manuscript Edit):** Edit LaTeX anywhere; sync via Git diff or register changed sections/commits without requiring RebuttalFlow to own your editor.
 
-- Answered using existing manuscript evidence
-- Clarified through writing
-- Addressed by new analysis
-- Addressed by a new experiment
-- Partially addressed
-- Acknowledged as a limitation
-- Not addressed, with an explicit reason
+## P5. Project-centric state, replaceable agents
+Codex, Claude Code, and other agents remain replaceable workers behind stable CLI/MCP/adapter contracts. `.rebuttal/` + `events.jsonl` remain the sole File-First source of truth; Controller remains the sole state writer.
 
-## P3. Research work and response writing are coupled
-
-A task, run, result, manuscript change, and response block should be linkable. A new result may trigger a strategy revision; a revised claim may trigger an audit of related responses.
-
-## P4. Human judgment is placed at consequential decision points
-
-Humans should not have to approve every file write. They should be asked to decide things that require scholarly judgment:
-
-- Is this the right interpretation of the reviewer?
-- Is this response strategy scientifically appropriate?
-- Is this experimental protocol acceptable?
-- Does the result justify the claim?
-- Is the final response ready to submit?
-
-## P5. Agents are replaceable workers
-
-Codex, Claude Code, and other agents should be adapters behind a stable contract. RebuttalFlow owns project state and workflow policy, not model-specific reasoning.
-
-## P6. Automation should reduce work, not create ceremony
-
-The UI should expose the next useful action. Advanced JSON/YAML and CLI controls remain available, but ordinary users should not need to manually manage hashes, event logs, or state files.
-
-## P7. Engineering verification is not scientific validation
-
-A valid run archive proves provenance and completeness under recorded conditions. It does not prove that the experimental design is fair, the metric is appropriate, or a scientific claim is true. These require separate checks and human judgment.
-
-## P8. Preserve negative and inconclusive outcomes
-
-A failed or negative experiment is part of the research history. It should inform the response strategy rather than be hidden or silently discarded.
+## P6. Preserve negative outcomes & separate validity layers
+Strictly maintain `Execution Validity ≠ Evidence Validity ≠ Claim Support` (Golden Invariant #7). Failed, negative, and inconclusive results are first-class history that inform strategy adaptation rather than being hidden.
 
 ---
 
-# 4. Product Model and Information Architecture
+# 4. Target End-to-End Workflow (Adaptive, Non-Blocking Loop)
 
-The workspace should be organized around a single paper project.
-
-## 4.1 Proposed top-level navigation
-
-1. **Overview** — project status, progress, blockers, next actions.
-2. **Reviews** — raw reviews, reviewer threads, issue extraction, clusters.
-3. **Issues & Strategies** — concern-level reasoning, response decisions, linked tasks.
-4. **Research** — tasks, protocols, agent dispatches, runs, results, evidence.
-5. **Manuscript** — paper files, diffs, builds, claims, tables and figures.
-6. **Responses** — reviewer-specific response blocks and general response.
-7. **Audit & Submit** — coverage, evidence, consistency, venue constraints, approvals.
-
-This is a proposed information architecture, not a requirement to build a large custom desktop application immediately. A lightweight local web UI or CLI-generated workspace view is sufficient for the first iteration.
-
-## 4.2 Project overview
-
-The Overview should answer five questions without requiring the user to inspect logs:
-
-- How many reviewer issues exist?
-- How many are unresolved, blocked, or completed?
-- Which research tasks are running or waiting?
-- Which issues lack a response strategy or evidence?
-- What is the next action requiring the researcher?
-
-Suggested sections:
-
-- Project identity: paper title, venue, rebuttal deadline, OpenReview forum.
-- Progress summary: issues, tasks, runs, response blocks.
-- Reviewer issue board: grouped by reviewer and cluster.
-- Research task queue: planned, approved, running, blocked, completed.
-- Recent activity: review updates, agent dispatches, run completions, audits.
-- Next actions: confirm triage, approve protocol, inspect result, revise response, approve final.
-
-Do not turn the overview into a generic analytics dashboard. Every displayed metric should help the researcher decide what to do next.
-
-## 4.3 Issue workspace
-
-Each Issue detail view should contain:
-
-- Original reviewer quote, with source reviewer and note ID.
-- Agent interpretation of the underlying concern.
-- Relevant manuscript locations and existing evidence.
-- Related issues and shared cluster.
-- Current response strategy and its rationale.
-- Linked research tasks and evidence.
-- Response block and its current status.
-- Human decisions and revision history.
-
-The original quote must remain immutable and visible. Agent interpretations must never be confused with reviewer text.
-
-## 4.4 Research workspace
-
-The Research view should present the lifecycle of each task:
-
-`Proposed → Needs Approval → Approved → Dispatched → Running → Results Available → Evidence Review → Completed`
-
-The view should make it easy to inspect:
-
-- Objective and linked issues
-- Hypothesis and acceptance criteria
-- Baselines, variables, metrics and seeds
-- Protocol version and approval status
-- Agent dispatch and code diff
-- Run status, logs and metrics
-- Evidence completeness and interpretation
-- Whether results are usable in a response
-
-Reuse the existing CLI and file-backed state. Do not duplicate business logic in a frontend.
-
-## 4.5 Manuscript and Responses workspace
-
-The researcher should be able to move between:
-
-- Current manuscript and relevant source locations
-- Proposed manuscript changes and Git diff
-- Compiled PDF and labels
-- Claims affected by a change
-- Response blocks that refer to those claims
-- Evidence supporting or contradicting each response
-
-The key user task is not merely editing Markdown. It is keeping the revised paper and response letter aligned.
-
----
-
-# 5. Target End-to-End Workflow
-
-The workflow should be a stateful project process with explicit loops, not a rigid one-way pipeline.
+The workflow supports both **lightweight partial entry** (starting at reviews, existing results, or draft audit) and the **full adaptive loop**:
 
 ```mermaid
 flowchart TD
-    A[Import / Sync Reviews] --> B[Extract Atomic Issues]
-    B --> C[Cluster Related Concerns]
-    C --> D[Human Confirm Triage]
-    D --> E[Inspect Paper and Existing Evidence]
-    E --> F[Generate Response Strategy]
-    F --> G{What is needed?}
-    G -->|Clarification / Writing| H[Draft Manuscript or Response]
-    G -->|Analysis| I[Create Analysis Task]
-    G -->|New Experiment| J[Create Experiment Task]
-    G -->|Limitation| K[Prepare Qualified Response]
-    I --> L[Execute and Review Results]
-    J --> L
-    L --> M[Interpret Evidence]
-    M --> N{Does evidence answer concern?}
-    N -->|No / Inconclusive| F
-    N -->|Yes| O[Update Claim and Manuscript]
-    H --> P[Update Response Block]
-    K --> P
-    O --> P
-    P --> Q[Author / Critic Review]
-    Q --> R{Issues remain?}
-    R -->|Yes| F
-    R -->|No| S[Coverage and Consistency Audit]
-    S --> T[Human Approval]
-    T --> U[Submission Preview / Publisher]
+    A["Import Reviews\n(OpenReview or Local File)"] --> B["Extract Issues & Cross-Reviewer Clusters\n+ Draft Initial Plan (6 Strategy Types)"]
+    B --> G1{"Gate 1: Batch Plan Check\n(Confirm issues & strategy plan once)"}
+    G1 --> C{"Strategy Type"}
+    C -->|Clarification / Limitation| D["Link Existing Evidence or\nRecord Honest Limitation"]
+    C -->|Writing| E["Edit Manuscript (Local / Overleaf)\nSync Git Diff (BYOM)"]
+    C -->|Analysis / Experiment| F["Run Controlled Local Task OR\nImport External Result (BYOE)"]
+    F --> I["Deterministic Cross-Issue Impact Analysis\n(Find all affected Reviewers, Claims, Edits, Drafts)"]
+    I --> J{"Does evidence support plan?"}
+    J -->|Supports| K["Mark Evidence Ready\nUpdate Linked Manuscript & Replies"]
+    J -->|Weakens / Refutes / Inconclusive| G2{"Gate 2: Evidence & Pivot Check\n(Confirm claim impact & strategy revision)"}
+    G2 -->|Pivot / Qualify Claim| L["Supersede Old Strategy (Keep History)\nMark Affected Drafts & Edits Stale"]
+    G2 -->|Need Follow-up Task| F
+    D --> K
+    E --> M["Deterministic Staleness & Consistency Audit\n(Coverage + Evidence + Cross-Reviewer Drift)"]
+    L --> K
+    K --> M
+    M -->|Issues / Stale Drafts Found| K
+    M -->|Clean| G3{"Gate 3: Final Sign-off\n(Content-Hash Bound Approval)"}
+    G3 --> P["Submission Preview / Isolated Publisher"]
 ```
 
-Important workflow properties:
-
-- One Task may address multiple Issues.
-- One Issue may require multiple Tasks.
-- One Evidence object may support multiple Claims and response blocks.
-- A new review snapshot may flag affected issues without overwriting history.
-- A changed result may invalidate dependent drafts or audits.
-- A revised manuscript may require response blocks to be rechecked.
-- The workflow should pause for human decisions, then resume from durable state.
-- A failed or inconclusive task should return to strategy planning rather than automatically being described as a successful response.
+Key properties:
+- **No forced experiment creation:** Clarification, writing, existing evidence, and honest limitation are first-class paths.
+- **Shared tasks by default:** Overlapping concerns across reviewers map to one shared task and propagate results back to every affected reviewer.
+- **Automatic drift detection:** Any change to reviews, evidence, strategy, or manuscript deterministically flags downstream drafts and audits as `stale`.
 
 ---
 
-# 6. Mapping the Product Vision to the Existing RebuttalFlow Architecture
+# 5. Unified Lightweight Interface Plane
 
-The existing architecture is a strong foundation. The next phase should extend its domain model and presentation layer, not replace it.
+Rather than forcing users into a standalone app, RebuttalFlow meets researchers where they already work. All interfaces sit in **Layer 5** and share one `Controller + Read Model` contract:
 
-## 6.1 Existing components to preserve
-
-| Existing component | Keep / evolve | Role in the workspace |
+| Surface | Priority | Primary User & Role |
 |---|---|---|
-| `models/` | Keep and extend | Typed project entities and contracts |
-| `state/` | Keep | File-First persistence, event log, snapshots |
-| `controller/` | Keep and extend | Sole authority for state mutations |
-| `outer_loop/ingestion` | Keep | OpenReview and local review ingestion |
-| `outer_loop/triage` | Evolve | Issues, clusters, disposition and strategies |
-| `inner_loop/` | Keep and evolve | Tasks, protocols, execution and evidence |
-| `adapters/` | Keep | Codex / Claude Code / Mock / Manual |
-| `orchestrator/` | Evolve | Project-level workflow and dependency management |
-| `publisher/` | Keep | Separate, gated publication boundary |
-| `cli/` | Evolve | User-facing commands and agent interface |
-| `mcp/` | Add when useful | Structured tools for external agents |
-| Studio / website | Evolve | Project workspace and workflow visibility |
+| **MCP Server (`rebuttalflow/mcp/`)** | **P0 (First-class)** | Direct integration into Codex, Claude Code, Cursor. Exposes ~12 compact read/propose/import/audit tools. Never touches `publisher/`. |
+| **Thin Agent Skill (`skills/rebuttalflow/`)** | **P0 (First-class)** | Lightweight instruction file teaching the agent to read `.rebuttal/` status, propose updates, and stop at the 3 human gates. Zero state inside Skill. |
+| **CLI (`rebuttalflow/cli/` with `--json`)** | **P0 (First-class)** | 1-command onboarding (`rebuttal quickstart` / `status` / `next` / `import-result` / `audit`), scripting, batch human confirmations, and isolated `submit`. |
+| **Minimal Local Inspector UI (`website/bridge/`)** | **P1 (Optional companion)** | Lightweight local 3-view companion (`Board`, `Impact & Evidence`, `Review & Submit`) for visual inspection, diff review, and sign-off. Zero second database. |
+| **External Agent Adapters (`adapters/`)** | **P1 (Optional automation)** | Headless/sandboxed dispatch of Codex/Claude Code when running controlled worktree tasks in the background. |
 
-## 6.2 Domain model changes
+## 5.1 Desired 60-second experience inside Codex / Claude Code
 
-The current models already contain ReviewSnapshot, Issue, TaskSpec, RunManifest, Evidence, Claim, ResponseBlock and Approval concepts. The next step is to make the relationships and lifecycle explicit.
-
-### Add or formalize `RebuttalProject`
-
-A project-level manifest should identify:
-
-- `project_id`
-- `paper_title`
-- `venue`
-- `forum_id`
-- `deadline`
-- `paper_root`
-- `code_root`
-- current review snapshot
-- active workflow ID
-- project configuration version
-
-The existing workspace directory remains the physical project boundary. Avoid introducing a database as the new source of truth.
-
-### Formalize `IssueCluster`
-
-A cluster represents a shared underlying concern across one or more reviewers.
-
-Fields:
-
-- `cluster_id`
-- `title`
-- `summary`
-- `issue_ids`
-- `shared_context`
-- `status`
-- `created_at`
-- `updated_at`
-
-Clustering must not erase issue identity or original reviewer quotes.
-
-### Add `ResponseStrategy`
-
-This is a key missing product-level object. It makes the reasoning between an issue and its downstream work explicit.
-
-Suggested fields:
-
-- `strategy_id`
-- `issue_ids`
-- `strategy_type`: `clarification | writing | analysis | experiment | limitation | mixed`
-- `rationale`
-- `existing_evidence_refs`
-- `required_actions`
-- `expected_outcome`
-- `risks_or_caveats`
-- `status`
-- `version`
-- `human_decision`
-
-The strategy is a proposal. An Agent may draft it, but consequential choices should be reviewable and confirmable by a human.
-
-### Formalize `ManuscriptChange`
-
-A manuscript change should be traceable to the issue or claim that motivated it.
-
-Suggested fields:
-
-- `change_id`
-- `issue_ids`
-- `claim_ids`
-- `base_commit`
-- `result_commit`
-- `changed_paths`
-- `diff_ref`
-- `build_id`
-- `status`
-
-A full document-versioning system is not required. Git remains the source for source-code history; RebuttalFlow records the relevant relationship and audit metadata.
-
-### Strengthen `ResponseBlock`
-
-A response block should explicitly reference:
-
-- reviewer / response target
-- issue IDs addressed
-- strategy IDs
-- claim IDs
-- evidence IDs
-- manuscript change IDs
-- no-evidence or limitation rationale where applicable
-- current text and version
-- audit status
-
-### Add dependency / invalidation metadata
-
-The system should know which downstream artifacts may be stale when an upstream object changes.
-
-Examples:
-
-- New review snapshot → affected issues flagged.
-- Protocol revision → prior runs remain historical; new evidence must use the new protocol version.
-- Evidence update → linked claims and response blocks require re-audit.
-- Manuscript change → affected PDF build and response consistency checks become stale.
-- Response text change → previous approval invalidated.
-
-Do not build a general-purpose workflow graph engine prematurely. Start with explicit typed relationships and deterministic invalidation rules for the core entities.
-
-## 6.3 Proposed project directory evolution
-
-Preserve the current `.rebuttal/` contract. Extend it only where needed.
-
-```text
-.rebuttal/
-├── config.yaml
-├── project.json                  # project-level metadata
-├── raw_reviews/
-├── state/
-│   ├── events.jsonl
-│   ├── projects.json
-│   ├── issues.json
-│   ├── clusters.json             # new
-│   ├── strategies.json           # new
-│   ├── tasks.json
-│   ├── runs.json
-│   ├── evidence.json
-│   ├── claims.json
-│   ├── manuscript_changes.json   # new
-│   ├── responses.json
-│   └── approvals.json
-├── issues/
-├── clusters/                     # new, human-readable detail
-├── strategies/                   # new, strategy proposals and decisions
-├── tasks/
-├── dispatches/
-├── runs/
-├── evidence/
-├── claims/
-├── manuscript/
-│   ├── changes/                  # new, change manifests / diff references
-│   └── builds/
-├── drafts/
-├── audits/
-├── approvals/
-├── reports/
-└── workspace/                    # optional generated UI / view metadata
-```
-
-The directory layout is illustrative. Before adding files, compare them with the current implementation and avoid duplicating existing persisted models.
+1. Researcher installs `rebuttalflow` and enables its MCP server + Thin Skill once.
+2. Inside any paper repository, researcher says: *"Import our reviews from `reviews.md` and plan our rebuttal."*
+3. Agent calls `project_init_or_status` → parses reviews → calls `propose_plan` (issues + clusters + strategies in one structured batch).
+4. Researcher reviews one clean summary table and confirms (Gate 1).
+5. Over the next 5 days, researcher runs experiments on their lab cluster (or locally), imports results (`import_external_result`), and edits LaTeX.
+6. When an ablation weakens a claim, RebuttalFlow automatically reports: *"This result affects R1-Q01 and R3-Q04; R1's draft and Table 2 change are now stale (`cross_reviewer_drift`)."*
+7. Before submission, `run_audit` verifies zero missed issues, zero stale citations, zero cross-reviewer contradictions, and venue length limits; researcher signs off once (Gate 3).
 
 ---
 
-# 7. Agent Interaction: Make RebuttalFlow Useful Inside Codex
+# 6. Minimal Local Inspector UI (3 Views, Not 7)
 
-A core adoption requirement is that users can remain in their preferred coding-agent environment.
+Instead of building and maintaining a sprawling 7-page web application before adoption is proven, evolve the existing `website/bridge` + Studio into a **crisp 3-view local inspector** (`rebuttal ui`) over `.rebuttal/`:
 
-## 7.1 The desired experience
+1. **View 1 — Board (Overview, Issues & Plan):**  
+   At-a-glance progress, deadline, `Next Actions` queue, reviewer issues grouped by cluster (immutable original quote side-by-side with interpretation), strategy type, and batch Gate 1 confirmation.
+2. **View 2 — Impact & Evidence (Research, BYOE/BYOM & Adaptive Loop):**  
+   Active tasks/runs + imported external results + manuscript diffs, paired with the live **Impact Preview** showing which reviewers, claims, and drafts are affected by a new result (Gate 2 pivot confirmation).
+3. **View 3 — Review & Submit (Replies, Consistency Audit & Sign-off):**  
+   Side-by-side reviewer response blocks with linked evidence/edit badges, `stale` and `cross_reviewer_drift` blockers, deterministic audit report, and Gate 3 content-hash approval & dry-run preview.
 
-A researcher opens the paper repository in Codex and says:
-
-> Start the rebuttal workflow for this paper.
-
-The agent should be able to:
-
-1. Detect or initialize a RebuttalFlow project.
-2. Read the current project status.
-3. Identify the next action.
-4. Ask for human judgment when required.
-5. Dispatch work through RebuttalFlow.
-6. Read structured results and evidence.
-7. Update drafts through controlled interfaces.
-8. Report what changed and what remains unresolved.
-
-The user should not need to paste the entire review and project history into every new conversation.
-
-## 7.2 Interface roles
-
-| Interface | Purpose |
-|---|---|
-| CLI | Human operations, scripting, diagnostics, initialization |
-| Codex / Claude Skill | Discover RebuttalFlow and guide agent interaction |
-| MCP | Expose structured project operations to compatible agents |
-| Workspace UI | Show project state, issues, tasks, evidence, manuscript and responses |
-| External Agent Adapter | Dispatch coding/reasoning workers under configured constraints |
-
-The Skill must remain thin. It should explain how to discover the project, inspect status, choose a valid action, and call the CLI/MCP interface. It must not become the owner of workflow state or duplicate business rules.
-
-## 7.3 Initial agent tool contract
-
-Prioritize a small, stable set of operations:
-
-- `project_status`
-- `project_next_actions`
-- `list_issues`
-- `get_issue_context`
-- `propose_triage`
-- `propose_response_strategy`
-- `list_tasks`
-- `create_task_proposal`
-- `get_task_context`
-- `submit_experiment_result`
-- `list_evidence`
-- `get_evidence_context`
-- `propose_response_update`
-- `run_audit`
-
-Separate read operations from mutation proposals. Mutations should include expected versions and actor/reason metadata where applicable. The Controller remains the only writer of canonical project state.
-
-Do not expose arbitrary state-file editing as the normal agent interface.
+All views are strict read models over `.rebuttal/` with mutations routed through the Python Controller. The full rehearsal needs no UI. MCP can handle agent proposals and audits, but human decisions remain on the CLI or the scoped Gate 1/2 inspector controls.
 
 ---
 
-# 8. Workspace UI: Build the Smallest Useful Surface
+# 7. Lean Architecture & Domain Extensions
 
-The existing Studio/browser demo is a starting point, but the target should be a persistent project workspace rather than a one-time pipeline canvas.
+Preserve the existing Layer 0–5 architecture and `.rebuttal/` directory contract. Extend only what is strictly required for cross-reviewer coordination, adaptive feedback, and escape hatches:
 
-## 8.1 Recommended MVP layout
+- **`ProjectManifest` (`.rebuttal/project.json`)**: lightweight paper metadata (`paper_title`, `venue`, `deadline`, `forum_id`, active snapshot/stage) without duplicating `config.yaml`.
+- **`IssueCluster`**: first-class cross-reviewer grouping preserving immutable `Issue.original_quote` and `source_note_id`.
+- **`Issue.disposition`**: explicit resolution status (`existing_evidence | clarified | new_analysis | new_experiment | partially_addressed | limitation_acknowledged | not_addressed`).
+- **`ResponseStrategy`**: typed response plan (`clarification | writing | analysis | experiment | limitation | mixed`), supporting `existing_evidence_refs`, versioned `supersedes_strategy_id` history, and batch confirmation.
+- **`ManuscriptChange`**: lightweight link between issues/claims, Git commit/diff (supports BYOM sync), and `PaperBuild`.
+- **`Evidence` (extended for BYOE)**: supports both controlled local `RunManifest` provenance and explicitly tagged `external_import` provenance (CSV/JSON/Markdown with source metadata), preserving `Execution ≠ Evidence ≠ Claim`.
+- **`ImpactAnalysisReport` & `StrategyReevaluation`**: deterministic cross-issue impact graph (`state/impact.py`), global staleness derivation (`state/staleness.py`), and versioned strategy re-evaluation when evidence weakens/refutes a claim.
 
-A lightweight local web UI can use:
-
-- Left navigation: Overview, Reviews, Issues, Research, Manuscript, Responses, Audit.
-- Main panel: selected project's current work.
-- Context panel: original reviewer quote, linked paper context, task/evidence links.
-- Activity panel: recent events and agent actions.
-
-The UI should be a read model over the existing project state. All mutations go through CLI/API/controller operations.
-
-## 8.2 MVP screens
-
-### Screen A — Overview
-
-Show:
-- project progress
-- issue status counts
-- tasks requiring attention
-- active runs
-- missing strategies / evidence / response blocks
-- recent events
-- next action
-
-### Screen B — Reviews & Issues
-
-Show:
-- reviewers and their comments
-- atomic issues with exact source quotes
-- cluster relationships
-- triage status
-- response disposition
-
-Allow:
-- inspect issue
-- merge/split cluster proposal
-- confirm or correct interpretation
-- open linked manuscript location
-
-### Screen C — Strategy
-
-For each issue or cluster, show:
-- reviewer concern
-- current paper evidence
-- candidate strategies
-- why a strategy is recommended
-- expected work and cost
-- related tasks
-- human confirmation
-
-### Screen D — Research Tasks
-
-Show:
-- task queue
-- protocol and approval status
-- assigned agent
-- run progress
-- logs and metrics
-- evidence completeness
-- blocked reasons
-
-### Screen E — Manuscript & Responses
-
-Show:
-- current paper build and Git revision
-- relevant diffs
-- claims affected
-- reviewer response blocks
-- evidence and manuscript-change links
-- stale/inconsistent indicators
-
-### Screen F — Audit & Submit
-
-Show:
-- issue coverage
-- unresolved concerns
-- evidence and claim links
-- manuscript/response consistency
-- venue limits and formatting
-- Critic findings
-- approval state
-- final submission preview
-
-## 8.3 UI implementation constraints
-
-- Do not move business logic into frontend components.
-- Do not introduce a second persistence layer.
-- Do not build a cloud multi-user service for the first release.
-- Keep the workspace local-first and compatible with the existing File-First project.
-- Reuse existing Studio components where practical.
-- Provide a useful CLI-only path for users who prefer terminals.
-- Treat the UI as an interface to the project, not the project itself.
+Detailed schemas, event compatibility, and migration guarantees live in [W1: Domain & State](../improvement/w1-domain-and-state.md) and [Adaptive Feedback Loop](../improvement/adaptive-feedback-loop.md).
 
 ---
 
-# 9. Development Roadmap
-
-The roadmap is intentionally incremental. Each phase should deliver a user-visible improvement and preserve the existing working functionality.
-
-## Phase W0 — Product and workflow contract
-
-**Goal:** Agree on what the workspace means before implementing new abstractions.
-
-Deliverables:
-
-- Product positioning and target user definition.
-- One canonical end-to-end user journey.
-- Entity relationship diagram.
-- Issue and strategy lifecycle definitions.
-- Workspace information architecture.
-- Acceptance scenarios and test fixtures.
-- Mapping from existing models/commands to proposed concepts.
-
-Tasks:
-
-1. Audit current repository implementation against README and architecture docs.
-2. Mark each feature as implemented, partial, planned, or obsolete.
-3. Identify whether any existing object already represents a proposed new entity.
-4. Define state transitions and mutation ownership.
-5. Define the minimal user journey for a paper with multiple reviewers and shared experiments.
-6. Write golden fixture data with at least three reviewers, overlapping concerns, writing-only issues, analysis tasks, and empirical tasks.
-
-Acceptance criteria:
-
-- Every reviewer issue has a defined lifecycle and disposition.
-- Shared tasks can link to multiple issues.
-- Response strategies can link to existing evidence or proposed tasks.
-- The project overview can be derived from canonical state.
-- No duplicate source of truth is introduced.
-
-## Phase W1 — Project-centric domain model
-
-**Goal:** Make the project, issue relationships, and response strategies first-class.
-
-Deliverables:
-
-- Project manifest / model.
-- IssueCluster model and controller.
-- ResponseStrategy model and controller.
-- Explicit relationship validation.
-- Migration / compatibility plan for existing workspaces.
-- CLI commands for listing and inspecting project entities.
-
-Tasks:
-
-1. Add models only where the existing schema does not already cover the concept.
-2. Add controller methods for create, update, confirm, supersede, and link/unlink operations.
-3. Use expected-version checks for mutable entities.
-4. Record all canonical changes in the event log.
-5. Add deterministic state rebuild support for new entities.
-6. Add migration tests from existing workspace fixtures.
-7. Add relationship integrity checks (no dangling issue/task/evidence references).
-
-Acceptance criteria:
-
-- A project can represent multiple reviewers and their issues.
-- Issues can be grouped without losing original reviewer provenance.
-- A strategy can address one or more issues.
-- One task can address multiple issues.
-- A strategy can be revised without deleting its history.
-- Existing project data remains readable or can be migrated deterministically.
-
-## Phase W2 — Strategy-to-Task workflow
-
-**Goal:** Make the system help researchers decide what work should actually be done.
-
-Deliverables:
-
-- Strategy proposal generation interface.
-- Strategy types and disposition.
-- Strategy review / human confirmation.
-- Task proposal generation from a confirmed strategy.
-- Explicit strategy-task-issue links.
-- Next-action calculation.
-
-Tasks:
-
-1. Build a structured context package from the original quote, issue interpretation, paper context, existing claims and evidence.
-2. Ask an external Agent to propose one or more strategies.
-3. Require each strategy to state its rationale, expected outcome, assumptions, risks, and required actions.
-4. Support strategies that use existing evidence and do not require new experiments.
-5. Support clarification, writing, analysis, experiment, limitation, and mixed strategies.
-6. Convert confirmed actions into TaskSpec proposals.
-7. Detect when multiple issues can share one task.
-8. Estimate resource/time cost where grounded data is available; do not invent estimates.
-9. Present the proposed plan for human confirmation.
-10. Record why a strategy was selected, rejected, or superseded.
-
-Acceptance criteria:
-
-- The workflow does not default every issue to a new experiment.
-- A reviewer issue can be resolved through existing evidence or clarification.
-- Shared concerns can produce a shared task.
-- A strategy cannot silently claim completion without its required actions/disposition.
-- The next-action view identifies missing decisions and blocked dependencies.
-
-## Phase W3 — Persistent workspace MVP
-
-**Goal:** Give researchers a single place to understand and operate the project.
-
-Deliverables:
-
-- Local project workspace UI.
-- Overview screen.
-- Reviews & Issues screen.
-- Strategy screen.
-- Research Tasks screen.
-- Event/activity view.
-- Deep links from UI to source files and CLI commands.
-
-Tasks:
-
-1. Build read-only views first from canonical project state.
-2. Add controlled mutation actions only after read views are stable.
-3. Reuse the existing Studio/browser infrastructure where possible.
-4. Show original reviewer quotes beside Agent interpretations.
-5. Show relationships among issue, strategy, task, run, evidence and response.
-6. Add clear blocked, stale, needs-review, and completed states.
-7. Add an activity timeline from events.jsonl.
-8. Add a "Next action" panel that links directly to the relevant decision or artifact.
-9. Keep all user data local by default.
-
-Acceptance criteria:
-
-- A researcher can understand the current state of a project without reading raw JSON/YAML.
-- A researcher can locate any reviewer issue and see its linked tasks and responses.
-- The UI never displays a stale draft or evidence item as current without a visible status.
-- UI actions go through the Controller.
-- CLI-only operation remains fully supported.
-
-## Phase W4 — Research-to-Manuscript-to-Response integration
-
-**Goal:** Make research results and manuscript changes flow naturally into response generation.
-
-Deliverables:
-
-- ManuscriptChange model or equivalent relationship.
-- Claim-to-manuscript-location links.
-- Response blocks with explicit issue, strategy, claim, evidence and manuscript references.
-- Staleness / invalidation rules.
-- Response generation context builder.
-- Cross-reviewer consistency audit.
-
-Tasks:
-
-1. Associate claims with manuscript sections, tables, figures, equations or source paths where possible.
-2. Record relevant Git commits and diffs for manuscript changes.
-3. Link each response block to the issues it addresses.
-4. Link response statements to evidence and manuscript changes where appropriate.
-5. Include contrary, incomplete, and inconclusive evidence in the response context.
-6. Generate reviewer-specific responses from the complete project context, not isolated prompts.
-7. Detect unresolved issues and response blocks that have no disposition.
-8. Detect stale response blocks after linked evidence or manuscript changes.
-9. Detect conflicting statements across reviewer responses.
-10. Check that the response describes actual completed work accurately.
-11. Keep scientific support judgments separate from deterministic provenance checks.
-
-Acceptance criteria:
-
-- A response block can be traced to its reviewer concern and chosen strategy.
-- Experimental statements can be traced to relevant evidence and runs.
-- Manuscript changes can be linked to the concerns that motivated them.
-- Updating evidence or manuscript state marks dependent artifacts for re-audit.
-- The system catches missing coverage and stale links.
-- The system does not claim to automatically prove scientific truth.
-
-## Phase W5 — Integrated end-to-end orchestration
-
-**Goal:** Make the project workflow feel like one continuous process rather than a sequence of disconnected commands.
-
-Deliverables:
-
-- Project-level `workflow run/resume/status`.
-- Dependency-aware scheduling.
-- Human approval checkpoints.
-- Bounded repair and retry policy.
-- Reconciliation after crashes or unknown worker outcomes.
-- Project-level daily/summary report.
-- End-to-end golden scenario.
-
-Tasks:
-
-1. Define stage transitions using existing orchestrator patterns.
-2. Have the workflow identify the next eligible action from project state.
-3. Dispatch an agent only when required inputs and permissions are present.
-4. Pause at strategy, protocol, evidence interpretation, and final approval gates.
-5. Resume from committed state without re-importing or duplicating work.
-6. Ensure task completion updates issue and strategy status only through validated transitions.
-7. Ensure a failed or inconclusive result routes back to strategy planning.
-8. Ensure new review snapshots flag affected issues and dependent artifacts.
-9. Generate a project digest summarizing completed work, blockers and next actions.
-10. Add crash/fault tests across each major stage.
-
-Acceptance criteria:
-
-- One command can advance the project until the next human decision or blocking condition.
-- Resuming does not duplicate completed runs or agent dispatches.
-- The workflow can return to strategy planning after an inconclusive result.
-- All major project transitions are represented in the event log.
-- A complete multi-reviewer fixture reaches final preview.
-
-## Phase W6 — Agent-native integration and distribution
-
-**Goal:** Make RebuttalFlow easy to use from Codex and other agents without making Skill the system of record.
-
-Deliverables:
-
-- Thin Codex Skill / agent instructions.
-- Stable CLI JSON interface.
-- Minimal MCP server or adapter.
-- Installation and onboarding docs.
-- Example integrations for Codex and Claude Code.
-- Agent capability / adapter diagnostics.
-
-Tasks:
-
-1. Define a versioned machine-readable CLI contract.
-2. Add read-only project discovery and status commands.
-3. Add structured proposal commands for triage, strategies, tasks and responses.
-4. Add mutation preconditions and explicit human decision operations.
-5. Add MCP tools that wrap the same Controller operations.
-6. Create a thin Skill that teaches an Agent how to use the project tools.
-7. Do not put workflow policy exclusively in the Skill.
-8. Add an integration test using a fake agent CLI.
-9. Document which data is passed to external agents and when.
-10. Provide a minimal "start a rebuttal project" walkthrough.
-
-Acceptance criteria:
-
-- A user can invoke RebuttalFlow from Codex without manually pasting all reviews and project context.
-- The agent can inspect project state and propose structured updates.
-- The Controller rejects invalid or stale mutations.
-- The same project can be continued with a different compatible Agent.
-- Skill removal does not destroy project state or core workflow behavior.
-
-## Phase W7 — Submission readiness and release polish
-
-**Goal:** Deliver a coherent, safe, and understandable first Integrated Rebuttal Workspace release.
-
-Deliverables:
-
-- End-to-end acceptance suite.
-- Onboarding and demo project.
-- Workspace UI polish.
-- Venue-specific checks and final preview.
-- Approval and publisher integration.
-- Clear feature-status documentation.
-- Release checklist and upgrade/migration guidance.
-
-Tasks:
-
-1. Verify review ingestion and snapshot handling.
-2. Verify issue coverage and strategy disposition.
-3. Verify task/run/evidence provenance.
-4. Verify manuscript build and response links.
-5. Verify reviewer-specific and cross-reviewer audits.
-6. Verify character limits and venue configuration.
-7. Verify approval invalidation after any relevant content change.
-8. Verify publication remains behind explicit human authorization.
-9. Prepare a realistic sample project with synthetic or public data clearly labeled.
-10. Document limitations and supported platforms.
-
-Acceptance criteria:
-
-- A new user can complete the sample workflow without reading developer architecture docs.
-- A researcher can identify all unresolved reviewer concerns.
-- Every response block has a clear source of reasoning and relevant project links.
-- The final preview is internally consistent and subject to human approval.
-- No synthetic result is represented as a real paper result.
+# 8. Adoption-Driven Roadmap (W0 – W5)
+
+Re-ordered to deliver real-world usability inside Codex/Claude Code **before** investing heavily in UI polish:
+
+| Phase | Focus | Priority | Deliverable & User Value |
+|---|---|---|---|
+| **W0** | Product contract & code gap audit | P0 | **Done** — aligned lightweight v0.2 plan and modular improvement specs |
+| **W1** | Lean project model, staleness/impact engine & BYOE/BYOM | P0 | **Done** — `ProjectManifest`, `IssueCluster`, `ResponseStrategy`, `ManuscriptChange`, `analyze_impact()`, `evaluate_staleness()`, BYOE (`evidence import`) & BYOM (`manuscript sync`), backward-compatible replay |
+| **W2** | Agent-native interface | P0 | **Verified locally:** 12 stdio MCP tools, project-local setup for Codex/Claude/Cursor, optional packaged thin skill, text import, batch Gate 1, next actions and strict Markdown export. |
+| **W3** | Adaptive research and cross-reviewer audit | P0 | **Verified locally:** six strategy types, shared runs, four claim effects, Gate 2 pivots, drift checks and idempotent recovery after CPU execution. |
+| **W4** | Three-view inspector | P1 | **Verified in a browser:** persistent loopback project, versioned Gate 1/2 decisions, drift block, local preview and export. No Gate 3 signing or publisher endpoint. |
+| **W5** | Rehearsal, evaluation kit and onboarding | P0/P1 | **Engineering acceptance passed:** [synthetic week](../../examples/lightweight_workspace_demo/) via CLI and real stdio MCP, five injected changes, strict export; [matched A/B/C coordinator and report](../../examples/eval_harness/). No real-model scores or first-time participant timings. |
+
+Local acceptance: 282 Python tests passed; configured state/controller coverage 94.03% (minimum 90%). Ruff, mypy, seven separate bridge tests, the frontend build, and browser verification passed. Both strict golden exports produced the same three files byte for byte. See the [phase ledger](../improvement/README.md) for scope and the [offline report](../../examples/eval_harness/offline-report.md) for the measured results.
+
+### Explicitly deferred (P2 — only build if user demand proves it)
+- Multi-user hosted cloud SaaS / authentication
+- Distributed cluster schedulers (Slurm job submission plugins — use BYOE import first)
+- 7-screen custom web IDE / rich Overleaf editor clone
+- Generic non-rebuttal workflow plugin engine
 
 ---
 
-# 10. What to Build First: Prioritization
+# 9. Proving Real Impact: Evaluation & Launch Criteria
 
-Do not implement every screen and model at once. Prioritize the features that create the strongest product difference.
+Claims about "less fragmentation" are not enough. To build credible open-source and research impact, Phase W5 must validate two things:
 
-## P0 — Must-have for the next milestone
-
-1. Project-centric overview and next-action model.
-2. Explicit Issue → Strategy → Task relationships.
-3. Cross-reviewer issue clustering and shared tasks.
-4. Strategy types that distinguish writing, analysis, experiment, clarification and limitation.
-5. A coherent end-to-end workflow that can resume.
-6. Response blocks linked to issues, evidence and manuscript changes.
-7. A realistic demo showing the full lifecycle.
-
-These features directly improve the user's ability to complete a rebuttal.
-
-## P1 — Important after the first workspace milestone
-
-1. Persistent UI for reviews, issues, research and responses.
-2. Manuscript change tracking and cross-reviewer consistency.
-3. Dependency-aware invalidation.
-4. Codex Skill and MCP integration.
-5. Project digest and task queue.
-6. Better cost and progress visibility.
-
-## P2 — Defer until usage demonstrates demand
-
-1. Multi-user collaboration and remote hosted workspace.
-2. Cloud execution and distributed GPU scheduling.
-3. General-purpose Research Workflow Plugin system.
-4. Sophisticated autonomous scientific diagnosis.
-5. Broad integrations with every experiment tracker or writing platform.
-6. Complex multi-agent negotiation and dynamic role allocation.
-
----
-
-# 11. How to Demonstrate the Product Difference
-
-A product positioning claim is not enough. RebuttalFlow should demonstrate that it improves the end-to-end experience compared with Codex + Skill.
-
-## 11.1 Baselines
-
-Use the same model family, paper repository, review set, compute budget, and task instructions.
-
+## 9.1 Controlled comparison (`Codex + Strong Skill` vs. `Codex + RebuttalFlow`)
+Using the same model family, paper repo, review set, and budget:
 - **Baseline A:** Codex with a plain prompt.
-- **Baseline B:** Codex with a carefully written Rebuttal Skill.
-- **Baseline C:** Codex integrated with RebuttalFlow.
+- **Baseline B:** Codex with a well-crafted Rebuttal Skill + helper scripts (never artificially weakened).
+- **Baseline C:** Codex connected to RebuttalFlow via MCP + Thin Skill.
 
-Do not intentionally weaken the Skill baseline. Give it reasonable instructions and helper scripts. The comparison should be credible.
+Evaluate on multi-reviewer scenarios with injected real-world disruptions (session interruption, external result import, negative/inconclusive ablation, late manuscript edit, updated review snapshot):
+1. **Primary quality:** blind expert rating of response quality, scientific honesty, and revised paper consistency.
+2. **Failure prevention:** cross-reviewer contradictions caught, stale citations blocked, missed reviewer sub-questions, ungrounded claims prevented.
+3. **Adoption friction (critical):** setup time, number of manual copy-paste/sync actions, total human wall-clock time, token cost—**honestly reporting where RebuttalFlow adds overhead**.
 
-## 11.2 Scenario design
+## 9.2 Adoption targets (not yet measured with first-time participants)
+The release succeeds only when a researcher who has never read our architecture docs can:
+1. Install and get their first actionable issue/audit report in **under 5 minutes** (Tier 1);
+2. Connect Codex or Claude Code via MCP/Skill and work naturally inside their paper repo without manually editing JSON/YAML (Tier 2);
+3. Import an external experiment result or local Git edit and immediately see which reviewer drafts became stale;
+4. Watch a negative result cleanly trigger a strategy pivot and prevent two reviewer letters from contradicting each other;
+5. Approve and preview the exact final responses with zero lock-in to the tool.
 
-Create a realistic synthetic or public-paper case with:
+---
 
-- At least three reviewers.
-- Overlapping reviewer concerns.
-- At least one writing-only issue.
-- At least one issue answerable from existing evidence.
-- At least one analysis task.
-- At least one new experiment task.
-- An experiment with an inconclusive or negative result.
-- A manuscript change that affects more than one response.
-- A reviewer issue that remains partially unresolved.
+# 10. Risks and Mitigations
 
-Inject workflow events:
-
-- Agent session ends and resumes.
-- An experiment fails or returns incomplete output.
-- A new review snapshot changes an issue.
-- Evidence changes after a response draft has been written.
-- A manuscript change makes a response stale.
-
-## 11.3 Evaluation dimensions
-
-| Dimension | Possible metric |
+| Risk | Mitigation |
 |---|---|
-| Issue understanding | Human-rated issue interpretation accuracy |
-| Issue coverage | Fraction of reviewer concerns with explicit disposition |
-| Strategy quality | Human-rated appropriateness and feasibility |
-| Research completion | Fraction of planned tasks completed or explicitly dispositioned |
-| Evidence linkage | Fraction of experimental statements linked to relevant runs/evidence |
-| Manuscript-response consistency | Number of detected contradictions or stale references |
-| Workflow continuity | Duplicate work after interruption; recovery success |
-| User effort | Manual coordination actions and time |
-| Cost | Model tokens, compute time, and wall-clock time |
-| Final quality | Blind expert rating of response quality and paper revision |
-
-The primary outcome should be **final rebuttal and revised-paper quality**, not the number of agents, tool calls, or successfully executed scripts.
-
-Engineering reliability metrics are secondary outcomes that explain why the integrated system performs better.
-
-## 11.4 Important experimental caveat
-
-A comparison on one paper is only a demonstration, not convincing evidence of general superiority.
-
-For a stronger evaluation:
-
-- Use multiple papers and venues where possible.
-- Have independent researchers rate issue interpretation, strategy quality, response quality, and paper changes.
-- Blind the raters to the system condition.
-- Report cost and time, not only quality.
-- Include cases where RebuttalFlow adds overhead or does not improve the result.
-- Separate improvements due to better workflow organization from improvements due to a different model or prompt.
+| **Too heavy for a 7-day deadline** | Enforce 3-tier progressive adoption, 4-concept UX, 3 batchable gates, and BYOE/BYOM escape hatches. |
+| **Indistinguishable from a Markdown Skill** | Lead with deterministic cross-reviewer impact analysis, automatic staleness invalidation, and negative-result pivot—backed by transparent head-to-head evals. |
+| **Over-investing in frontend UI** | Ship MCP + Thin Skill + CLI first (W2); cap local UI at 3 read-first views (W4). |
+| **Forcing local execution on Slurm users** | Make external result import (BYOE) a first-class path alongside local Worktree execution. |
+| **Confusing engineering provenance with scientific truth** | Keep `Execution ≠ Evidence ≠ Claim` explicit; clearly distinguish `local_controlled` vs `external_import` provenance. |
 
 ---
 
-# 12. Demo Design: Show a Complete Rebuttal, Not a Feature Tour
-
-The public demo should tell one coherent story.
-
-Suggested demo title:
-
-**From Reviewer Feedback to a Stronger Paper: A Complete Rebuttal Workflow**
-
-## Demo scenario
-
-A fictional paper receives three reviewer reports.
-
-- Reviewer 1 questions robustness.
-- Reviewer 2 requests a missing baseline.
-- Reviewer 3 questions statistical reliability.
-
-Two comments overlap and can be answered by a shared experiment. Another can be answered using existing results. One experiment produces an inconclusive outcome.
-
-## Demo sequence
-
-1. Import the reviews.
-2. Show atomic issues and cross-reviewer clusters.
-3. Confirm the interpretations.
-4. Generate response strategies.
-5. Show that some issues need no new experiment.
-6. Create one shared task for overlapping concerns.
-7. Dispatch a coding agent to implement the experiment.
-8. Execute runs and inspect results.
-9. Show an inconclusive result and revise the strategy.
-10. Update the manuscript and its claims.
-11. Generate reviewer-specific responses from the complete project context.
-12. Run coverage, evidence and consistency audits.
-13. Preview the final response and manuscript changes.
-
-The key moment should be:
-
-**A new research result changes the response strategy, and the entire project reflects that change.**
-
-This demonstrates that RebuttalFlow is not just a collection of agent calls. It is a connected project workflow.
-
----
-
-# 13. Product and Documentation Changes
-
-The README should be rewritten around the user problem and end-to-end workflow.
-
-## Suggested README structure
-
-1. One-line promise: From Reviews to a Stronger Paper.
-2. The problem: rebuttal work is fragmented across reviews, agents, experiments, manuscripts and response documents.
-3. What RebuttalFlow does: one project workspace for the full process.
-4. A complete workflow diagram.
-5. A realistic end-to-end case study.
-6. How it works with Codex / Claude Code.
-7. What is deterministic and what still requires human judgment.
-8. Quickstart.
-9. Current status and roadmap.
-10. Architecture and developer documentation.
-
-## Suggested short description
-
-> RebuttalFlow is an integrated workspace for turning reviewer feedback into research actions, experiments, manuscript revisions, and evidence-backed rebuttals. It coordinates your existing coding agents and keeps the entire response process connected in one persistent project.
-
-## Suggested tagline options
-
-- From Reviews to a Stronger Paper.
-- Turn Reviewer Feedback into Research Progress.
-- One Workspace for the Entire Rebuttal Process.
-- Plan, Execute, Revise, and Respond.
-
-Recommended: **From Reviews to a Stronger Paper.**
-
----
-
-# 14. Risks and Design Decisions
-
-## R1. Building a large UI before validating the workflow
-
-**Risk:** A dashboard looks integrated but does not reduce coordination work.
-
-**Mitigation:** First make project status, issue-strategy-task relationships, and next actions correct. Build read-only views before complex interactions.
-
-## R2. Reimplementing Codex
-
-**Risk:** RebuttalFlow becomes another agent product and inherits the cost of maintaining a model runtime.
-
-**Mitigation:** Keep external agents replaceable. RebuttalFlow owns the project and workflow, not the reasoning runtime.
-
-## R3. Overengineering the generic Harness
-
-**Risk:** The project spends time on plugin abstractions, distributed schedulers, and general-purpose workflow engines before the Rebuttal experience is excellent.
-
-**Mitigation:** Keep Rebuttal as the only first-class workflow. Abstract only after a second workflow provides concrete evidence that the abstraction is needed.
-
-## R4. Treating every reviewer comment as an experiment
-
-**Risk:** The workflow becomes expensive, slow, and scientifically inappropriate.
-
-**Mitigation:** Strategy generation must distinguish clarification, writing, existing evidence, analysis, new experiments, and limitations.
-
-## R5. Confusing provenance with scientific validity
-
-**Risk:** The system implies that a complete run archive proves a claim.
-
-**Mitigation:** Separate:
-- Execution validity: did the recorded process run as specified?
-- Evidence completeness: are the expected observations and artifacts present?
-- Scientific interpretation: what do the results support?
-- Response adequacy: does the response address the reviewer fairly?
-
-## R6. Excessive human approval gates
-
-**Risk:** The product becomes slower than using Codex directly.
-
-**Mitigation:** Gate consequential decisions, not every operation. Batch related decisions and make approvals proportional to risk.
-
-## R7. Excessive setup
-
-**Risk:** Users must configure OpenReview, Git, Python, GPUs, LaTeX, and multiple agents before seeing value.
-
-**Mitigation:** Offer a staged experience:
-- Import reviews and inspect issues first.
-- Use existing results without configuring experiment execution.
-- Enable external agent dispatch only when needed.
-- Enable local experiment execution only for empirical tasks.
-- Keep manual handoff available.
-
-## R8. Overclaiming integration
-
-**Risk:** Users assume RebuttalFlow edits Overleaf, understands every PDF claim, or proves scientific correctness automatically.
-
-**Mitigation:** Document exactly which integrations are read-only, which are local, which are proposed, and which require human confirmation.
-
----
-
-# 15. Engineering Rules for the Next Development Cycle
-
-1. Preserve the current File-First architecture and event log as the source of truth.
-2. Do not introduce a second authoritative database.
-3. All canonical mutations go through the Controller.
-4. Keep external agent adapters independent of domain state writes.
-5. Version all new schemas.
-6. Provide deterministic migrations for existing workspaces.
-7. Add event replay and fault tests for every new stateful entity.
-8. Keep frontend code as a read model and interaction layer.
-9. Use structured JSON contracts for Agent proposals.
-10. Treat agent output as untrusted proposal data.
-11. Keep original reviewer text immutable.
-12. Keep failed and negative experiment records.
-13. Use explicit invalidation rules for stale downstream artifacts.
-14. Do not automatically claim that a result supports a scientific claim.
-15. Maintain CLI-only access to every essential workflow operation.
-16. Ensure the demo and docs accurately distinguish implemented features from planned features.
-
----
-
-# 16. First 30-Day Implementation Plan
-
-This is a suggested order for a small team or a single primary developer using coding agents.
-
-## Week 1 — Repository audit and product contract
-
-- Audit actual code against README, architecture, and roadmap.
-- Draw the current entity relationship diagram.
-- Define Issue, Cluster, Strategy, Task, Evidence, Claim, ManuscriptChange, ResponseBlock relationships.
-- Define lifecycle and invalidation rules.
-- Create a realistic multi-reviewer golden fixture.
-- Finalize the workspace navigation and Overview wireframe.
-
-**Deliverable:** Product contract and implementation gap report.
-
-## Week 2 — Project-centric workflow
-
-- Implement missing Project / Cluster / Strategy models.
-- Add Controller operations and event types.
-- Add relationship integrity validation.
-- Add migration tests.
-- Add CLI commands for project status, issue clusters, and strategy proposals.
-- Implement next-action calculation.
-
-**Deliverable:** A project can represent multiple reviewers, shared concerns, strategies and linked tasks without relying on chat history.
-
-## Week 3 — Strategy-to-research integration
-
-- Build issue and paper context packages.
-- Generate structured strategy proposals through external agents.
-- Support writing, clarification, existing-evidence, analysis, experiment and limitation strategies.
-- Convert confirmed strategies into TaskSpec proposals.
-- Support one task addressing multiple issues.
-- Add strategy and task status views to the existing Studio or a minimal local UI.
-
-**Deliverable:** A reviewer concern can be followed from original quote to a confirmed strategy and one or more research tasks.
-
-## Week 4 — End-to-end demo and evaluation
-
-- Connect task completion and evidence review back to strategies and issues.
-- Connect response blocks to issues, evidence and manuscript changes.
-- Add stale-artifact and coverage checks.
-- Build the complete synthetic demo.
-- Run Codex + Skill versus Codex + RebuttalFlow on the same scenario.
-- Record user effort, completion, quality, cost and failure handling.
-- Rewrite README around the product motivation.
-
-**Deliverable:** A credible end-to-end product demonstration and an initial comparison showing where the workspace adds value.
-
-The four-week plan is a prioritization proposal, not a guarantee of implementation time. If the current code already contains a capability, reuse it rather than reimplementing it.
-
----
-
-# 17. Definition of Done: What Should the First Integrated Workspace Release Prove?
-
-A release should not be considered successful merely because all modules exist.
-
-It should demonstrate one complete user outcome.
-
-Given a paper with multiple reviewer comments:
-
-1. The user imports or syncs reviews once.
-2. RebuttalFlow extracts and organizes issues without losing original reviewer provenance.
-3. Related issues can be connected and addressed by shared tasks.
-4. The system proposes different strategies depending on the nature of each concern.
-5. The user can approve the strategy and the required research plan.
-6. Existing agents can execute the work through the harness.
-7. Results are linked back to the issues and claims they address.
-8. Inconclusive results can trigger a strategy revision.
-9. Manuscript changes and reviewer responses remain connected.
-10. The system identifies unresolved concerns, missing evidence, and stale or inconsistent responses.
-11. The user can inspect the complete project and approve the final deliverables.
-12. The project can be resumed after an interruption without losing its history.
-
-The user should be able to answer, at any point:
-
-- What did each reviewer ask?
-- What did we decide to do?
-- Why did we choose that strategy?
-- What work has actually been completed?
-- What did the results show?
-- What changed in the paper?
-- How does the final response address the concern?
-- What remains unresolved?
-
-If RebuttalFlow can answer these questions in one coherent workspace, it has delivered something meaningfully different from a Skill.
-
----
-
-# 18. Final Strategic Recommendation
-
-The next stage should not be "add more Harness features."
-
-It should be:
-
-> **Turn the existing Harness into the execution foundation of a project-centric Integrated Rebuttal Workspace.**
-
-Keep the existing architecture. Change the product center of gravity.
-
-The most important development sequence is:
-
-1. **Project model:** make the paper's rebuttal cycle the primary unit of work.
-2. **Issue and strategy model:** connect reviewer concerns to explicit response decisions.
-3. **Research integration:** connect strategies to tasks, experiments and evidence.
-4. **Manuscript-response integration:** connect results to paper changes and reviewer-specific responses.
-5. **Workspace experience:** make progress, dependencies, blockers and next actions visible.
-6. **Agent-native access:** let Codex and Claude operate the project through stable CLI/MCP contracts.
-7. **Evaluation:** demonstrate that the integrated workflow improves final response quality and reduces coordination overhead compared with Codex + Skill alone.
-
-The core product message is simple:
-
-**Researchers should not have to manage a rebuttal as dozens of disconnected conversations, scripts, experiments, and documents. RebuttalFlow should make the entire process one coherent project—from reviewer feedback to a stronger paper.**
+# 11. Engineering Guardrails (Unchanged)
+
+Lightweight UX never relaxes core correctness:
+1. Preserve `.rebuttal/` File-First state and append-only `events.jsonl` as the sole source of truth.
+2. All canonical mutations go through the Python `Controller` with optimistic locking (`expected_version`).
+3. Keep `models/` zero-IO and enforce the Layer 0–5 unidirectional dependency DAG (`tests/unit/test_architecture_layers.py`).
+4. Never embed LLM SDKs (`openai`, `anthropic`, `langchain`, etc.); external agents remain untrusted workers.
+5. Keep `mcp/` and `bridge/` strictly isolated from `publisher/`; final publication remains gated behind explicit human content-hash approval.
+6. Preserve all failed, negative, and superseded records; keep original reviewer quotes immutable.

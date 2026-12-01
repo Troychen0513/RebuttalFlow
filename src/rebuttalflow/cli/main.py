@@ -1,155 +1,304 @@
 import json
-import sys
-from collections.abc import Sequence
+from datetime import date
 from pathlib import Path
 from typing import Annotated, Any
 
 import typer
-from pydantic import ValidationError
-from typer._click.exceptions import UsageError
+from pydantic_core import to_jsonable_python
+from typer._click.core import Context
 from typer.core import TyperGroup
 
-from rebuttalflow.cli.common import Options
-from rebuttalflow.cli.demo_cmd import app as demo_app
-from rebuttalflow.cli.draft_cmd import app as draft_app
-from rebuttalflow.cli.draft_cmd import audit_cmd, preview_cmd
-from rebuttalflow.cli.evidence_cmd import app as evidence_app
-from rebuttalflow.cli.evidence_cmd import claims
-from rebuttalflow.cli.issue_cmd import app as issue_app
-from rebuttalflow.cli.paper_cmd import app as paper_app
-from rebuttalflow.cli.publish_cmd import approvals, submit_cmd
-from rebuttalflow.cli.review_cmd import app as review_app
-from rebuttalflow.cli.task_cmd import agents, digest_cmd
-from rebuttalflow.cli.task_cmd import app as task_app
-from rebuttalflow.cli.workflow_cmd import app as workflow_app
+from rebuttalflow.cli.inspector import run as serve_ui
+from rebuttalflow.cli.onboarding import Client
+from rebuttalflow.cli.onboarding import setup as install
 from rebuttalflow.controller.project import Project, StateError
+from rebuttalflow.mcp.server import serve
+from rebuttalflow.models.metric import Direction
+from rebuttalflow.models.workspace import PRESETS, Venue, WorkspaceConfig
+from rebuttalflow.orchestrator.blind import Agent, run_blind
+from rebuttalflow.orchestrator.native import WorkspaceTools
+from rebuttalflow.outer_loop.drafting.export import Format, export_replies
+from rebuttalflow.outer_loop.drafting.share_html import share as share_pack
+from rebuttalflow.outer_loop.ingestion.text import import_reviews
+from rebuttalflow.outer_loop.recon.store import recon as collect_refs
 
 
-class DiagnosticGroup(TyperGroup):
-    """Keep parser errors (including missing arguments) machine readable too."""
-
-    def main(
-        self,
-        args: Sequence[str] | None = None,
-        prog_name: str | None = None,
-        complete_var: str | None = None,
-        standalone_mode: bool = True,
-        windows_expand_args: bool = True,
-        **extra: Any,
-    ) -> Any:
-        argv = sys.argv[1:] if args is None else args
+class CommandGroup(TyperGroup):
+    def invoke(self, ctx: Context) -> Any:
         try:
-            result = super().main(
-                argv, prog_name, complete_var, False, windows_expand_args, **extra
-            )
-        except UsageError as exc:
-            error = StateError(
-                "invalid_argument",
-                "cli",
-                exc.format_message(),
-                "Check the command's --help and correct its arguments.",
-                2,
-            )
-        except StateError as exc:
-            error = exc
-        except ValidationError as exc:
-            detail = exc.errors(include_input=False, include_url=False)[0]
-            error = StateError(
-                "invalid_schema",
-                ".".join(map(str, detail["loc"])) or "proposal",
-                detail["msg"],
-                "Correct the input fields and retry.",
-                2,
-            )
-        except OSError as exc:
-            error = StateError(
-                "io_error",
-                str(exc.filename or "workspace"),
-                str(exc),
-                "Check files and permissions. After a write error, rebuild and inspect state before retrying.",
-            )
-        else:
-            if standalone_mode:
-                raise SystemExit(result)
-            return result
-        typer.echo(
-            json.dumps({"error": error.diagnostic()}, ensure_ascii=False)
-            if "--json" in argv
-            else str(error),
-            err=True,
-        )
-        if standalone_mode:
-            raise SystemExit(error.exit_code)
-        return error.exit_code
+            return super().invoke(ctx)
+        except (OSError, ValueError, StateError) as exc:
+            typer.echo(str(exc), err=True)
+            raise typer.Exit(
+                exc.exit_code if isinstance(exc, StateError) else 2
+            ) from exc
 
 
 app = typer.Typer(
-    name="rebuttal",
-    cls=DiagnosticGroup,
-    help="RebuttalFlow file-first research harness.",
-    add_completion=False,
+    cls=CommandGroup, no_args_is_help=True, pretty_exceptions_enable=False
 )
-config_app = typer.Typer()
-state_app = typer.Typer()
-app.add_typer(issue_app, name="issue")
-app.add_typer(evidence_app, name="evidence")
-app.add_typer(claims, name="claim")
-app.add_typer(paper_app, name="paper")
-app.add_typer(workflow_app, name="workflow")
-app.add_typer(demo_app, name="demo")
-app.add_typer(config_app, name="config")
-app.add_typer(state_app, name="state")
-app.add_typer(draft_app, name="draft")
-app.add_typer(review_app, name="review")
-app.add_typer(task_app, name="task")
-app.add_typer(agents, name="agent")
-app.command("digest")(digest_cmd)
-app.command("audit")(audit_cmd)
-app.command("preview")(preview_cmd)
-app.add_typer(approvals, name="approval")
-app.command("submit")(submit_cmd)
+state = typer.Typer()
+app.add_typer(state, name="state", hidden=True)
 
 
 @app.callback()
-def options(
+def main(ctx: typer.Context, project_dir: Path = Path(".")) -> None:
+    ctx.obj = Project(project_dir)
+
+
+@app.command()
+def init(
     ctx: typer.Context,
-    project_dir: Annotated[Path, typer.Option(help="Paper project directory.")] = Path(
-        "."
-    ),
-    json_output: Annotated[
-        bool, typer.Option("--json", help="Emit machine-readable JSON.")
-    ] = False,
-    dry_run: Annotated[
-        bool, typer.Option(help="Preview without writing state.")
-    ] = False,
+    reviews: Annotated[Path | None, typer.Argument()] = None,
+    pdf: str | None = None,
+    venue: Venue = "custom",
+    rating_scale: int = 10,
 ) -> None:
-    ctx.obj = Options(Project(project_dir), json_output, dry_run)
+    """Create a workspace from frozen local inputs."""
+    p: Project = ctx.obj
+    cfg = WorkspaceConfig.model_validate(
+        {
+            "project_name": p.workspace.project_dir.name,
+            "venue": venue,
+            "char_limit": PRESETS[venue],
+            "common_char_limit": PRESETS[venue],
+            "frozen_pdf_path": pdf,
+            "rating_scale": rating_scale,
+        }
+    )
+    p.init(
+        cfg,
+        import_reviews(p.workspace.project_dir / reviews, rating_scale)
+        if reviews
+        else None,
+    )
+    typer.echo(str(p.workspace.root))
 
 
-@app.command()
-def init(ctx: typer.Context) -> None:
-    """Initialize a new .rebuttal workspace."""
-    opts: Options = ctx.obj
-    opts.emit(opts.project.init(dry_run=opts.dry_run))
-
-
-@config_app.command()
-def validate(ctx: typer.Context) -> None:
-    """Validate the project configuration and local paths."""
-    opts: Options = ctx.obj
-    config = opts.project.validate_config()
-    opts.emit({"valid": True, "project_name": config.project_name})
-
-
-@app.command()
-def status(ctx: typer.Context) -> None:
-    """Summarize entity counts by state."""
-    opts: Options = ctx.obj
-    opts.emit(opts.project.status(dry_run=opts.dry_run))
-
-
-@state_app.command()
+@state.command()
 def rebuild(ctx: typer.Context) -> None:
-    """Replay the audit log and rebuild registered snapshots and draft artifacts."""
-    opts: Options = ctx.obj
-    opts.emit(opts.project.rebuild(dry_run=opts.dry_run))
+    """Restore projections from the append-only history."""
+    typer.echo(f"Replayed {ctx.obj.rebuild().event_count} events")
+
+
+def emit(value: object) -> None:
+    typer.echo(
+        value
+        if isinstance(value, str)
+        else json.dumps(to_jsonable_python(value), ensure_ascii=False, indent=2)
+    )
+
+
+@app.command()
+def setup(
+    ctx: typer.Context, client: Annotated[Client, typer.Argument()], write: bool = False
+) -> None:
+    """Preview or install a project-local MCP configuration and thin skill."""
+    emit(install(ctx.obj.workspace.project_dir, client, write))
+
+
+@app.command()
+def brief(
+    ctx: typer.Context,
+    reviewer: str | None = None,
+    json_output: Annotated[bool, typer.Option("--json")] = False,
+) -> None:
+    """Restore a compact snapshot of this rebuttal."""
+    emit(
+        WorkspaceTools(ctx.obj).rebuttal_brief(
+            reviewer, "json" if json_output else "markdown"
+        )
+    )
+
+
+@app.command("map")
+def show_map(
+    ctx: typer.Context, json_output: Annotated[bool, typer.Option("--json")] = False
+) -> None:
+    """Rank shared experiments, PDF anchors, citations and limitations."""
+    result = WorkspaceTools(ctx.obj).get_battle_map()
+    if json_output:
+        emit(result)
+    else:
+        for key, rows in result.items():
+            typer.echo(
+                key
+                + ": "
+                + (", ".join(f"{r['group']} ({r['roi_score']})" for r in rows) or "-")
+            )
+
+
+mcp = typer.Typer()
+app.add_typer(mcp, name="mcp", hidden=True)
+
+
+@mcp.command("serve")
+def mcp_serve(ctx: typer.Context) -> None:
+    serve(ctx.obj)
+
+
+metric = typer.Typer(no_args_is_help=True)
+app.add_typer(metric, name="metric", help="Bind and refresh local experiment outputs.")
+
+
+@metric.command("bind")
+def metric_bind(
+    ctx: typer.Context,
+    metric_id: str,
+    file: Path,
+    issue: Annotated[list[str] | None, typer.Option("--issue")] = None,
+    direction: Direction = "supports",
+    title: str | None = None,
+) -> None:
+    emit(
+        WorkspaceTools(ctx.obj).bind_metric(
+            metric_id, str(file), issue or [], title, direction
+        )
+    )
+
+
+@metric.command("sync")
+def metric_sync(ctx: typer.Context) -> None:
+    emit(WorkspaceTools(ctx.obj).sync_metrics())
+
+
+@metric.command("list")
+def metric_list(ctx: typer.Context) -> None:
+    emit(ctx.obj.read().metrics)
+
+
+@app.command("check")
+def preflight(
+    ctx: typer.Context,
+    target: str | None = None,
+    json_output: Annotated[bool, typer.Option("--json")] = False,
+) -> None:
+    """Check exact length, anonymity, syntax, drift and coverage."""
+    result = WorkspaceTools(ctx.obj).check_preflight(target)
+    if json_output:
+        emit(result)
+    else:
+        typer.echo("PASS" if result["passed"] else "FAIL")
+        for f in result["findings"]:
+            typer.echo(f"{f['target']}: {f['code']}: {f['message']}")
+    if not result["passed"]:
+        raise typer.Exit(1)
+
+
+@app.command("export")
+def export(
+    ctx: typer.Context,
+    out: Path = Path("rebuttal-export"),
+    format: Format = "openreview",
+) -> None:
+    """Export checked replies to a new directory; never submit online."""
+    emit(export_replies(ctx.obj, ctx.obj.workspace.project_dir / out, format))
+
+
+@app.command("squeeze-check", hidden=True)
+def squeeze_check(
+    ctx: typer.Context, target: str, candidate: Path | None = None
+) -> None:
+    t = WorkspaceTools(ctx.obj)
+    result = t.check_preflight(
+        target,
+        candidate.read_text()
+        if candidate
+        else t.get_context("draft", target).template_text,
+    )
+    emit(result)
+    if not result["passed"]:
+        raise typer.Exit(1)
+
+
+recon = typer.Typer(no_args_is_help=True)
+app.add_typer(recon, name="recon", help="Find public metadata for missing references.")
+
+
+@recon.command("run")
+def recon_run(
+    ctx: typer.Context, offline: bool = False, submission_date: str | None = None
+) -> None:
+    emit(
+        collect_refs(
+            ctx.obj,
+            None,
+            {},
+            not offline,
+            date.fromisoformat(submission_date) if submission_date else None,
+        )
+    )
+
+
+@recon.command("list")
+def recon_list(ctx: typer.Context) -> None:
+    emit(ctx.obj.read().refs)
+
+
+@recon.command("add")
+def recon_add(
+    ctx: typer.Context,
+    title: str,
+    issue: Annotated[list[str] | None, typer.Option("--issue")] = None,
+) -> None:
+    emit(collect_refs(ctx.obj, [title], {title: issue or []}, False))
+
+
+@app.command("ui")
+def ui(ctx: typer.Context, port: int = 0, enable_agent_bridge: bool = False) -> None:
+    """Open the loopback review desk."""
+    serve_ui(ctx.obj, port, enable_agent_bridge)
+
+
+@app.command()
+def share(ctx: typer.Context, out: Path = Path("review-pack.html")) -> None:
+    """Export an offline advisor pack. See also: feedback, redteam."""
+    path = ctx.obj.workspace.project_dir / out
+    share_pack(ctx.obj, path)
+    typer.echo(str(path))
+
+
+feedback = typer.Typer(no_args_is_help=True)
+redteam = typer.Typer(no_args_is_help=True)
+app.add_typer(feedback, name="feedback", hidden=True)
+app.add_typer(redteam, name="redteam", hidden=True)
+
+
+@feedback.command("import")
+def import_feedback(ctx: typer.Context, file: Path) -> None:
+    data = json.loads(file.read_bytes())
+    emit(
+        WorkspaceTools(ctx.obj).manage_feedback(
+            "import", {"comments": data} if isinstance(data, list) else data
+        )
+    )
+
+
+@feedback.command("list")
+def feedback_list(ctx: typer.Context) -> None:
+    emit(WorkspaceTools(ctx.obj).manage_feedback())
+
+
+@feedback.command("resolve")
+def feedback_resolve(ctx: typer.Context, comment_id: str) -> None:
+    emit(WorkspaceTools(ctx.obj).manage_feedback("resolve", {"comment_id": comment_id}))
+
+
+@redteam.command("prepare")
+def prepare(ctx: typer.Context, persona: str = "ac", out: Path | None = None) -> None:
+    p: Project = ctx.obj
+    data = WorkspaceTools(p).manage_feedback("prepare_redteam", {"persona": persona})
+    dest = out or Path("redteam-" + persona.replace(":", "-") + ".json")
+    dest = p.workspace.project_dir / dest
+    if dest.resolve().is_relative_to(p.workspace.root):
+        raise ValueError("Choose a packet path outside .rebuttal")
+    with dest.open("x", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+    typer.echo(str(dest))
+
+
+@redteam.command("run")
+def redteam_run(
+    ctx: typer.Context, agent: Annotated[Agent, typer.Option()], persona: str = "ac"
+) -> None:
+    emit(run_blind(ctx.obj, persona, agent))

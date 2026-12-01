@@ -1,40 +1,24 @@
-from typing import Annotated, Literal
+from datetime import datetime
 
-from pydantic import BaseModel, Field
+from pydantic import Field
 
-Text = Annotated[str, Field(pattern=r"\S")]
-
-
-class ResponseBlock(BaseModel, extra="forbid"):
-    schema_version: Literal["1.0"] = "1.0"
-    block_id: Text
-    target_reviewer: Text
-    issue_ids: list[Text] = Field(min_length=1)
-    draft_path: Text
-    version: int = Field(ge=1)
-    evidence_ids: list[Text] = Field(default_factory=list)
-    paper_edit_locations: list[Text] = Field(default_factory=list)
-    critic_report_path: Text | None = None
-    audit_passed: bool = False
-    approval_id: Text | None = None
-    pdf_hash: str | None = Field(default=None, pattern="^sha256:[0-9a-f]{64}$")
-    claim_ids: list[Text] = Field(default_factory=list)
-    no_evidence_reason: Text | None = None
+from rebuttalflow.models.workspace import Key, Record
 
 
-class DraftInput(BaseModel, extra="forbid"):
-    schema_version: Literal["1.0"] = "1.0"
-    block_id: Text
-    target_reviewer: Text
-    issue_ids: list[Text] = Field(min_length=1)
-    issue_versions: dict[Text, Annotated[int, Field(ge=1, strict=True)]]
-    evidence_ids: list[Text] = Field(default_factory=list)
-    paper_edit_locations: list[Text] = Field(default_factory=list)
-    text: Text
-    pdf_hash: str | None = Field(default=None, pattern="^sha256:[0-9a-f]{64}$")
-    claim_ids: list[Text] = Field(default_factory=list)
-    no_evidence_reason: Text | None = None
+class LockedSpan(Record):
+    id: Key
+    text: str
 
 
-class RegisteredDraft(ResponseBlock):
-    text: Text
+class ResponseDraft(Record):
+    target: Key
+    issue_ids: list[Key] = Field(default_factory=list)
+    template_text: str
+    rendered_text: str
+    char_count: int
+    char_limit: int | None = None
+    locked_spans: list[LockedSpan] = Field(default_factory=list)
+    bound_metric_ids: list[Key] = Field(default_factory=list)
+    stale_reasons: list[str] = Field(default_factory=list)
+    version: int
+    updated_at: datetime

@@ -1,108 +1,108 @@
-# 改进专题：Adaptive Research-to-Rebuttal Loop（动态研究反馈与策略调整）
+# 改进专题：Adaptive Research-to-Rebuttal Loop（动态研究反馈与跨 Reviewer 防漂移）
 
-> **核心思想：** RebuttalFlow 不仅执行预先制定的 Rebuttal 计划，还根据新产生的研究证据，动态重新评估回应策略、分析跨 Reviewer 影响，并级联调整实验任务、论文修改、回复草稿与审计状态，形成真正完整的 Workspace 闭环。  
-> **归属原则（SSOT）：** 本文为「动态研究反馈与策略调整」闭环的唯一权威设计规范；实体扩展索引见 [W1 模型与状态](w1-domain-and-state.md)，工作流与接口契约见 [W2 工作流与接口](w2-workflow-and-interfaces.md)，UI 与评测体现见 [W3 工作台与评测](w3-workspace-ui-and-eval.md)。  
-> **红线约束：** 严格遵守 [AGENTS.md](../../AGENTS.md) 架构不变量 #5（实验记录不可变，保留失败/负面结果）、#6（Protocol Lock 不可静默绕过）、#7（`Execution Validity ≠ Evidence Validity ≠ Claim Support`）与 #2（Controller 独占状态写入）。
+> **核心思想：** 这是 RebuttalFlow 相比普通 Markdown Skill 最不可替代的护城河——无论实验是在本机 Worktree 跑完，还是在 Slurm 集群跑完通过 **BYOE** 导入，只要新证据产出，系统就用确定性图遍历算出它牵动的所有 Reviewer、论文改动与草稿；正常支持结果**不制造多余审批**，但一旦出现削弱、反例或无定论结果，立即触发 **Gate 2** 策略重评估并级联标脏下游，杜绝跨 Reviewer 自相矛盾。  
+> **归属原则（SSOT）：** 本文为「动态研究反馈与策略调整」闭环的唯一权威设计规范；实体索引见 [W1 轻量内核与状态](w1-domain-and-state.md)，接口与 3 道门见 [W2 原生接口与闭环](w2-workflow-and-interfaces.md)，极简检查台与评测见 [W3 检查台与评测](w3-workspace-ui-and-eval.md)。  
+> **红线约束：** 严格遵守 [AGENTS.md](../../AGENTS.md) 架构不变量 #5（保留失败/负面结果）、#6（Protocol Lock 不可静默绕过）、#7（`Execution Validity ≠ Evidence Validity ≠ Claim Support`）与 #2（Controller 独占状态写入）。
 
 ---
 
-## 1. 为什么需要动态反馈闭环
+## 1. 为什么这是研究者真正害怕的高危痛点？
 
-在真实科研 Rebuttal 中，实验与分析并不是「按计划跑完就能直接填表」的线性流水线：
-- 一个原本打算「证明方法更鲁棒」的新实验，可能只在某些条件下成立、甚至在无序/高噪声条件下得出相反结论；
-- 一份新产出的 `Evidence` 往往同时关联多个 Reviewer 的 `Issue`、`Claim` 与 `ResponseBlock`；
-- 如果只修改其中一封回复而忘了更新另一位评审的回复、忘了修改论文主张，或仍沿用旧的 `AuditReport`，就会造成**跨 Reviewer 自相矛盾**与**论文—回复脱节**。
+在 7 天高压 Rebuttal 中，最容易导致被拒稿的不是“缺一个仪表盘”，而是**研究结果变化引发的链式漂移**：
+- 补做一组消融或噪声对照后，结果并没有完全支持原主张，甚至在部分条件下出现反例；
+- 这组结果同时回答了 **R1** 和 **R3** 的问题，还牵动了论文里的 **Table 2**；
+- 作者顺手改了 R1 的回复，却忘了更新 R3 的回复或忘了修正正文措辞，或者沿用了改稿前的旧审批——纯靠 Chat 记忆或 Markdown Skill 极难 100% 拦住这类事故。
 
-因此，RebuttalFlow 在「新 `Evidence` 登记 / 校验 / 人工核验」之后，引入四段式 **Adaptive Research-to-Rebuttal Loop**：
+因此，RebuttalFlow 在任何新 `Evidence`（本地受控运行 **或 BYOE 外部导入**）落盘后，运行四段式 **Adaptive Research-to-Rebuttal Loop**（遵循**异常驱动、低打扰**原则）：
 
 ```mermaid
 flowchart TD
-    E["新 Evidence 产出或更新\n(经确定性完整性校验 + 人工核验)"] --> P3["3. Cross-issue Impact Analysis\n(确定性图遍历: 识别受影响的 Issue / Cluster /\nStrategy / Claim / ManuscriptChange / ResponseBlock)"]
-    P3 --> P1["1. Strategy Re-evaluation\n(基于最新证据重新评估原 ResponseStrategy 是否仍成立)"]
-    P1 --> P2["2. Evidence-driven Adaptation\n(判断证据对原 Claim 的作用: supports / weakens / refutes / inconclusive\n选择适配路径，拒绝强行维护原观点)"]
-    P2 --> D{"人类确认适应性决策\n(HITL Gate)"}
-    D -->|原策略仍成立| KEEP["保持策略有效\n继续下游修稿/起草"]
-    D -->|需补充实验或分析| NEW_TASK["生成新版本 Strategy (supersedes 旧版)\n创建新 TaskSpec / 升级 Protocol 版本"]
-    D -->|削弱或推翻原主张| REFRAME["生成新版本 Strategy (如降级为 qualified / limitation)\n更新 Claim 映射 (记录 contradicting_evidence_ids)"]
-    NEW_TASK --> P4["4. Downstream Revision & Invalidation\n• 保留旧 Strategy 与历史修订记录\n• 标记受影响 ManuscriptChange / ResponseBlock 为 stale\n• 将既有 AuditReport / Approval 标记失效待重跑"]
+    E["新 Evidence 产出或 BYOE 外部导入\n(本地受控运行 或 Slurm/CSV 外部导入)"] --> P3["1. Cross-issue Impact Analysis (纯确定性)\n图遍历定位受影响的 Reviewer / Issue / Cluster /\nStrategy / Claim / ManuscriptChange / ResponseBlock"]
+    P3 --> P2["2. Evidence-driven Classification\n评估对原 Claim 影响: supports / weakens / refutes / inconclusive"]
+    P2 --> FAST{"是否支持原策略且无跨评审冲突?"}
+    FAST -->|是 Supports 且无冲突| KEEP["低打扰放行: 核验后继续更新关联草稿与论文\n(不强制弹出策略转向审批)"]
+    FAST -->|否 Weakens / Refutes / Inconclusive| P1["3. Strategy Re-evaluation 提案\n对照原 expected_outcome 生成 Adaptation 建议"]
+    P1 --> G2{"Gate 2: 异常与策略转向确认\n(仅在此高风险节点要求人类拍板)"}
+    G2 -->|补充实验或分析| NEW_TASK["生成新版本 Strategy (supersedes 旧版)\n创建新 TaskSpec / 升级 Protocol 或安排外部实验"]
+    G2 -->|削弱或推翻原主张| REFRAME["生成新版本 Strategy (降级为 qualified / limitation)\n记录 Claim.contradicting_evidence_ids"]
+    NEW_TASK --> P4["4. Downstream Revision & Invalidation\n• 旧 Strategy 置 superseded 永久留档\n• 跨 Reviewer 关联草稿与论文改动自动标 stale\n• 旧 AuditReport 与 ApprovalRecord 立即失效"]
     REFRAME --> P4
     KEEP --> P4
-    P4 --> REV["更新 ManuscriptChange 与 ResponseBlock\n重新执行跨 Reviewer Consistency Audit"]
+    P4 --> REV["同步更新受影响的 ManuscriptChange 与多封 ResponseBlock\n重跑 run_audit 清除 cross_reviewer_drift"]
 ```
 
 ---
 
 ## 2. 四大核心机制详细设计
 
-### 2.1 Strategy Re-evaluation（策略重评估）
-
-当关联某 `TaskSpec` 或 `Issue` 的新 `Evidence` 落盘（或实验失败 / 超时 / 校验被拒）后，系统**不会直接跳过到草稿起草**，而是自动触发策略重评估节点：
-
-- **输入上下文包**：
-  - 原 `ResponseStrategy`（目标、预期结果 `expected_outcome`、假设与风险）；
-  - 新产出的 `Evidence`（指标表、完整性报告、异常/偏差说明）以及失败或负面 `RunManifest`；
-  - 关联的 `Issue` 原文引文（`original_quote`）与论文当前 `Claim`。
-- **评估输出（结构化提案，经人类确认）**：
-  - `verdict`：
-    - `still_valid`：原策略继续成立，可按原计划推进修稿与回复；
-    - `needs_additional_task`：原方向可行，但证据尚不充分，需要追加新的 `analysis` 或 `experiment` 任务（若改协议须走 Protocol 版本升级）；
-    - `needs_strategy_pivot`：原策略不再成立，必须切换 `strategy_type`（例如从 `experiment` 转为 `limitation` 或 `mixed`）并收敛主张；
-    - `blocked_needs_human`：存在超出自动化边界的学术分歧，暂停交由作者定夺。
-  - `rationale`：对照 `expected_outcome` 与实测证据说明为何维持或调整策略。
-  - `recommended_actions`：新增任务草案、协议修订建议或策略替代草案。
-
-### 2.2 Evidence-driven Adaptation（证据驱动的回应适配）
-
-严格区分「证据有效性（确定性检查）」与「对主张的支撑力度（学术判断 + 人工确认）」，防止 Agent 为迎合原观点而粉饰或忽略反例：
-
-| 证据对原 Claim 的影响 (`claim_impact`) | 系统强制约束 | 推荐适配路径 |
-| --- | --- | --- |
-| **`supports`（支持）** | 关联至 `Claim.supporting_evidence_ids`，校验协议与种子完备 | 维持或细化原策略，按范围准确写入回复与论文 |
-| **`weakens`（削弱 / 条件受限）** | 同时记录支持与限制条件，禁止在回复中宣称无条件优势 | 修订 `ResponseStrategy` 为限定适用边界（qualified claim），同步调整论文表述与回复 |
-| **`refutes`（推翻 / 反例）** | 强制写入 `Claim.contradicting_evidence_ids`；**禁止隐藏或丢弃该 Run/Evidence** | 触发策略转向（如 `limitation` / 修正原结论 / 补充边界分析），要求回复与论文诚实披露反例并修订主张 |
-| **`inconclusive`（无定论 / 运行失败）** | 禁止将失败或不完整 Run 标为 `validated` | 回流至策略规划：决定补充受控分析/新协议实验，或显式标为 `partially_addressed` / `not_addressed` 并附原因 |
-
-> **关键原则**：Agent 可以基于证据起草 `AdaptationProposal`，但最终的 `claim_impact` 确认与策略转向属于高影响学术判断，必须经由具名人类在 HITL Gate 确认。
-
-### 2.3 Cross-issue Impact Analysis（跨问题影响分析）
+### 2.1 Cross-issue Impact Analysis（纯确定性跨问题影响分析）
 
 **由纯确定性 Python 图遍历完成（不依赖 LLM 记忆或猜测）**，确保「一份证据牵动的所有上游与下游对象零遗漏」：
 
-当触发事件发生（新 `Evidence`、`Claim` 变更、或 `Strategy` 修订）时，执行 `state/impact.py::analyze_impact(projection, trigger_entity_type, trigger_entity_id) -> ImpactAnalysisReport`：
+当触发事件发生（新 `Evidence` 落盘或 BYOE 导入、`Claim` 变更、`Strategy` 修订、或 BYOM 同步新 `ManuscriptChange`）时，执行 `state/impact.py::analyze_impact(projection, trigger_entity_type, trigger_entity_id) -> ImpactAnalysisReport`：
 
-1. **向前/横向扩散（识别受影响范围）**：
-   - 从 `Evidence` → 找到来源 `TaskSpec` → 找到全部 `linked_issue_ids` 以及同属的 `IssueCluster`；
+1. **向前/横向扩散（识别全量受影响范围）**：
+   - 从 `Evidence` → 找到来源 `TaskSpec` 或 `external_source.linked_issue_ids` → 找到全部关联 `Issue` 与同属 `IssueCluster`；
    - 从 `Evidence` → 找到所有在 `supporting_evidence_ids` 或 `contradicting_evidence_ids` 中引用它的 `Claim`；
-   - 从上述 `Issue` / `Cluster` / `Claim` → 定位所有受影响的 `ResponseStrategy`、`ManuscriptChange`、以及覆盖这些 Issue/Claim/Evidence 的所有 `ResponseBlock`（跨多位 Reviewer！）；
-   - 找到绑定了这些 `ResponseBlock` 或旧 `PaperBuild` 的 `AuditReport` 与 `ApprovalRecord`。
-2. **跨 Reviewer 矛盾预防**：
-   - 明确列出「同一 `IssueCluster` 或同一 `Claim` 涉及哪些不同的 Reviewer（例如 R1 与 R3）」；
-   - 当某份回复已按新证据修订、而另一位 Reviewer 的 `ResponseBlock` 仍停留在旧版本策略或旧 `Claim` 立场时，自动将其标为 `stale (cross_reviewer_drift)` 并在确定性 Linter / Audit 中阻断提交，避免两封信自相矛盾。
+   - 从上述 `Issue` / `Cluster` / `Claim` → 定位所有受影响的 `ResponseStrategy`、`ManuscriptChange`、以及覆盖这些对象的**跨 Reviewer `ResponseBlock`**；
+   - 找到绑定了这些草稿或旧 `PaperBuild` 的 `AuditReport` 与 `ApprovalRecord`。
+2. **跨 Reviewer 矛盾预防（`cross_reviewer_drift`）**：
+   - 明确列出「同一 `IssueCluster` 或同一 `Claim` 涉及哪几位不同的 Reviewer（例如 R1 与 R3）」；
+   - 当 R1 的回复已按新证据修订、而 R3 的 `ResponseBlock` 仍引用旧策略或旧 `Claim` 立场时，自动将其标为 `stale (cross_reviewer_drift)` 并在 `run_audit` 中阻断提交。
 
-### 2.4 Downstream Revision & Invalidation（下游联动修订与失效管理）
+### 2.2 Evidence-driven Adaptation（低打扰 + 反例强拦截）
 
-一旦策略重评估被确认或影响分析识别出受影响对象，Controller 原子执行下游联动与历史保留：
+严格区分「证据来源/完整性（确定性检查）」与「对主张的支撑力度（学术判断）」，同时**避免把常规进展变成审批疲劳**：
 
-1. **保留完整历史（Append-Only & Supersede，永不覆写）**：
-   - 旧 `ResponseStrategy` 状态置为 `superseded`（只读归档），新策略通过 `supersedes_strategy_id` 形成可追溯版本链；
-   - 所有历史 `RunManifest`、`Evidence`、`ManuscriptChange`、`ResponseBlock` 草稿与 `StrategyReevaluation` 记录完整保留在 `.rebuttal/` 与 `events.jsonl` 中。
+| 证据对原 Claim 的影响 (`claim_impact`) | 人类介入级别 | 系统约束与推荐适配路径 |
+| --- | --- | --- |
+| **`supports`（支持且无冲突）** | **低打扰**（不强制中断） | 关联至 `Claim.supporting_evidence_ids`；若存在旧草稿则仅提示刷新引用，不强迫走策略重评估门 |
+| **`weakens`（削弱 / 条件受限）** | **触发 Gate 2** | 强制记录支持与受限边界，禁止草稿宣称无条件优势；修订 `ResponseStrategy` 为限定适用范围（qualified claim）并同步改稿 |
+| **`refutes`（推翻 / 反例）** | **触发 Gate 2** | 强制写入 `Claim.contradicting_evidence_ids`；**禁止隐藏或丢弃该 Run/Evidence**；触发策略转向（如 `limitation` / 修正结论），要求跨 Reviewer 诚实披露反例 |
+| **`inconclusive`（无定论 / 运行失败）** | **触发 Gate 2** | 禁止将失败或不完整 Run 标为 `validated`；回流决定是否补做区分性任务，或显式标为 `partially_addressed` / `not_addressed` 并附原因 |
+
+> **关键原则**：Agent 可通过 `propose_adaptation` 提交结构化重评估建议，但 `weakens / refutes / inconclusive` 下的策略转向属于高影响学术判断，必须经具名人类在 **Gate 2** 确认。
+
+### 2.3 Strategy Re-evaluation（策略重评估）
+
+仅在需要重评估时（负面/受限/无定论证据，或人类主动发起）生成 `StrategyReevaluation` 提案：
+- **输入上下文包**：原 `ResponseStrategy`（目标与 `expected_outcome`）、新 `Evidence`（含 `provenance_kind`：`local_controlled` 或 `external_import`）及失败记录、关联 `Issue.original_quote` 与当前 `Claim`。
+- **结构化结论 (`verdict`)**：
+  - `still_valid`：原策略仍成立，补充限定说明后继续推进；
+  - `needs_additional_task`：方向可行但证据尚不足，追加新的本地或外部 `analysis` / `experiment` 任务；
+  - `needs_strategy_pivot`：原策略不再成立，切换 `strategy_type`（如 `experiment → limitation / mixed`）并收敛主张；
+  - `blocked_needs_human`：存在超出自动化边界的学术分歧，暂停交由作者定夺。
+
+### 2.4 Downstream Revision & Invalidation（下游联动失效与历史保留）
+
+1. **永不覆写历史（Append-Only & Supersede）**：
+   - 旧 `ResponseStrategy` 置为 `superseded`（只读归档），新策略通过 `supersedes_strategy_id` 保留完整演进链；
+   - 所有失败/负面 `RunManifest`、`Evidence`（含 BYOE 外部结果）、旧草稿与 `StrategyReevaluation` 永久保留于 `.rebuttal/` 与 `events.jsonl`。
 2. **级联标脏与失效（Deterministic Invalidation）**：
-   - 受影响的 `ManuscriptChange` 标记为 `stale`（或提示创建新的论文修改记录并重新触发 `PaperBuild` 编译）；
-   - 受影响的 `ResponseBlock` 标记为 `stale`，在 `project_next_actions` 中自动生成「修订对应 Reviewer 草稿」任务，并将新的策略、反驳证据与论文改动摘要注入起草上下文；
-   - 既有 `AuditReport` 标记为过期（`audit_passed = False` / `stale_reason = "downstream_revision_required"`），必须重新跑通全量确定性审计；
-   - 任何引用旧草稿或旧 `pdf_hash` 的 `ApprovalRecord` 立即自动失效（复用现有 `approval_ctrl` 强 Hash 绑定机制）。
+   - 受影响的 `ManuscriptChange` 与全部相关 Reviewer 的 `ResponseBlock` 自动标为 `stale`，并在 `project_status.next_actions` 中生成精准的「待同步修订项」；
+   - 既有 `AuditReport` 立即失效，必须重跑 `run_audit`；
+   - 引用旧正文或旧 `pdf_hash` 的 `ApprovalRecord` 自动失效（复用 `approval_ctrl` 强 Hash 绑定）。
 
 ---
 
 ## 3. 新增核心数据模型与状态契约
 
-以下纯 Pydantic v2 模型（Layer 0，零 IO）将纳入 `src/rebuttalflow/models/adaptation.py`（并在进入编码前同步至 `docs/development/data-models-and-state.md`）：
+以下纯 Pydantic v2 模型（Layer 0，零 IO）纳入 `src/rebuttalflow/models/adaptation.py`（编码前同步至 `docs/development/data-models-and-state.md`）：
 
 ### 3.1 `ImpactAnalysisReport`（确定性影响分析快照）
 
 ```python
 class ImpactedItem(BaseModel, extra="forbid"):
-    entity_type: Literal["issue", "cluster", "strategy", "claim", "manuscript_change", "response_block", "audit", "approval"]
+    entity_type: Literal[
+        "issue",
+        "cluster",
+        "strategy",
+        "claim",
+        "manuscript_change",
+        "response_block",
+        "audit",
+        "approval",
+    ]
     entity_id: Text
     reviewer: Text | None = None
     reason: Literal[
@@ -114,12 +114,22 @@ class ImpactedItem(BaseModel, extra="forbid"):
         "manuscript_changed",
         "cross_reviewer_drift",
     ]
-    action_required: Literal["reevaluate_strategy", "update_claim", "revise_manuscript", "revise_draft", "rerun_audit", "reapprove"]
+    action_required: Literal[
+        "reevaluate_strategy",
+        "update_claim",
+        "revise_manuscript",
+        "revise_draft",
+        "rerun_audit",
+        "reapprove",
+    ]
+
 
 class ImpactAnalysisReport(BaseModel, extra="forbid"):
     schema_version: Literal["1.0"] = "1.0"
     impact_id: Text
-    trigger_entity_type: Literal["evidence", "claim", "strategy", "manuscript_change", "review_snapshot"]
+    trigger_entity_type: Literal[
+        "evidence", "claim", "strategy", "manuscript_change", "review_snapshot"
+    ]
     trigger_entity_id: Text
     affected_reviewers: list[Text]
     impacted_items: list[ImpactedItem]
@@ -138,6 +148,7 @@ ReevaluationVerdict = Literal[
     "blocked_needs_human",
 ]
 
+
 class StrategyReevaluation(BaseModel, extra="forbid"):
     schema_version: Literal["1.0"] = "1.0"
     reevaluation_id: Text
@@ -145,10 +156,12 @@ class StrategyReevaluation(BaseModel, extra="forbid"):
     strategy_version: int = Field(ge=1)
     trigger_evidence_ids: list[Text] = Field(min_length=1)
     impact_id: Text
-    claim_impacts: dict[Text, ClaimImpact]  # claim_id -> supports|weakens|refutes|inconclusive
+    claim_impacts: dict[
+        Text, ClaimImpact
+    ]  # claim_id -> supports|weakens|refutes|inconclusive
     verdict: ReevaluationVerdict
     rationale: Text
-    proposed_strategy_id: Text | None = None  # 若需转向，指向新生成的 proposed ResponseStrategy
+    proposed_strategy_id: Text | None = None
     proposed_task_ids: list[Text] = Field(default_factory=list)
     status: Literal["proposed", "confirmed", "rejected"] = "proposed"
     human_decision: HumanDecision | None = None
@@ -156,34 +169,28 @@ class StrategyReevaluation(BaseModel, extra="forbid"):
 
 ### 3.3 Controller 与事件边界
 
-- 新增只读计算：`state/impact.py::analyze_impact()` 与 `state/staleness.py::evaluate_staleness()`（无副作用，可由 `Projection` 确定性重算）。
-- 新增 Controller 写入入口（`controller/adaptation_ctrl.py`）：
-  - `propose_reevaluation(...)`：Agent 或系统提交 `StrategyReevaluation` 提案（校验 `expected_version` 与引用完整性）；
-  - `confirm_reevaluation(...)`：**仅限具名人类**确认重评估结果；在单次加锁事务内原子完成：
-    1. 记录确认事件；
-    2. 如需转向，将旧 `ResponseStrategy` 置为 `superseded` 并激活新策略；
-    3. 依据 `ImpactAnalysisReport` 将受影响的下游 `ManuscriptChange`、`ResponseBlock`、`Audit`、`Approval` 标记为过期/待重审；
-    4. 更新 `project_next_actions` 队列，指引下一步修稿、补实验或重起草。
+- 只读计算：`state/impact.py::analyze_impact()` 与 `state/staleness.py::evaluate_staleness()`（无副作用，可随时从 `Projection` 重算，已在 W1 实现）。
+- Controller 写入入口（`controller/domain.py::Domain`，已在 W1 实现）：
+  - `Domain.propose_adaptation(...)`：Agent/MCP 提交 `StrategyReevaluation` 提案（校验 `expected_version`、绑定可重算 `impact_id` 与引用完整性）；
+  - `Domain.confirm_adaptation(...)`：**仅限具名人类在 Gate 2 执行**，在单次加锁事务与单一事件内原子完成确认、旧策略置 `superseded`、激活替代策略以及使受影响下游进入待重审（`stale`）。
 
 ---
 
-## 4. 统一接口与工作台集成点
+## 4. 轻量接口与极简检查台集成点
 
-1. **CLI 与 MCP 工具扩展**（纳入 [W2 统一接口平面](w2-workflow-and-interfaces.md)）：
-   - 只读：`evaluate_evidence_impact`（运行确定性跨问题影响分析，列出所有受影响的 Reviewer、Issue、Strategy、ManuscriptChange 与 ResponseBlock）；
-   - 提案：`propose_strategy_reevaluation`（提交重评估与适应性策略提案）；
-   - 人类确认：`rebuttal strategy reevaluate-confirm <reevaluation_id> --actor human:<name> --expected-version <v>`。
-2. **Workspace UI 集成**（纳入 [W3 工作台设计](w3-workspace-ui-and-eval.md)）：
-   - 在 **Research** 视图中核验新 `Evidence` 时，右侧上下文抽屉实时展示 **Impact Preview**（「这份结果将影响 R1、R3 的 2 条 Issue、1 条策略、2 份草稿与当前 Audit」）；
-   - 在 **Issues & Strategies** 视图中支持查看 **策略演进时间线（v1 → superseded → v2）**，清晰展示「因为哪份证据而改了策略」。
-3. **Orchestrator 闭环驱动**：
-   - `orchestrator/workflow.py` 在每次 `Evidence` 完成核验（或任务失败归档）后，强制经过 `impact_analysis → strategy_reevaluation → human_confirm` 检查点，再允许进入 `paper` / `draft` / `audit` 阶段。
+1. **CLI 与 MCP 工具（对齐 [W2 12 工具契约](w2-workflow-and-interfaces.md#21-紧凑的-12-个核心工具契约mcp-与-cli---json-11-映射)）**：
+   - 只读：MCP `evaluate_impact` / CLI `rebuttal --json impact <entity_type> <entity_id>` 与 `rebuttal --json stale`；
+   - 提案：MCP `propose_adaptation` / CLI `rebuttal adapt propose --file <json> --actor <actor>`；
+   - Gate 2 人类确认：`rebuttal adapt confirm <reevaluation_id> --expected-version <v> --actor human:<name> --reason "<reason>"`。
+2. **极简 3 视图检查台集成（对齐 [W3 极简检查台](w3-workspace-ui-and-eval.md)）**：
+   - 在 **View 2: Impact & Evidence** 中查看任意本地或 BYOE 证据时，同屏高亮展示 **Impact Preview**（「此结果影响 R1、R3 的 2 条 Issue、1 处论文修改与 2 封草稿」）与策略演进链（`v1 → superseded → v2`），支持一键完成 Gate 2 确认。
+   - 在 **View 3: Review & Submit** 中标红提示 `cross_reviewer_drift`，未清零前阻断 Gate 3 审批。
 
 ---
 
 ## 5. 验收与故障测试清单
 
-- [ ] **策略重评估测试**：分别注入 `supports`、`weakens`、`refutes`、`inconclusive` 四类新证据，验证系统准确进入对应适配分支，且 `refutes` / `inconclusive` 绝不会绕过重评估直接进入回复终稿。
-- [ ] **跨 Reviewer 影响扩散测试**：构造 R1 与 R3 共享同一实验证据的场景；更新证据后，验证 `analyze_impact()` 精准识别两封回复与对应 `ManuscriptChange`，仅修改 R1 而不改 R3 时，Audit 必拦截 `cross_reviewer_drift`。
-- [ ] **级联失效与历史保留测试**：确认策略转向后，旧 `ResponseStrategy` 保持 `superseded` 且历史字段不可变，既有 `AuditReport` 与 `ApprovalRecord` 立即失效，删除 `state/*.json` 后 `rebuttal state rebuild` 能完整还原整个修订链。
-- [ ] **权限隔离测试**：验证外部 Agent / MCP 调用只能提交 `proposed` 状态的 `StrategyReevaluation`，尝试直接确认策略转向或清除 `stale` 标记会被 Controller 拒绝。
+- [x] **低打扰与高危拦截分流测试**：注入 `supports`（无冲突）验证不触发冗余 Gate 2 阻断；注入 `weakens` / `refutes` / `inconclusive` 验证必进 Gate 2，绝不绕过重评估直接进入终稿。
+- [x] **BYOE + 跨 Reviewer 影响扩散测试**：构造 R1 与 R3 共享证据的场景，通过 `record_external_result`（BYOE）导入反例数据，验证 `analyze_impact()` 精准命中两位 Reviewer；仅修订 R1 而不改 R3 时，`run_audit` 必拦截 `cross_reviewer_drift`。
+- [x] **级联失效与崩溃重建测试**：确认策略转向后，旧策略保持 `superseded` 不可变，既有 `AuditReport` 与 `ApprovalRecord` 立即失效，在事件已追加、快照尚未更新处注入故障，`rebuttal state rebuild` 可恢复审批失效且不改动事件历史。
+- [x] **权限隔离测试**：验证外部 Agent / MCP 只能提交 `proposed` 状态的 `StrategyReevaluation`，尝试直接确认 Gate 2 或强制清除 `stale` 标记会被 Controller 拒绝。

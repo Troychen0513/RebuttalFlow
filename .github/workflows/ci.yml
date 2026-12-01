@@ -54,11 +54,11 @@ jobs:
               path_file.write(str(Path(".venv/bin").resolve()) + "\n")
           PYTHON
 
-      - name: Install package with dev and offline-tested openreview extras
+      - name: Install package with development dependencies
         run: |
           python -m pip install --upgrade pip
           # Keep the formatter compatible with the existing repository baseline.
-          python -m pip install -e '.[dev,openreview]' 'ruff==0.15.7'
+          python -m pip install -e '.[dev]' 'ruff==0.15.7'
 
       - name: Lint and format check (Ruff)
         run: |
@@ -71,20 +71,17 @@ jobs:
       - name: Unit, integration, fault-injection and coverage gates
         run: pytest --cov --cov-report=term-missing
 
-      - name: Local Studio loopback bridge contract tests
-        env:
-          PYTHONPATH: website/bridge
-        run: pytest website/bridge/test_bridge.py
+      - name: Local inspector loopback contract tests
+        run: pytest tests/test_v03_inspector.py
 
       - name: Offline CLI and demo smoke check
         run: |
           rebuttal --help >/dev/null
           DEMO_OUT="$(mktemp -d)/rebuttal-smoke"
-          python examples/rebuttal_demo/run.py --output "$DEMO_OUT"
-          rebuttal draft evidence-audit \
-            --reviews examples/public_evidence_audit/reviews.yaml \
-            --results examples/public_evidence_audit/results.yaml \
-            --draft examples/public_evidence_audit/draft.yaml || test $? -eq 4
+          python examples/lightweight_workspace_demo/run.py --output "$DEMO_OUT"
+          rebuttal --project-dir "$DEMO_OUT" check --json
+          rebuttal --project-dir "$DEMO_OUT" export
+          test -s "$DEMO_OUT/rebuttal-export/R1.md"
 
   website-studio:
     name: Website & Studio Verification
@@ -101,6 +98,16 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: website/package-lock.json
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install the CLI used by the inspector browser tests
+        working-directory: .
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install -e .
 
       - name: Install dependencies
         run: npm ci

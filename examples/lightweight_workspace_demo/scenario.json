@@ -1,0 +1,17 @@
+{
+ "synthetic":true,
+ "title":"Ordering and robustness in pairwise prediction",
+ "issues":[
+  ["R1-Q1","R1","Does the ordering advantage generalize?","Analysis","empirical"],
+  ["R1-Q2","R1","What is the ordered control score?","Appendix","clarification"],
+  ["R2-Q1","R2","Please define the symbol k.","Notation","writing"],
+  ["R2-Q2","R2","Did you complete the large-scale sweep?","Scale","limitation"],
+  ["R2-Q3","R2","Please test a shuffled noise control.","Analysis","empirical"],
+  ["R3-Q1","R3","Is the gain stable across seeds?","Analysis","empirical"]
+ ],
+ "strategies":{"Analysis":"analysis","Appendix":"clarification","Notation":"writing","Scale":"limitation"},
+ "appendix":"Condition | Score\n--- | ---\nOrdered pairs | 4\n",
+ "external_csv":"seed,ordered_gain,shuffled_gain\n1,4,-1\n2,4,-2\n3,4,-1\n",
+ "limitation":"We could not complete the large-scale sweep before the deadline.",
+ "reversal":"The shuffled control reverses the gain in all three synthetic seeds."
+}

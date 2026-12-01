@@ -1,212 +1,98 @@
-"""Deterministic, offline checks. No paper build, network access or model inference."""
+import hashlib
+from typing import Any
 
-import re
-from typing import Any, Literal
-from urllib.parse import urlsplit
-
-from rebuttalflow.controller.project import Project
-from rebuttalflow.controller.responses import AuditInput, Responses
-from rebuttalflow.models.audit import AuditReport, Finding
-from rebuttalflow.outer_loop.linters.consistency import consistency
-
-RuleLevel = Literal["PASS", "WARN", "FAIL"]
-REMINDER = "Automated anonymity scanning does not replace human review."
-RULES = (
-    "char_limit_linter",
-    "coverage_linter",
-    "evidence_ref_linter",
-    "basic_ref_linter",
-    "anonymity_linter",
-)
-REF = re.compile(
-    r"\?\?|\\(?:auto|eq)?ref\{\s*(?:\}|$)|\b(?:Table|Fig(?:ure)?|Sec(?:tion)?)\b\.?[ \t]*(?:\[\s*\]|\{\s*\}|TBD\b|X+\b|(?=[,;:!?]|$))",
-    re.IGNORECASE | re.MULTILINE,
-)
-EMAIL = re.compile(r"\b[\w.+-]+@[\w.-]+\.[a-z]{2,}\b", re.IGNORECASE)
-URL = re.compile(r"(?:https?://|www\.|(?:github|gitlab)\.com/)\S+", re.IGNORECASE)
-IDENTITY = re.compile(
-    r"\b(?:our (?:university|institution|lab)\b|(?:university|institute) of\s+\w+|[A-Z][a-z]+ University\b|(?:authors?|affiliation)\s*:|acknowledg(?:e?ments?|ed)\b|we thank\b)",
-    re.IGNORECASE,
-)
-REVIEWER_COURTESY = re.compile(
-    r"(?i:we thank (?:all (?:the )?|the )?(?:anonymous )?"
-    r"(?:reviewers|reviewer(?:\s+(?:#?[0-9]{1,4}|(?=[A-Za-z0-9]{1,8}\b)[A-Za-z0-9]*[0-9][A-Za-z0-9]*))?))"
-    r"(?: for [a-z][a-z, '-]{0,200})?"
-    r"(?=[.!?](?:\s|$)|\Z)"
-)
+from rebuttalflow.controller.project import Project, Projection
+from rebuttalflow.outer_loop.drafting.render import render
+from rebuttalflow.outer_loop.linters.anonymity import anonymity
+from rebuttalflow.outer_loop.linters.consistency import conflicts
+from rebuttalflow.outer_loop.linters.openreview_syntax import syntax
+from rebuttalflow.outer_loop.linters.squeezer import squeeze
 
 
-def generic_reviewer_thanks(text: str, start: int) -> bool:
-    match = REVIEWER_COURTESY.match(text, start)
-    # A second recipient ("and ... for ...") is not an anonymous reviewer salutation.
-    return bool(
-        match
-        and all(
-            " for " not in clause
-            for clause in re.split(r"(?:,\s*|\s+)and\s+", match[0])[1:]
-        )
-    )
-
-
-def check(bundle: AuditInput) -> AuditReport:
-    findings = consistency(bundle)
-
-    def add(rule: str, level: RuleLevel, target: str, message: str) -> None:
-        findings.append(Finding(rule=rule, level=level, target=target, message=message))
-
-    venue = bundle.venue
-    covered, reviewers = set[str](), set[str]()
-    if not bundle.drafts:
-        add("coverage_linter", "FAIL", "drafts", "Register at least one response.")
-    if venue.character_limit is None or not venue.verified_by_human:
-        add(
-            "char_limit_linter",
-            "WARN",
-            "venue",
-            "Human verification of the venue rules is outstanding."
-            if not venue.verified_by_human
-            else "No character limit configured.",
-        )
-    for d in bundle.drafts:
-        text = bundle.files[d.block_id]
-        if text is None or text != d.text:
-            add(
-                "coverage_linter",
-                "FAIL",
-                d.draft_path,
-                "Draft is missing or differs from its registered version; re-register it.",
-            )
-        text = text or ""
-        if venue.character_limit is not None and len(text) > venue.character_limit:
-            add(
-                "char_limit_linter",
-                "FAIL",
-                d.block_id,
-                f"{len(text)} characters exceeds limit {venue.character_limit}.",
-            )
-        for key in d.issue_ids:
-            issue = bundle.issues.get(key)
-            if (
-                issue is None
-                or not issue.human_confirmed
-                or issue.response_block_id != d.block_id
-                or issue.status
-                not in {"drafted", "audited", "approved", "submitted", "closed"}
-                or not issue.source_hash
-                or issue.source_hash
-                != bundle.archive.note_hashes.get(issue.source_note_id)
-            ):
-                add(
-                    "coverage_linter",
-                    "FAIL",
-                    key,
-                    "Mapping is no longer current and confirmed; recheck triage and register the draft.",
-                )
-            elif d.target_reviewer in {"general", issue.review_id}:
-                covered.add(key)
-                reviewers.add(issue.review_id)
-        for eid in sorted(
-            set(d.evidence_ids)
-            | set(re.findall(r"(?<![A-Za-z0-9])E[0-9]{3,}(?![A-Za-z0-9])", text))
-        ):
-            if (
-                eid not in bundle.evidence
-                or bundle.evidence[eid].validation_status != "validated"
-            ):
-                add(
-                    "evidence_ref_linter",
-                    "FAIL",
-                    d.block_id,
-                    f"{eid} is missing or not validated; remove the citation.",
-                )
-        if REF.search(text):
-            add(
-                "basic_ref_linter",
-                "FAIL",
-                d.block_id,
-                "Replace the empty or unresolved structural reference.",
-            )
-        urls = URL.findall(text)
-        if urls and (
-            not venue.allow_external_links
-            or (venue.anonymous and any(not neutral_reference(url) for url in urls))
-        ):
-            add(
-                "anonymity_linter",
-                "FAIL",
-                d.block_id,
-                "Remove or manually anonymize the external URL.",
-            )
-        cues = list(IDENTITY.finditer(text)) if venue.anonymous else []
-        if venue.anonymous and (
-            EMAIL.search(text)
-            or any(not generic_reviewer_thanks(text, cue.start()) for cue in cues)
-        ):
-            add(
-                "anonymity_linter",
-                "FAIL",
-                d.block_id,
-                "Remove identifying email, affiliation, author or acknowledgment cues.",
-            )
-        elif cues:
-            add(
-                "anonymity_linter",
-                "WARN",
-                d.block_id,
-                "Generic thanks to the reviewer; verify anonymity during human review.",
-            )
-    for key in sorted(
-        {i.id for i in bundle.issues.values() if i.status != "rejected"} - covered
-    ):
-        add(
-            "coverage_linter",
-            "FAIL",
-            key,
-            "Non-rejected issue lacks an eligible response block.",
-        )
-    for reviewer in sorted(set(bundle.archive.reviewers.values()) - reviewers):
-        add(
-            "coverage_linter",
-            "FAIL",
-            reviewer,
-            "Reviewer is not covered by a mapped response.",
-        )
-    for rule in (
-        *RULES,
-        *(
-            ("latex_ref_linter", "latex_build_linter", "version_sync_linter")
-            if bundle.requires_build
-            else ()
-        ),
-    ):
-        if not any(f.rule == rule for f in findings):
-            add(rule, "PASS", "workspace", "No violations detected.")
-    add("anonymity_linter", "WARN", "workspace", REMINDER)
-    return AuditReport(findings=findings)
-
-
-def neutral_reference(url: str) -> bool:
-    try:
-        parts = urlsplit(url)
-        return (
-            parts.scheme in {"http", "https"}
-            and parts.hostname in {"doi.org", "arxiv.org"}
-            and not parts.username
-        )
-    except ValueError:
-        return False
-
-
-def audit(
-    project: Project,
+def check(
+    p: Project,
+    target: str | None = None,
+    candidate: str | None = None,
     *,
-    actor: str = "controller",
-    reason: str = "Run deterministic audit",
-    dry_run: bool = False,
-    reuse: bool = False,
-) -> AuditReport:
-    return Responses(project).audit(check, actor, reason, dry_run=dry_run, reuse=reuse)
+    state: Projection | None = None,
+) -> dict[str, Any]:
+    s, c = state or p.read(), p.config()
+    if candidate is not None:
+        if not target or target not in s.drafts:
+            raise ValueError("Select an existing target for squeeze verification")
+        return squeeze(
+            s.drafts[target],
+            candidate,
+            s.metrics,
+            c.common_char_limit if target == "common" else c.char_limit,
+        )
+    findings = []
 
+    def flag(t: str, code: str, message: str) -> None:
+        findings.append(
+            {
+                "target": t,
+                "code": code,
+                "message": message,
+                "severity": "warning"
+                if code in {"self_reference", "math_underscore", "inconsistent"}
+                else "error",
+            }
+        )
 
-def preview(project: Project, *, dry_run: bool = False) -> dict[str, Any]:
-    return Responses(project).preview(check, dry_run=dry_run)
+    if not s.drafts or target and target not in s.drafts:
+        flag(target or "workspace", "missing_draft", "No saved response.")
+    covered = {i for d in s.drafts.values() for i in d.issue_ids}
+    for i in s.issues.values():
+        if (
+            i.status != "deferred"
+            and i.id not in covered
+            and target in {None, i.reviewer_id}
+        ):
+            flag(i.reviewer_id, "uncovered", i.id)
+    for k, d in s.drafts.items():
+        if target and k != target:
+            continue
+        if not d.rendered_text.strip():
+            flag(k, "missing_draft", "Response is empty.")
+        result = squeeze(
+            d,
+            d.template_text,
+            s.metrics,
+            c.common_char_limit if k == "common" else c.char_limit,
+        )
+        if result["delta"]:
+            flag(k, "char_limit", f"Over by {result['delta']} UTF-16 units")
+        for span in result["missing_locked_spans"]:
+            flag(k, "locked_span", span)
+        for reason in d.stale_reasons:
+            flag(k, "stale", reason)
+        if (
+            d.bound_metric_ids
+            and render(d.template_text, s.metrics)[0] != d.rendered_text
+        ):
+            flag(
+                k,
+                "binding_mismatch",
+                "Saved reply does not match its current metric bindings.",
+            )
+        for code, msg in [*syntax(d.rendered_text), *anonymity(d.rendered_text, c)]:
+            flag(k, code, msg)
+        for key in d.bound_metric_ids:
+            m = s.metrics.get(key)
+            if m:
+                try:
+                    current = hashlib.sha256(
+                        p.source(m.source_path).read_bytes()
+                    ).hexdigest()
+                except (OSError, ValueError):
+                    current = ""
+                if current != m.source_sha256:
+                    flag(k, "unsynced_metric", "Run metric sync: " + key)
+    for owner, msg in conflicts(s):
+        if target in {None, owner}:
+            flag(owner, "inconsistent", msg)
+    return {
+        "passed": not any(f["severity"] == "error" for f in findings),
+        "findings": findings,
+    }

@@ -23,6 +23,17 @@ class StateError(Exception):
         }
 
 
+def check_version(actual: int, expected: int, key: str) -> None:
+    if actual != expected:
+        raise StateError(
+            "version_conflict",
+            key,
+            f"Expected version {expected}, current version {actual}",
+            "Reload the record and reconsider the change.",
+            3,
+        )
+
+
 def invalid_schema(error: ValidationError, path: str) -> StateError:
     # Never echo raw config values (especially credentials in rejected fields).
     details = error.errors(

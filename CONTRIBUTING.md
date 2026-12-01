@@ -2,7 +2,7 @@
 
 ## 开始之前
 
-请先阅读 [AGENTS.md](AGENTS.md)，了解 8 条架构不变量、分层依赖红线与最小验证矩阵。
+请先阅读 [AGENTS.md](AGENTS.md)，了解 v0.3 架构不变量、分层依赖与最小验证矩阵。
 较大功能、Schema 变更或跨模块改动，请先通过 RFC Issue 达成一致再编码；小修复和文档改进可直接提交 PR。
 
 ## 保密与安全
@@ -27,11 +27,11 @@ if sys.platform == "darwin" and framework.is_file():
 subprocess.run([str(python), "-m", "venv", ".venv"], check=True)
 PYTHON
 . .venv/bin/activate
-python -m pip install -e '.[dev,openreview]' 'ruff==0.15.7'
+python -m pip install -e '.[dev]' 'ruff==0.15.7'
 ```
 
 固定 Ruff 0.15.7 以兼容现有格式基线，避免新版本默认格式化 Markdown 带来无关文档改动。
-OpenReview 集成测试使用本地 Mock Transport，无需真实凭证或网络请求。
+网络探测与外部 Agent 在单元测试中使用 mock，无需真实凭证或网络请求。
 
 ## 提交前验证
 
@@ -49,7 +49,7 @@ pytest
 ```sh
 (cd website && npm ci && npm run typecheck && npm run build && npm run test:ui)
 ruff check website/bridge
-PYTHONPATH=website/bridge pytest website/bridge/test_bridge.py
+pytest tests/test_v03_inspector.py
 ```
 
 首次运行 UI 测试前，在 `website/` 运行 `npx playwright install chromium`。
