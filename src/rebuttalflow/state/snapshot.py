@@ -1,19 +1,23 @@
 import json
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 
 from rebuttalflow.state.atomic_io import atomic_write
 from rebuttalflow.state.event_log import corrupt, read_events
-from rebuttalflow.state.projection import Projection
+from rebuttalflow.state.projection import Projection, StateEvent
 from rebuttalflow.state.workspace import Workspace
 
 
-def replay(ws: Workspace) -> Projection:
+def replay(
+    ws: Workspace, *, on_event: Callable[[StateEvent], None] | None = None
+) -> Projection:
     state = Projection()
     for n, event in enumerate(read_events(ws.log), 1):
         try:
             state.apply(event)
         except ValueError as exc:
             raise corrupt(ws.log, n, str(exc)) from exc
+        if on_event is not None:
+            on_event(event)
     if not state.event_count:
         raise corrupt(ws.log, 1, "Missing init event")
     return state

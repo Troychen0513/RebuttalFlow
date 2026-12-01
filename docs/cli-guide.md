@@ -22,3 +22,5 @@
 **数据例子。** CSV 首行 `model,acc`，数据行 `ours,78.4`；模板 `Accuracy: {{metric:M1.ours_acc:.1f}}%`。JSON 支持扁平对象，也支持 `{"rows":[{"model":"ours","acc":78.4}],"scalars":{"score":78.4},"claim_direction":"supports"}`。一个源文件的哈希变化会重绘所有绑定稿。方向改变或指标相对变化至少 5% 时，复核原始数据与措辞后再次调用 `save_draft`（保留未指定的锁定片段和 Issue 映射）。
 
 **隐私。** `recon run` 在线模式将候选查询发送给公开服务；不希望联网请加 `--offline`。CLI 盲测是可选项，当前需可用的 macOS 沙箱、对应本机 CLI 及独立授权。默认 prepare、批注和导出不调用模型。
+
+用 `rebuttal state draft-diff R1` 查看这封回复最近两版渲染正文的行级差异。可用 `--from-version 1 --to-version 3 --json` 指定版本并查看字符数。版本 `0` 代表空白草稿。数字从当时保存的正文读取，源文件后来发生变化时仍可以核对原版。
