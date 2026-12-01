@@ -1,8 +1,8 @@
 from collections import defaultdict
-from typing import Any
+from typing import Any, TypedDict
 
 from rebuttalflow.controller.project import Changes, Project, Projection
-from rebuttalflow.models.issue import Issue, IssueInput
+from rebuttalflow.models.issue import Issue, IssueInput, IssueStatus
 from rebuttalflow.models.review import ReviewerProfile
 
 EFFORT = {
@@ -13,6 +13,42 @@ EFFORT = {
     "experiment": 2.5,
 }
 SEVERITY = {"must_win": 2.0, "high": 1.5, "normal": 1.0, "low": 0.6}
+
+
+class CoverageRow(TypedDict):
+    id: str
+    reviewer_id: str
+    summary: str
+    status: IssueStatus
+    reply_targets: list[str]
+    stance_note: str | None
+
+
+def drafted_targets(state: Projection) -> dict[str, list[str]]:
+    targets: dict[str, list[str]] = defaultdict(list)
+    for target, draft in sorted(state.drafts.items()):
+        if draft.rendered_text.strip():
+            for issue_id in dict.fromkeys(draft.issue_ids):
+                targets[issue_id].append(target)
+    return dict(targets)
+
+
+def coverage_rows(state: Projection) -> list[CoverageRow]:
+    targets = drafted_targets(state)
+    return [
+        CoverageRow(
+            id=issue.id,
+            reviewer_id=issue.reviewer_id,
+            summary=issue.summary,
+            status=issue.status,
+            reply_targets=targets.get(issue.id, []),
+            stance_note=issue.stance_note,
+        )
+        for issue in sorted(
+            state.issues.values(),
+            key=lambda item: (item.reviewer_id, -item.roi_score, item.id),
+        )
+    ]
 
 
 def leverage(r: ReviewerProfile, scale: int = 10) -> float:

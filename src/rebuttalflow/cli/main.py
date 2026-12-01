@@ -113,10 +113,30 @@ def brief(
 
 @app.command("map")
 def show_map(
-    ctx: typer.Context, json_output: Annotated[bool, typer.Option("--json")] = False
+    ctx: typer.Context,
+    json_output: Annotated[bool, typer.Option("--json")] = False,
+    coverage: Annotated[
+        bool, typer.Option(help="Show linked replies and deferred concerns.")
+    ] = False,
 ) -> None:
     """Rank shared experiments, PDF anchors, citations and limitations."""
-    result = WorkspaceTools(ctx.obj).get_battle_map()
+    workspace = WorkspaceTools(ctx.obj)
+    if coverage:
+        entries = workspace.get_response_coverage()
+        if json_output:
+            emit(entries)
+        elif not entries:
+            typer.echo("No reviewer concerns recorded.")
+        else:
+            for entry in entries:
+                replies = ", ".join(entry["reply_targets"]) or "no linked reply"
+                typer.echo(
+                    f"{entry['id']} [{entry['status']}] {entry['summary']} → {replies}"
+                )
+                if entry["stance_note"]:
+                    typer.echo(f"  {entry['stance_note']}")
+        return
+    result = workspace.get_battle_map()
     if json_output:
         emit(result)
     else:

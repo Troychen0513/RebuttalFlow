@@ -7,7 +7,7 @@
 | `init [reviews.md] --pdf paper.pdf --venue iclr` | Markdown / JSON 原文快照、项目内只读 PDF 登记、可编辑的配置。五分制可加 `--rating-scale 5`；默认十分制。 |
 | `setup codex\|claude\|cursor [--write]` | 预览或安装项目级 MCP 和 Thin Skill；不覆盖已有不同配置。 |
 | `brief [--json] [--reviewer R1]` | 六块跨会话简报。 |
-| `map [--json]` | 按杠杆、问题严重度、共享审稿人数与成本排序。 |
+| `map [--json]`、`map --coverage [--json]` | 前者按杠杆、问题严重度、共享审稿人数与成本排序。`--coverage` 逐条列出问题、状态和关联的非空草稿，并展示已记录的处置说明。 |
 | `recon add TITLE --issue R1-W1`，`run [--offline] [--submission-date YYYY-MM-DD]`，`list` | 离线准备或只读探测；缓存元数据、来源与未知项。 |
 | `metric bind M1 results.csv --issue R1-W1`，`sync`，`list` | 绑定并更新 CSV/JSON 数字与表格；检查报告包含旧值、新值和需要重新审阅的回复。 |
 | `check [--target R1] [--json]` | 有阻断项则非零退出。按审稿人/公共预算计数，统一换行为 LF 后按 UTF-16 计算。 |
