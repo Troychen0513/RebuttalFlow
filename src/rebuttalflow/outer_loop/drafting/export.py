@@ -4,7 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Literal
 
-from rebuttalflow.controller.project import Project
+from rebuttalflow.controller.project import Project, Projection
 from rebuttalflow.outer_loop.linters import check
 
 Format = Literal["openreview", "one-page-tex"]
@@ -19,27 +19,13 @@ def tex(text: str) -> str:
     return re.sub(r"[\\~^%&#_{}$]", lambda m: special.get(m[0], "\\" + m[0]), text)
 
 
-def export_replies(
-    p: Project, out: Path, fmt: Format, *, targets: list[str] | None = None
+def export_replies(p: Project, out: Path, fmt: Format) -> dict[str, int]:
+    return _export_snapshot(p, out, fmt, p.read())
+
+
+def _export_snapshot(
+    p: Project, out: Path, fmt: Format, s: Projection
 ) -> dict[str, int]:
-    s = p.read()
-    if targets:
-        selected = set(targets)
-        if missing := selected - s.drafts.keys():
-            raise ValueError("Unknown draft target: " + ", ".join(sorted(missing)))
-        # Coverage for the exported reviewers must come from replies in this pack.
-        s = s.model_copy(
-            update={
-                "drafts": {
-                    key: draft for key, draft in s.drafts.items() if key in selected
-                },
-                "issues": {
-                    key: issue
-                    for key, issue in s.issues.items()
-                    if issue.reviewer_id in selected
-                },
-            }
-        )
     report = check(p, state=s)
     if not report["passed"]:
         raise ValueError(
@@ -96,3 +82,26 @@ def export_replies(
         )
         dest.rename(out)
     return counts
+
+
+def export_selected_replies(
+    p: Project, out: Path, fmt: Format, targets: list[str]
+) -> dict[str, int]:
+    s = p.read()
+    selected = set(targets)
+    if missing := selected - s.drafts.keys():
+        raise ValueError("Unknown draft target: " + ", ".join(sorted(missing)))
+    # Coverage for the exported reviewers must come from replies in this pack.
+    subset = s.model_copy(
+        update={
+            "drafts": {
+                key: draft for key, draft in s.drafts.items() if key in selected
+            },
+            "issues": {
+                key: issue
+                for key, issue in s.issues.items()
+                if issue.reviewer_id in selected
+            },
+        }
+    )
+    return _export_snapshot(p, out, fmt, subset)
