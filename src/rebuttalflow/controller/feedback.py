@@ -56,6 +56,8 @@ def manage(
             status = data.get("status", "applied")
             if key not in s.comments or status not in {"applied", "dismissed"}:
                 raise ValueError("Invalid comment resolution")
+            if s.comments[key].status == status:
+                return Changes()
             return Changes(
                 comments={key: s.comments[key].model_copy(update={"status": status})}
             )
@@ -82,14 +84,21 @@ def manage(
                 ):
                     raise ValueError("Invalid blinded finding")
                 previous = findings.get(f.finding_id) or s.redteam.get(f.finding_id)
-                if previous and previous != f:
-                    raise ValueError("Conflicting finding ID")
+                if previous:
+                    if previous != f and not (
+                        previous.resolved
+                        and previous == f.model_copy(update={"resolved": True})
+                    ):
+                        raise ValueError("Conflicting finding ID")
+                    continue
                 findings[f.finding_id] = f
             return Changes(redteam=findings)
         if action == "resolve_redteam":
             key = data.get("finding_id")
             if key not in s.redteam:
                 raise ValueError("Unknown finding")
+            if s.redteam[key].resolved:
+                return Changes()
             return Changes(
                 redteam={key: s.redteam[key].model_copy(update={"resolved": True})}
             )

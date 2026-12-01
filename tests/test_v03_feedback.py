@@ -47,6 +47,52 @@ def test_packet_whitelist_and_round_trip(tmp_path):
         packet(p, "R999")
 
 
+def test_retries_preserve_feedback_resolution_and_event_history(project):
+    t = WorkspaceTools(project)
+    t.save_draft("common", "We measured the baseline.")
+    row = {
+        "comment_id": "C1",
+        "target": "common",
+        "selected_text": "baseline",
+        "instruction": "Give its score.",
+        "created_at": "2025-01-01T00:00:00Z",
+    }
+    comment = {"comment_id": "C1", "status": "applied"}
+    t.manage_feedback("import", {"comments": [row]})
+    t.manage_feedback("resolve", comment)
+    finding = {
+        "finding_id": "F1",
+        "target": "common",
+        "persona": "ac",
+        "severity": "major",
+        "critique": "Which baseline?",
+    }
+    t.manage_feedback("record_redteam", {"findings": [finding, finding]})
+    history = project.workspace.log.read_bytes()
+    t.manage_feedback("resolve", comment)
+    t.manage_feedback("record_redteam", {"findings": [finding]})
+    assert project.workspace.log.read_bytes() == history
+
+    t.manage_feedback("resolve_redteam", {"finding_id": "F1"})
+    history = project.workspace.log.read_bytes()
+    t.manage_feedback("resolve_redteam", {"finding_id": "F1"})
+    t.manage_feedback("record_redteam", {"findings": [finding]})
+    with pytest.raises(ValueError, match="Conflicting finding ID"):
+        t.manage_feedback(
+            "record_redteam",
+            {
+                "findings": [
+                    {**finding, "finding_id": "F2"},
+                    {**finding, "critique": "Changed content"},
+                ]
+            },
+        )
+    assert project.workspace.log.read_bytes() == history
+    assert project.rebuild().redteam["F1"].resolved
+    t.manage_feedback("resolve", {**comment, "status": "dismissed"})
+    assert project.read().comments["C1"].status == "dismissed"
+
+
 def test_pack_only_appends_tables_not_embedded(project, tmp_path):
     t = WorkspaceTools(project)
     for key in ("M1", "M2"):
