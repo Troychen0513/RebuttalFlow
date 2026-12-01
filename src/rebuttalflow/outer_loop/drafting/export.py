@@ -1,12 +1,16 @@
+from __future__ import annotations
+
 import json
 import re
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from rebuttalflow.controller.project import Project
 from rebuttalflow.outer_loop.linters import check
-from rebuttalflow.state.projection import Projection
+
+if TYPE_CHECKING:
+    from rebuttalflow.controller.project import Projection
 
 Format = Literal["openreview", "one-page-tex"]
 
