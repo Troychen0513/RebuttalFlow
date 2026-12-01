@@ -94,8 +94,8 @@ function Console({ logs }: { logs: Log[] }) {
     </section>
   );
 }
-type Props = { local: boolean; setLocal: (v: boolean) => void };
-export function WorkflowStudio({ local, setLocal }: Props) {
+type Props = { local: boolean; visible: boolean; setLocal: (v: boolean) => void };
+export function WorkflowStudio({ local, setLocal, visible }: Props) {
   const t = useText(),
     [health, setHealth] = useState(false),
     [hint, setHint] = useState(false),
@@ -267,7 +267,7 @@ export function WorkflowStudio({ local, setLocal }: Props) {
               )}
             </span>
           </label>
-          {local && (
+          {local && visible && (
             <>
               <label>
                 {t("OpenReview email", "OpenReview 邮箱")}

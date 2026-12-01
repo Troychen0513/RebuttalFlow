@@ -4,7 +4,7 @@
 Turn reviewer comments into tracked issues, link replies to evidence, and keep authors in control of what gets submitted.</p>
 
 <p align="center">
-  <a href="https://zhoujun-ye.github.io/RebuttalFlow/"><strong>Explore the interactive Studio ↗</strong></a> ·
+  <a href="https://zhoujun-ye.github.io/RebuttalFlow/"><strong>Project page ↗</strong></a> ·
   <a href="#quickstart">Run the offline demo</a> ·
   <a href="docs/cli-guide.md">CLI guide</a> ·
   <a href="README.zh-CN.md" lang="zh-CN">简体中文</a>
@@ -43,7 +43,7 @@ Open `$DEMO/deliverables/` for the replies and their evidence trail, or [read a 
 
 | I want to… | Start here |
 | --- | --- |
-| Try the workflow in a browser | [Interactive Studio](https://zhoujun-ye.github.io/RebuttalFlow/) · [Run the Studio locally](website/bridge/README.md) |
+| Try the workflow in a browser | [Interactive Studio](https://zhoujun-ye.github.io/RebuttalFlow/#studio) · [Run the Studio locally](website/bridge/README.md) |
 | Check a draft against existing results | [Public evidence audit](examples/public_evidence_audit/README.md): see a supported claim, a counterexample, and a missing comparison. No model call. |
 | Rehearse with an external agent | [Agent rehearsal](docs/cli-guide.md#run-an-external-agent-rehearsal): use a supported CLI adapter and inspect the dry-run. |
 | Respond to my own OpenReview forum | [Author workflow](docs/cli-guide.md#respond-to-an-author-visible-openreview-forum): review excerpts before sharing them. Experiments are proposed, not run; the workflow ends at local submission preflight. |

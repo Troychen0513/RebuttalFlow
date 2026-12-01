@@ -11,7 +11,7 @@ python website/bridge/server.py
 python website/bridge/server.py --agent claude
 ```
 
-Open **http://127.0.0.1:8765/** and select Local Live. This exact origin serves
+Open **http://127.0.0.1:8765/#local** for Local Live. This exact origin serves
 the built Studio and the API. Static deployments never probe loopback, receive
 real login fields in Live mode, or need a backend. No tunnel, reverse proxy,
 public binding, wildcard CORS, or remote web origin is supported.

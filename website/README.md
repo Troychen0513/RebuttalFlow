@@ -1,6 +1,10 @@
 # RebuttalFlow showcase
 
-A bilingual (English / 中文) playable workflow graph. The default Sandbox replays the fixture
+A bilingual (English / 中文) research project page, interactive Studio and public evidence audit.
+The root introduces the framework, its three stages, file-first workspace, quickstart and citation.
+The R1-Q01 revision trace belongs in the [Studio](https://zhoujun-ye.github.io/RebuttalFlow/#studio),
+not on the project page. The legacy `#playground` URL still works.
+The Studio's default Sandbox replays the fixture
 in the browser with two human gates, an Author/Critic loop, and three simulated
 faults. It needs no backend, external fonts, model calls or OpenReview account.
 Signing checks the reviewed text with Web Crypto SHA-256 (use HTTPS or loopback).
@@ -36,7 +40,7 @@ requests, and exercises both languages at 1440, 1024, and 375 px. Set
 
 ## GitHub Pages
 
-The [public Studio](https://zhoujun-ye.github.io/RebuttalFlow/) is served from
+The [project page](https://zhoujun-ye.github.io/RebuttalFlow/) is served from
 the root of the `gh-pages` branch. After pushing the source to `main`, run
 `npm ci` and `npm run deploy:pages` here to typecheck, rebuild and publish that
 revision. Only the generated HTML, icon, fonts and compiled assets are deployed.

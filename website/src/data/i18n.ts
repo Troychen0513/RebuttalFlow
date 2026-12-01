@@ -9,9 +9,10 @@ export const useText = () => {
 };
 export const auditSection = "evidence-audit";
 export const sections = [
-  ["playground", "Playground", "演练场"],
-  ["guardrails", "Guardrails", "防护"],
-  ["architecture", "Architecture", "架构"],
-  ["quickstart", "Quickstart", "快速开始"],
+  ["overview", "Overview", "概览"],
+  ["mechanism", "Mechanism", "机制"],
+  ["studio", "Studio", "工作台"],
   [auditSection, "Case study", "公开案例"],
+  ["quickstart", "Quickstart", "快速开始"],
+  ["cite", "Cite", "引用"],
 ] as const;

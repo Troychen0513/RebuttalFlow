@@ -10,9 +10,9 @@
 
 旧版 v1 网站过于偏向静态文档页，缺乏现代 Workflow 编排框架应有的视觉冲击力与可玩性。新版必须做到：
 
-1. **第一屏即产品（Show, Don't Tell）**：打开页面首屏不是大段说明文字，而是简洁有力的定位标题 + **可直接点击运行的交互式 Workflow Studio 画布**。
+1. **区分了解与操作**：根路径先展示科研项目主页与完整框架图；`#studio`（兼容 `#playground`）直达可运行的画布。
 2. **真正可玩的全流程体验**：
-   - 访客可以输入（或一键填充示例）**OpenReview 论文链接、Email、Password**，点击 **`▶ Run Workflow`**；
+   - 沙盒可一键载入演练论坛链接后运行；凭证框仅供连接本机 Bridge 的 Local Live 使用。
    - 亲眼看到数据流脉冲沿着节点连线流动，实时点亮每个环节，在 **HITL 人工审批门** 真正暂停等待用户亲自点击「确认 / 放行」，在 **Author ↔ Critic 退修环** 看到脉冲回流与实时 Diff，还可以随时点击 **`⚡ Inject Fault`** 亲手触发安全拦截（如篡改 1 个字导致 Hash 校验拒发、Agent 偷改敏感路径被红灯拦下）。
 3. **双模式无缝切换（公开演示安全 + 本地真跑可用）**：
    - **Mode A · Interactive Sandbox（默认，纯静态，适配 GitHub Pages / Vercel）**：零配置、零后端，基于 `examples/rebuttal_demo/` 真实轨迹数据运行完整交互式仿真（内置一键填表 Demo，明确提示 Sandbox 不发送任何密码）。
@@ -40,14 +40,14 @@
 
 ## 3. 页面信息架构与核心交互设计
 
-首页以可运行的工作流为核心；框架图、快速开始和路线图随后展开。公开案例仍是独立视图。
+首页放置框架总图、机制对照、工作台、文件不变量、快速开始、路线图及引用。R1-Q01 的演练仅在工作台展示；顶栏保留一个「公开案例」入口，Noise2Same 的数据与判定只在独立案例页展示。
 
 ### 区块 1：顶栏
-保留项目标识、演练场 / 防护 / 架构 / 快速开始 / 案例导航，以及连接状态、语言切换和 GitHub 入口。
+保留项目标识、概览 / 机制 / 工作台 / 公开案例 / 快速开始 / 引用导航，以及语言切换和 GitHub 入口。连接状态仅在工作台显示。
 
 ### 区块 2：紧凑 Hero + 一体化 Interactive Workflow Studio（首屏核心）
 
-首页简介保留指向本地 Quickstart 的入口，随后直接展开 **Interactive Workflow Studio**。公开案例及其数字不在首页陈列。
+工作台视图的简介链接回主页的框架图与 Quickstart。首次进入时挂载工作台，切至其他视图不重置运行或人工勾选状态。
 
 #### A. 顶部控制台（Launch & Credentials Bar）
 - **模式切换胶囊**：`Sandbox Demo`（免密试玩，默认） | `Local Live (127.0.0.1)`（检测到本地 Bridge 在线时亮绿可用；离线时点击弹出 1 行启动命令 `python website/bridge/server.py`）。
@@ -128,7 +128,7 @@
 2. **Sandbox 完整可玩验收**（离线、无 Bridge 时）：
    - 点击 `Load Demo` → `▶ Run Workflow` → 自动执行到 **HITL Gate 1** 真实暂停 → 用户点击确认后继续跑完 Protocol Lock / Evidence / Author↔Critic 退修回流 / Audit → 停在 **HITL Gate 2** → 点击 `Tamper 1 Char (FI-09)` 验证红灯拒发，再重置点击 `Sign & Dry-Run` 验证成功生成载荷。
    - 测试 3 种 Fault Injection 开关（`FI-09`、`FI-07`、`FI-10`）均能在画布与日志台中直观体现拦截效果。
-   - 首页不出现 Noise2Same；案例链接、直达链接、刷新及返回可用，返回不重置已载入的沙盒。默认沙盒、载入示例后以及在静态站点击 `Local Live` 时均不渲染凭证字段；本地 Bridge 模式切换时验证字段显示、移除与清空。
+   - 首页不展示 R1-Q01 演练或 Noise2Same 审计结果；案例页明确区分示意草稿与历史回复。案例链接、直达链接、刷新及返回可用，返回不重置已载入的沙盒。默认沙盒、载入示例后以及在静态站点击 `Local Live` 时均不渲染凭证字段；本地 Bridge 模式切换时验证字段显示、移除与清空。
    - 桌面端（1440px）、笔记本（1024px）、移动端（375px）与 `EN / 中文` 切换均零控制台错误、零横向溢出、零文字重叠或孤字断行。
 3. **Local Bridge 安全与功能单测**：
    - 编写针对 `website/bridge/server.py` 的本地单元测试（使用 Mock OpenReview 客户端）：验证仅绑定 `127.0.0.1`、验证同步请求后密码绝不出现在任何落盘文件（`config.yaml` / `events.jsonl` / `raw_reviews/`）或日志中、验证 SSE 事件流与 `dry-run` 正常返回且不存在 live publish 路径。

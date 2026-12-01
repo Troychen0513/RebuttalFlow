@@ -2,7 +2,7 @@ import { useState } from "react";
 import { ArrowLeft, ArrowUpRight, CircleAlert, CircleCheck, CircleX } from "lucide-react";
 import report from "../data/audit-case.json";
 import { auditSection, useText, type Pair } from "../data/i18n";
-import { source } from "../data/site";
+import { auditCommand, source } from "../data/site";
 import { Command, Panel, Tabs } from "./Controls";
 import "../styles/audit-case.css";
 
@@ -27,13 +27,7 @@ const claims: Record<string, { label: Pair; zh: string }> = {
   },
 };
 
-const command = [
-  "CASE=examples/public_evidence_audit",
-  'rebuttal draft evidence-audit --reviews "$CASE/reviews.yaml" \\',
-  '  --results "$CASE/results.yaml" --draft "$CASE/draft.yaml"',
-].join("\n");
-
-function Status({ verdict }: { verdict: string }) {
+export function Status({ verdict }: { verdict: string }) {
   const t = useText();
   const mark = verdicts[verdict as keyof typeof verdicts];
   if (!mark) return null;
@@ -160,7 +154,7 @@ export function AuditCase() {
             <ArrowUpRight size={15} aria-hidden="true" />
           </a>
         </div>
-        <Command command={command} />
+        <Command command={auditCommand} />
       </div>
     </section>
   );

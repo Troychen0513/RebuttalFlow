@@ -8,6 +8,8 @@ import { chromium } from "playwright";
 
 const root = fileURLToPath(new URL("../dist/", import.meta.url));
 const data = JSON.parse(await readFile(new URL("../src/data/fixture.json", import.meta.url)));
+const readme = await readFile(new URL("../../README.md", import.meta.url), "utf8");
+const citation = readme.match(/```bibtex\n([\s\S]*?)\n```/)[1];
 const prefix = "/RebuttalFlow/";
 const mime = {
   html: "text/html",
@@ -43,12 +45,19 @@ let browser,
   copies = 0;
 const shots = process.env.SCREENSHOT_DIR;
 const credentials = '.launch input:is([type="email"], [type="password"])';
+function monitor(ctx) {
+  ctx.on("page", p => {
+    p.on("console", m => { if (m.type() === "error") errors.push(m.text()); });
+    p.on("pageerror", e => errors.push(e.message));
+    p.on("response", r => { if (r.status() >= 400) errors.push(r.status() + " " + r.url()); });
+  });
+}
 if (shots) await mkdir(shots, { recursive: true });
 async function layout(p) {
   const overflow = await p.evaluate(() => document.documentElement.scrollWidth > innerWidth);
   assert.equal(overflow, false, "horizontal overflow");
   for (const el of await p
-    .locator(".tile:visible strong,.tile:visible small,.phase-heading:visible,.workspace-head h2")
+    .locator(".tile:visible strong,.tile:visible small,.phase-heading:visible,.workspace-head h2:visible")
     .all()) {
     assert.ok(
       await el.evaluate(
@@ -72,6 +81,41 @@ async function consent(p) {
   assert.ok(await p.locator(".inspector .primary").isDisabled());
   for (const c of await checks.all()) await c.check();
   await p.locator(".inspector .primary").click();
+}
+async function projectPage(p, width, lang) {
+  await p.locator("header .brand").click();
+  const project = p.locator(".project-page");
+  assert.equal(await project.locator("h1").innerText(), "RebuttalFlow");
+  assert.equal(await p.locator("#playground").isVisible(), false);
+  const figure = project.locator("#architecture img");
+  await figure.evaluate(img => img.decode());
+  assert.ok(await figure.evaluate(img => img.naturalWidth >= 1600));
+  assert.equal(await figure.locator("..").getAttribute("href"), await figure.getAttribute("src"));
+  assert.equal(await project.locator("#example").count(), 0);
+  assert.doesNotMatch(await project.innerText(), /R1-Q01|82\.3%|Noise2Same|\bC[123]\b|BSD68|SIDD|22\.26|27\.95/);
+  const caseLink = p.locator('a[href="#evidence-audit"]');
+  assert.equal(await caseLink.count(), 1);
+  if (!(await caseLink.isVisible())) await p.locator(".menu").click();
+  await caseLink.click();
+  await p.locator("#audit-heading").waitFor();
+  assert.match(await p.locator("#evidence-audit [role=tabpanel]").innerText(), /BSD68/);
+  await p.goBack();
+  await project.waitFor();
+  await project.locator(".package-map summary").click();
+  assert.equal(await project.locator(".arch svg:visible").count(), 1);
+  await project.locator(".package-map summary").click();
+  const cite = project.locator("#cite");
+  assert.equal(await cite.locator("code").textContent(), citation);
+  await cite.getByRole("button").click();
+  assert.equal(await p.evaluate(() => navigator.clipboard.readText()), await cite.locator("code").textContent());
+  await layout(p);
+  await p.evaluate(() => scrollTo(0, 0));
+  if (shots) {
+    await p.screenshot({ path: join(shots, width + "-" + lang + "-project.png") });
+    await p.screenshot({ path: join(shots, width + "-" + lang + "-full.png"), fullPage: true });
+  }
+  await project.locator('.hero-resources a[href="#studio"]').click();
+  await p.locator(".workspace").waitFor();
 }
 async function evidenceCase(p, lang, width) {
   await p.evaluate(() => scrollTo(0, 0));
@@ -167,6 +211,7 @@ async function localConsent(agent, width) {
     material: { reviews: { R1: ["Fixture review only."] }, max_worker_dispatches: 5 },
   };
   const ctx = await browser.newContext({ viewport: { width, height: 900 } });
+  monitor(ctx);
   let steps = 0;
   try {
     await ctx.route("**/*", async (r) => {
@@ -215,6 +260,14 @@ async function localConsent(agent, width) {
     assert.equal(await local.getAttribute("aria-pressed"), "true");
     await email.fill("discard@example.invalid");
     await password.fill("discard-me");
+    await p.locator("header .brand").click();
+    await p.locator(".project-page").waitFor();
+    assert.equal(await p.locator(credentials).count(), 0);
+    await p.locator('.hero-resources a[href="#studio"]').click();
+    await password.waitFor();
+    assert.equal(await email.inputValue(), "");
+    assert.equal(await password.inputValue(), "");
+    await password.fill("discard-me");
     await sandbox.click();
     assert.equal(await p.locator(credentials).count(), 0);
     await local.click();
@@ -261,15 +314,11 @@ try {
       }
       return r.continue();
     });
+    monitor(ctx);
     const p = await ctx.newPage();
-    p.on("console", (m) => {
-      if (m.type() === "error") errors.push(m.text());
-    });
-    p.on("pageerror", (e) => errors.push(e.message));
-    p.on("response", (r) => {
-      if (r.status() >= 400) errors.push(r.status() + " " + r.url());
-    });
     await p.goto(origin + prefix);
+    assert.equal(await p.locator("h1").innerText(), "RebuttalFlow");
+    assert.equal(await p.locator("#playground").count(), 0);
     await p.evaluate(() => document.fonts.ready);
     await p.keyboard.press("Tab");
     assert.equal(await p.locator(":focus").getAttribute("href"), "#main");
@@ -277,6 +326,7 @@ try {
       await p.locator(".lang button").nth(li).click();
       assert.equal(await p.locator("html").getAttribute("lang"), lang);
       assert.equal(await p.locator(credentials).count(), 0);
+      await projectPage(p, w, lang);
       await layout(p);
       const tiles = p.locator(".tile:visible");
       assert.equal(await tiles.count(), 8);
@@ -284,13 +334,6 @@ try {
       assert.equal(await stageLabels.count(), 3);
       await tiles.nth(1).click();
       assert.equal(await p.locator(".route-map li").count(), 3);
-      const figure = p.locator(".framework-spread img");
-      await figure.scrollIntoViewIfNeeded();
-      await figure.evaluate(img => img.decode());
-      assert.ok(await figure.evaluate(img => img.naturalWidth >= 1600));
-      await p.locator(".package-map summary").click();
-      assert.ok(await p.locator(".arch svg:visible").count() === 1);
-      await p.locator(".package-map summary").click();
       if (shots) {
         await p.evaluate(() => scrollTo(0, 0));
         await p.screenshot({ path: join(shots, w + "-" + lang + ".png") });
@@ -332,6 +375,9 @@ try {
       await phase(p, "gate1");
       const first = p.locator(".checkrow input").first();
       await first.check();
+      await p.locator("header .brand").click();
+      await p.locator('.hero-resources a[href="#studio"]').click();
+      assert.ok(await first.isChecked());
       await p
         .locator(".lang button")
         .nth(1 - li)
@@ -358,6 +404,9 @@ try {
       playthroughs++;
       await p.locator(".reset").click();
       await phase(p, "idle");
+      await p.locator('.intro a[href="#quickstart"]').click();
+      await p.locator("#quickstart").waitFor();
+      assert.equal(await p.locator("#quickstart [role=tab]").count(), 4);
       for (let m = 0; m < 4; m++) {
         await p.locator("#modes-tab-" + m).click();
         const cmd = p.locator("#modes-panel .command");
@@ -372,6 +421,7 @@ try {
     }
     await directCase(ctx);
     if (w === 1440) {
+      await p.locator('.hero-resources a[href="#studio"]').click();
       for (const width of [820, 375, 1024, w]) {
         await p.setViewportSize({ width, height: h });
         if (width === 375) {
@@ -415,11 +465,12 @@ try {
   await localConsent("Claude Code", 375);
   assert.deepEqual(errors, []);
   assert.deepEqual(external, []);
+  assert.equal(copies, 24);
   console.log(
     playthroughs +
       " full playthroughs; 3 fault modes; " +
       copies +
-      " clipboard checks; Codex and Claude Code consent checks; 0 console/runtime/HTTP errors; 0 external requests.",
+      " Quickstart clipboard checks; project, citation and public audit checks; mock Codex and Claude Code consent checks; 0 console/runtime/HTTP errors; 0 external requests.",
   );
 } finally {
   await browser?.close();

@@ -2,15 +2,15 @@ import { useEffect, useState } from "react";
 import { auditSection, LanguageContext, useText, type Language } from "./data/i18n";
 import { WorkflowStudio } from "./components/studio/WorkflowStudio";
 import { AuditCase } from "./components/AuditCase";
-import { FrameworkSection } from "./components/FrameworkSection";
-import { QuickstartCard } from "./components/QuickstartCard";
+import { ProjectPage } from "./components/project/ProjectPage";
 import { Header } from "./components/Header";
 import { Footer } from "./components/Footer";
-import { Roadmap } from "./components/Roadmap";
 import { ScanLine, Terminal } from "lucide-react";
 import { ReviewSketch } from "./components/FigureIcon";
 
 const auditHash = "#" + auditSection;
+const isStudio = (hash: string) =>
+  ["#studio", "#playground", "#local", "#guardrails"].includes(hash);
 
 function Intro() {
   const t = useText();
@@ -44,13 +44,14 @@ export function App() {
     [local, setLocal] = useState(false);
   const [route, setRoute] = useState(() => ({
     hash: location.hash,
-    studioVisited: location.hash !== auditHash,
+    studioVisited: isStudio(location.hash),
   }));
   const casePage = route.hash === auditHash;
+  const studio = isStudio(route.hash);
   useEffect(() => {
     function navigate() {
       const hash = location.hash;
-      setRoute((current) => ({ hash, studioVisited: current.studioVisited || hash !== auditHash }));
+      setRoute((current) => ({ hash, studioVisited: current.studioVisited || isStudio(hash) }));
     }
     window.addEventListener("hashchange", navigate);
     return () => window.removeEventListener("hashchange", navigate);
@@ -60,31 +61,34 @@ export function App() {
       window.scrollTo(0, 0);
       if (route.studioVisited)
         document.getElementById("audit-heading")?.focus({ preventScroll: true });
+    } else if (studio && route.hash !== "#guardrails") {
+      window.scrollTo(0, 0);
+      document.getElementById("studio")?.focus({ preventScroll: true });
     } else if (route.hash) {
       document.getElementById(route.hash.slice(1))?.scrollIntoView();
     }
-  }, [casePage, route.hash, route.studioVisited]);
+  }, [casePage, studio, route.hash, route.studioVisited]);
   useEffect(() => {
     document.documentElement.lang = lang === "en" ? "en" : "zh-CN";
     document.title = casePage
       ? "Noise2Same | RebuttalFlow"
-      : lang === "en"
-        ? "RebuttalFlow | Workflow Studio"
-        : "RebuttalFlow | 工作流 Studio";
-  }, [casePage, lang]);
+      : studio
+        ? lang === "en"
+          ? "RebuttalFlow | Workflow Studio"
+          : "RebuttalFlow | 工作台"
+        : "RebuttalFlow";
+  }, [casePage, studio, lang]);
   return (
     <LanguageContext.Provider value={lang}>
       <div id="top" />
-      <Header {...{ lang, change, local, casePage }} />
+      <Header {...{ lang, change, local, casePage, studio }} hash={route.hash} />
       <main id="main" className="wrap" tabIndex={-1}>
         {casePage && <AuditCase />}
+        {!casePage && !studio && <ProjectPage />}
         {route.studioVisited && (
-          <div hidden={casePage}>
+          <div id="studio" tabIndex={-1} hidden={!studio}>
             <Intro />
-            <WorkflowStudio {...{ local, setLocal }} />
-            <FrameworkSection />
-            <QuickstartCard />
-            <Roadmap />
+            <WorkflowStudio {...{ local, setLocal }} visible={studio} />
           </div>
         )}
       </main>

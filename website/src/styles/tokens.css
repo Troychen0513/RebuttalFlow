@@ -12,11 +12,11 @@
   --accent-primary: #306c5c;
   --accent-hover: #205747;
   --accent-soft: #e8f3ed;
-  --paper-blue: #e8f4fa;
-  --paper-mint: #e7f4eb;
-  --paper-peach: #fff0e6;
-  --paper-lilac: #f2eef8;
-  --paper-straw: #faf5e7;
+  --paper-blue: #e3f2fb;
+  --paper-mint: #e5f4ed;
+  --paper-peach: #fff0e9;
+  --paper-lilac: #eef0fa;
+  --paper-straw: #faf5e9;
   --pass-bg: #ecfdf5;
   --pass-border: #a7f3d0;
   --status-pass: #059669;
@@ -29,7 +29,7 @@
   --agent-bg: #f5f3ff;
   --agent-border: #ddd6fe;
   --agent-ink: #7c3aed;
-  --elevation: 0 2px 0 #29382d0d;
+  --elevation: 0 2px 0 rgba(41, 56, 45, 0.06);
   --terminal: #2d3936;
   --terminal-well: #222c2a;
   --figure-type:

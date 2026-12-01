@@ -60,7 +60,7 @@ export function Panel({
   );
 }
 
-export function Command({ command }: { command: string }) {
+export function CopyButton({ text, name }: { text: string; name: string }) {
   const t = useText();
   const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
   useEffect(() => {
@@ -72,8 +72,34 @@ export function Command({ command }: { command: string }) {
     state === "copied"
       ? t("Copied", "已复制")
       : state === "failed"
-        ? t("Copy unavailable; select the command", "无法复制，请选中命令")
-        : t("Copy command", "复制命令");
+        ? t("Copy unavailable; select the text", "无法复制，请选中文字")
+        : name;
+  return (
+    <>
+      <button
+        type="button"
+        title={label}
+        aria-label={label}
+        onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(text);
+            setState("copied");
+          } catch {
+            setState("failed");
+          }
+        }}
+      >
+        {state === "copied" ? <Check size={16} /> : <Copy size={16} />}
+      </button>
+      <span role="status" className={state === "idle" ? "sr" : "copy-feedback"}>
+        {state !== "idle" && label}
+      </span>
+    </>
+  );
+}
+
+export function Command({ command }: { command: string }) {
+  const t = useText();
   return (
     <div className="command">
       <Terminal size={17} aria-hidden="true" />
@@ -88,24 +114,7 @@ export function Command({ command }: { command: string }) {
           ),
         )}
       </code>
-      <button
-        type="button"
-        title={label}
-        aria-label={label}
-        onClick={async () => {
-          try {
-            await navigator.clipboard.writeText(command);
-            setState("copied");
-          } catch {
-            setState("failed");
-          }
-        }}
-      >
-        {state === "copied" ? <Check size={16} /> : <Copy size={16} />}
-      </button>
-      <span role="status" className={state === "idle" ? "sr" : "copy-feedback"}>
-        {state !== "idle" && label}
-      </span>
+      <CopyButton text={command} name={t("Copy command", "复制命令")} />
     </div>
   );
 }

@@ -16,17 +16,21 @@ export function Header({
   change,
   local,
   casePage,
+  studio,
+  hash,
 }: {
   lang: Language;
   change: (lang: Language) => void;
   local: boolean;
   casePage: boolean;
+  studio: boolean;
+  hash: string;
 }) {
   const t = useText(),
     [menu, setMenu] = useState(false);
   return (
     <header>
-      <a className="skip" href={casePage ? "#" + auditSection : "#main"}>
+      <a className="skip" href={casePage ? "#" + auditSection : studio ? "#studio" : "#main"}>
         {t("Skip to content", "跳至正文")}
       </a>
       <div className="wrap header-inner">
@@ -44,14 +48,20 @@ export function Header({
               key={id}
               onClick={() => setMenu(false)}
               href={"#" + id}
-              aria-current={casePage && id === auditSection ? "page" : undefined}
+              aria-current={
+                (studio && id === "studio") || (casePage && id === auditSection)
+                  ? "page"
+                  : hash === "#" + id || (id === "overview" && (!hash || hash === "#top"))
+                    ? "location"
+                    : undefined
+              }
             >
               {t(en, zh)}
             </a>
           ))}
         </nav>
         <div className="head-actions">
-          {!casePage && (
+          {studio && (
             <span className="connection">
               <i />
               {local ? t("Local Live", "本地实跑") : t("Sandbox", "沙盒")}

@@ -4,7 +4,7 @@
 把审稿意见拆成问题，为回复附上证据，最后由作者决定提交哪一版。</p>
 
 <p align="center">
-  <a href="https://zhoujun-ye.github.io/RebuttalFlow/"><strong>交互工作台 ↗</strong></a> ·
+  <a href="https://zhoujun-ye.github.io/RebuttalFlow/"><strong>项目主页 ↗</strong></a> ·
   <a href="#快速开始">离线演练</a> ·
   <a href="docs/cli-guide.md">CLI 指南</a> ·
   <a href="README.md" lang="en">English</a>
@@ -43,7 +43,7 @@ python examples/rebuttal_demo/run.py --output "$DEMO"
 
 | 我想…… | 从这里开始 |
 | --- | --- |
-| 不安装，先体验 | [在线交互工作台](https://zhoujun-ye.github.io/RebuttalFlow/) · [在本机启动工作台](website/bridge/README.md) |
+| 不安装，先体验 | [在线交互工作台](https://zhoujun-ye.github.io/RebuttalFlow/#studio) · [在本机启动工作台](website/bridge/README.md) |
 | 用已有结果检查回复 | [公开证据审计案例](examples/public_evidence_audit/README.md)：不用调用模型，就能看到一项有支持的主张、一个反例和一组缺失的对照。 |
 | 接入外部 Agent 演练 | [Agent 演练指南](docs/cli-guide.md#run-an-external-agent-rehearsal)：选择 CLI 适配器，最后检查模拟提交载荷。 |
 | 回复自己的 OpenReview 评审 | [作者工作流](docs/cli-guide.md#respond-to-an-author-visible-openreview-forum)：核对摘录并同意分享后才发给 Agent。只提议实验、不执行，终点是本地提交预检。 |
