@@ -436,6 +436,8 @@ def main():
     )
     export(flow, root, reviews, runs)
     print("Verified; no submission. Results:", root / "deliverables")
+    print("Read the first reviewer's reply:", root / "deliverables/R1-final.md")
+    print("See why the draft changed:", root / "deliverables/critiques.json")
 
 
 if __name__ == "__main__":

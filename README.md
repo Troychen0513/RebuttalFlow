@@ -4,49 +4,143 @@
 Turn reviewer comments into tracked issues, link replies to evidence, and keep authors in control of what gets submitted.</p>
 
 <p align="center">
-  <a href="https://zhoujun-ye.github.io/RebuttalFlow/"><strong>Project page ↗</strong></a> ·
+  <a href="https://zhoujun-ye.github.io/RebuttalFlow/#studio"><strong>Try it in your browser</strong></a> ·
+  <a href="https://zhoujun-ye.github.io/RebuttalFlow/">Project page</a> ·
   <a href="#quickstart">Run the offline demo</a> ·
   <a href="docs/cli-guide.md">CLI guide</a> ·
   <a href="README.zh-CN.md" lang="zh-CN">简体中文</a>
 </p>
 
-## 🧭 How it works
+## Start here
 
-1. **Triage the review.** Keep the original quote. Decide whether it needs a citation, a paper edit, or a new experiment.
-2. **Test the claim.** Lock the protocol before running. Keep failed runs as well as successes, check the measurements, and record which conclusions they support.
-3. **Review the reply.** The Author drafts; the Critic checks for omissions and overclaims. A reviewed draft is still local: submission needs a valid route and separate human approval for that exact content.
+A reviewer asks, *“Would the method still win if order didn't matter?”* Your first draft reports the result for ordered pairs. The number is right, but it doesn't answer the question. In the [offline example](examples/rebuttal_demo/reference/R1-final.md), the Critic sends the draft back: on unordered pairs the ranking reverses. The final reply keeps both results and narrows the claim. These are simulated measurements, not paper results.
 
-[![Full workflow: confirmed issues branch into clarification, writing, or experiments. Validated evidence feeds the reply before human approval.](docs/assets/rebuttalflow-architecture.png)](docs/assets/rebuttalflow-architecture.png)
+RebuttalFlow is for authors who need to assemble a response from reviews, experiments and several rounds of edits. It doesn't decide whether your paper is right. It keeps the reviewer's words, what you tested, what happened, and the exact reply you approved together so you and your coauthors can check the reasoning.
 
-**External agents propose; the controller records.** RebuttalFlow doesn't embed an LLM. Protocols, runs, drafts, and approvals live in `.rebuttal/`; an append-only log lets the Python Controller rebuild state after an interruption. [Architecture](docs/development/architecture.md) · [State model](docs/development/data-models-and-state.md)
+| What would you like to do? | Start with | What you get |
+| --- | --- | --- |
+| Understand the workflow without installing anything | [Interactive Studio](https://zhoujun-ye.github.io/RebuttalFlow/#studio) | A browser rehearsal with two decisions for you to make. No account. |
+| Produce a complete set of files on your computer | [Local quickstart](#quickstart) | Three reviewer letters, their earlier drafts, evidence and submission previews. No model calls. |
+| Check a draft against results you already have | [Public case study](https://zhoujun-ye.github.io/RebuttalFlow/#evidence-audit) · [Try your own table](#audit-a-draft) | A claim-by-claim report. No new experiment required. |
+| Work with private reviews or an external coding agent | [Beyond the demo](#beyond-the-demo) | Separate instructions for fictional agent rehearsals and real author-visible reviews. |
+
+### Your first run: use the browser
+
+1. Open the [Studio](https://zhoujun-ye.github.io/RebuttalFlow/#studio). Leave **Sandbox Demo** selected. Click **Load Demo**, then **Run Workflow**. Use the sample, not your paper URL or login.
+2. At the first pause, read the three sample issues in the inspector. Check each one, then click **Confirm & Resume**. This is where you check that the reviewer actually asked the question the workflow is about to answer.
+3. Select the evidence or drafting node to inspect the comparison and the change from draft v1 to v2. The event log below the canvas records the transitions.
+4. At the second pause, choose **Sign Approval & Dry-Run**. You'll see the exact note that *would* be sent. A **dry-run** is a preview, not a post. For a second pass, use **Reset** and try changing one character at the approval gate: the old approval no longer matches.
+
+## How it works
+
+[![Confirmed issues branch into clarification, writing, or experiments. Validated evidence feeds the reply before human approval.](docs/assets/rebuttalflow-architecture.png)](docs/assets/rebuttalflow-architecture.png)
+
+| Stage | What the author checks | What stays on record |
+| --- | --- | --- |
+| **Triage the review** | Can a citation answer this? Does the text need editing, or is a control missing? | The verbatim quote and a stable **issue** ID. Grouping related questions doesn't erase their origins. |
+| **Test the claim** | Agree on the comparison, metric and seeds **before** running. Check whether the result holds under the relevant conditions. | A locked **protocol** (the experiment plan), individual runs including failures, and evidence linked to the claim. |
+| **Review the reply** | The Author drafts; the Critic looks for omissions and overclaims. A human checks the final text and its destination. | Draft versions, critiques, audit findings and approval for one exact version. Editing the text invalidates that approval. |
+
+A program exiting successfully only means **it ran**. Complete measurements under the agreed protocol can be **valid evidence**. Whether those measurements **support the sentence in your reply** is a separate decision. The example above is a case where valid evidence argues *against* a broader claim.
 
 <a name="quickstart"></a>
 
-## ▶️ Quickstart
+## Quickstart: generate your first reply locally
 
-From the repository root on macOS or Linux, with **Python 3.11+** and **Git**:
+**You'll need:** Git and Python **3.11 or newer** on macOS or Linux. Use a terminal and keep it open through the steps below. Downloading the repository and installing dependencies needs internet access; the demo itself runs offline. No API key, GPU, TeX installation or OpenReview account is required. For a no-install option on any platform, use the Studio above.
+
+**1. Get the project.** If you already have a checkout, open a terminal in the folder containing `pyproject.toml` and skip the clone.
+
+```sh
+git clone https://github.com/Zhoujun-Ye/RebuttalFlow.git
+cd RebuttalFlow
+python3 --version
+```
+
+**2. Install in a virtual environment.** This keeps the project's packages separate from your system Python. If the version above is older than 3.11, use an installed newer interpreter (for example `python3.12` instead of `python3` on the first line).
 
 ```sh
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install -e .
+rebuttal --help
+```
 
+If you see the CLI's command list, installation worked. You don't need to configure an agent or run `rebuttal init` for this demo.
+
+**3. Run the fictional review.** `DEMO` names a new, empty directory for this run. Keep using the same terminal so the variable remains set.
+
+```sh
 DEMO="$(mktemp -d)"
 python examples/rebuttal_demo/run.py --output "$DEMO"
 ```
 
-After installation the demo runs offline with scripted agents. No API key, GPU, TeX, or OpenReview account is needed. **Nothing is posted.**
+Look for **`Verified; no submission.`** followed by the results path. The script runs ten small CPU experiments for 23 fictional questions from three reviewers. The experiments execute locally; the data, Author, Critic and approvals are scripted for the exercise.
 
-Open `$DEMO/deliverables/` for the replies and their evidence trail, or [read a finished reply](examples/rebuttal_demo/reference/R1-final.md) without installing. [Full walkthrough →](examples/rebuttal_demo/README.md)
+**4. Read one letter before exploring the logs.** These commands list what you produced and print the first reviewer's final reply:
 
-## 🛠 Choose a workflow
+```sh
+ls "$DEMO/deliverables"
+cat "$DEMO/deliverables/R1-final.md"
+```
 
-| I want to… | Start here |
+| Inside `$DEMO/deliverables/` | What to look for |
 | --- | --- |
-| Try the workflow in a browser | [Interactive Studio](https://zhoujun-ye.github.io/RebuttalFlow/#studio) · [Run the Studio locally](website/bridge/README.md) |
-| Check a draft against existing results | [Public evidence audit](examples/public_evidence_audit/README.md): see a supported claim, a counterexample, and a missing comparison. No model call. |
-| Rehearse with an external agent | [Agent rehearsal](docs/cli-guide.md#run-an-external-agent-rehearsal): use a supported CLI adapter and inspect the dry-run. |
-| Respond to my own OpenReview forum | [Author workflow](docs/cli-guide.md#respond-to-an-author-visible-openreview-forum): review excerpts before sharing them. Experiments are proposed, not run; the workflow ends at local submission preflight. |
+| `R1-v1.md` → `critiques.json` → `R1-final.md` | Find **R1-Q01** in both drafts. What did the first one leave out? The Critic's feedback explains the added comparison. |
+| `verification.json` | Follow the issue to its run and evidence. For this demo, `published: 0` is the **expected** outcome. |
+| `preview.json` and `R1-dry-run.json` | Compare the reviewed text with the proposed submission. These are local files, not OpenReview receipts. |
+
+For the raw measurements, open `$DEMO/.rebuttal/runs/`. The hidden `.rebuttal/` folder is the working record; `deliverables/` is the convenient reading copy. To keep a run long term, choose a new directory of your own for `--output` instead of a temporary one. [Full demo walkthrough](examples/rebuttal_demo/README.md) · [Read the reference reply without running anything](examples/rebuttal_demo/reference/R1-final.md)
+
+<a name="audit-a-draft"></a>
+
+## Already have results? Audit a draft
+
+You can use just the audit, without running the rest of the workflow. From the installed checkout, try the bundled [Noise2Same case files](examples/public_evidence_audit/README.md). They pair public reviews and published numbers with an *illustrative* draft, not the authors' historical reply.
+
+```sh
+CASE=examples/public_evidence_audit
+rebuttal draft evidence-audit --reviews "$CASE/reviews.yaml" \
+  --results "$CASE/results.yaml" --draft "$CASE/draft.yaml"
+```
+
+The command prints a report. **Exit code 4 is expected for this sample:** a check needs attention, not a reinstall. To try your own material, make a private copy of the three files outside the repository:
+
+```sh
+CASE="$(mktemp -d)"
+cp examples/public_evidence_audit/*.yaml "$CASE/"
+printf 'Open this folder in your editor: %s\n' "$CASE"
+```
+
+- **`reviews.yaml`:** give each question an ID and keep the reviewer's exact words.
+- **`results.yaml`:** enter the source, metric, unit and comparable conditions from your table. Leave missing measurements absent; don't turn them into zeros.
+- **`draft.yaml`:** quote each sentence to check, link its review ID and specify its comparison. After editing the copies, rerun the `rebuttal draft evidence-audit` command in the same terminal. Leave `CASE` pointing to your private folder.
+
+The report checks the comparisons **you annotated**. It doesn't detect all unmarked claims, decide whether the baselines are fair, or authorize submission. [Input format and exit codes](docs/cli-guide.md#audit-a-draft-against-existing-results)
+
+<a name="beyond-the-demo"></a>
+
+## Beyond the demo
+
+- **Try an external agent on fictional reviews.** The [agent rehearsal](docs/cli-guide.md#run-an-external-agent-rehearsal) uses a separately installed Codex or Claude Code CLI on macOS. Unlike the scripted demo, it consumes subscription quota or API credit and its results can vary.
+- **Use your own OpenReview forum.** Follow the [author workflow](docs/cli-guide.md#respond-to-an-author-visible-openreview-forum) from a personal macOS terminal, or use the [local Studio bridge](website/bridge/README.md). Keep the workspace outside Git. Review the exact excerpts and your venue's rules **before** authorizing disclosure to an external agent. This path proposes experiments; it does not run them or edit the manuscript. It ends at local submission preflight. A missing rebuttal invitation is not a reason to use Public Comment.
+- **Understand or extend the harness.** External agents propose; only the Python Controller updates state. Protocols, runs and drafts are files, and state can be rebuilt from the append-only `.rebuttal/state/events.jsonl`. Start with the [architecture](docs/development/architecture.md) and [state model](docs/development/data-models-and-state.md).
+
+**Preview the author workflow without logging in or sharing data.** After installation you can run this placeholder example as written. Notice that the global `--dry-run` comes **before** `review`: it prints a plan without creating a workspace or calling a model. Look for `"network_accessed": false` and `"experiments": "design only"`. For an actual private forum, follow the author guide to configure access and review what will be shared.
+
+```sh
+rebuttal --dry-run --project-dir "$HOME/rebuttal-private/my-paper" review codex \
+  'https://openreview.net/forum?id=YOUR_FORUM_ID' --actor human:YOUR_NAME
+```
+
+### If you get stuck
+
+| Symptom | What to do |
+| --- | --- |
+| `rebuttal: command not found` in a new terminal | Go back to the checkout and run `. .venv/bin/activate`, then `rebuttal --help`. No reinstall is needed if that environment is intact. |
+| Python can't find `examples/rebuttal_demo/run.py` | Run the script from the cloned **RebuttalFlow** folder, not from the output folder. |
+| The demo refuses to overwrite a directory | It preserves old results on purpose. Run `DEMO="$(mktemp -d)"` again and use the new directory; don't delete the old one. |
+| The browser is waiting rather than advancing | Open the pending approval in the inspector. At the first gate all three sample issues must be checked before **Confirm & Resume** is enabled. |
 
 <a name="roadmap"></a>
 
