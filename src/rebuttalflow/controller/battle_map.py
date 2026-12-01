@@ -1,5 +1,5 @@
 from collections import defaultdict
-from typing import Any
+from typing import Any, TypedDict
 
 from rebuttalflow.controller.project import Changes, Project, Projection
 from rebuttalflow.models.issue import Issue, IssueInput
@@ -25,6 +25,12 @@ def leverage(r: ReviewerProfile, scale: int = 10) -> float:
     return 1.0
 
 
+class ReviewerScore(TypedDict):
+    reviewer_id: str
+    leverage: float
+    priority_weight: float
+
+
 def groups(s: Projection, scale: int = 10) -> list[dict[str, Any]]:
     profiles = {r.reviewer_id: r for r in s.review.reviewers} if s.review else {}
     buckets: dict[tuple[str, str, bool], list[Issue]] = defaultdict(list)
@@ -34,20 +40,28 @@ def groups(s: Projection, scale: int = 10) -> list[dict[str, Any]]:
         )
     rows = []
     for (group, action, deferred), items in buckets.items():
-        reviewers = sorted({i.reviewer_id for i in items})
-        score = (
-            sum(
-                leverage(profiles[r], scale)
-                * max(SEVERITY[i.priority] for i in items if i.reviewer_id == r)
-                for r in reviewers
+        priorities: dict[str, float] = {}
+        for issue in items:
+            priorities[issue.reviewer_id] = max(
+                priorities.get(issue.reviewer_id, 0.0), SEVERITY[issue.priority]
             )
-            / EFFORT[action]
-        )
+        reviewers = sorted(priorities)
+        inputs = [
+            ReviewerScore(
+                reviewer_id=reviewer,
+                leverage=leverage(profiles[reviewer], scale),
+                priority_weight=priorities[reviewer],
+            )
+            for reviewer in reviewers
+        ]
+        effort = EFFORT[action]
+        score = sum(row["leverage"] * row["priority_weight"] for row in inputs) / effort
         rows.append(
             {
                 "group": group,
                 "action_type": action,
                 "roi_score": round(score, 3),
+                "score_inputs": {"reviewers": inputs, "effort_weight": effort},
                 "reviewers": reviewers,
                 "issues": sorted(i.id for i in items),
                 "deferred": deferred,
