@@ -20,6 +20,7 @@ from rebuttalflow.orchestrator.native import WorkspaceTools
 from rebuttalflow.outer_loop.drafting.export import Format, export_replies
 from rebuttalflow.outer_loop.drafting.share_html import share as share_pack
 from rebuttalflow.outer_loop.ingestion.text import import_reviews
+from rebuttalflow.outer_loop.recon.store import note_difference
 from rebuttalflow.outer_loop.recon.store import recon as collect_refs
 
 
@@ -233,6 +234,12 @@ def recon_run(
 @recon.command("list")
 def recon_list(ctx: typer.Context) -> None:
     emit(ctx.obj.read().refs)
+
+
+@recon.command("note")
+def recon_note(ctx: typer.Context, ref_id: str, text: str) -> None:
+    """Record the author's comparison with a cited work."""
+    emit(note_difference(ctx.obj, ref_id, text))
 
 
 @recon.command("add")
