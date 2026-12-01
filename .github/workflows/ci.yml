@@ -1,0 +1,117 @@
+name: CI
+
+on:
+  # Validate feature branches on forks before opening an upstream PR.
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  python-harness:
+    name: Python Kernel (${{ matrix.os }}, Py ${{ matrix.python-version }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Use the supported Intel image while hosted macOS arm64 capacity is constrained.
+        os: [ubuntu-latest, macos-26-intel]
+        python-version: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+
+      - name: Create an isolated Python environment
+        run: |
+          python - <<'PYTHON'
+          import os
+          import subprocess
+          import sys
+          from pathlib import Path
+
+          interpreter = Path(sys.executable)
+          if sys.platform == "darwin":
+              # Framework bin/python is a launcher that execs Python.app. The
+              # experiment sandbox permits only the selected executable.
+              framework_python = (
+                  Path(sys.base_prefix)
+                  / "Resources/Python.app/Contents/MacOS/Python"
+              )
+              if framework_python.is_file():
+                  interpreter = framework_python
+          subprocess.run([str(interpreter), "-m", "venv", ".venv"], check=True)
+          with open(os.environ["GITHUB_PATH"], "a") as path_file:
+              path_file.write(str(Path(".venv/bin").resolve()) + "\n")
+          PYTHON
+
+      - name: Install package with dev and offline-tested openreview extras
+        run: |
+          python -m pip install --upgrade pip
+          # Keep the formatter compatible with the existing repository baseline.
+          python -m pip install -e '.[dev,openreview]' 'ruff==0.15.7'
+
+      - name: Lint and format check (Ruff)
+        run: |
+          ruff check .
+          ruff format --check .
+
+      - name: Strict static type check (Mypy)
+        run: mypy src
+
+      - name: Unit, integration, fault-injection and coverage gates
+        run: pytest --cov --cov-report=term-missing
+
+      - name: Local Studio loopback bridge contract tests
+        env:
+          PYTHONPATH: website/bridge
+        run: pytest website/bridge/test_bridge.py
+
+      - name: Offline CLI and demo smoke check
+        run: |
+          rebuttal --help >/dev/null
+          DEMO_OUT="$(mktemp -d)/rebuttal-smoke"
+          python examples/rebuttal_demo/run.py --output "$DEMO_OUT"
+          rebuttal draft evidence-audit \
+            --reviews examples/public_evidence_audit/reviews.yaml \
+            --results examples/public_evidence_audit/results.yaml \
+            --draft examples/public_evidence_audit/draft.yaml || test $? -eq 4
+
+  website-studio:
+    name: Website & Studio Verification
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: website
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: TypeScript check and production build
+        run: |
+          npm run typecheck
+          npm run build
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run offline Studio & responsive UI verification
+        run: npm run test:ui
