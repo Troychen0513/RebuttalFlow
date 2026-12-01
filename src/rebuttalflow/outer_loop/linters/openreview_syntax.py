@@ -1,5 +1,26 @@
 import re
 
+from markdown_it import MarkdownIt
+
+MARKDOWN = MarkdownIt("commonmark")
+INLINE_CODE = re.compile(r"(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)", re.DOTALL)
+
+
+def _outside_code(text: str) -> str:
+    lines = re.split(r"\r\n?|\n", text)
+    for token in MARKDOWN.parse(text):
+        if token.map is None:
+            continue
+        start, end = token.map
+        if token.type in {"fence", "code_block"}:
+            lines[start:end] = [""] * (end - start)
+        elif token.type == "inline":
+            prose = INLINE_CODE.sub(
+                lambda match: "\n" * match[0].count("\n"), "\n".join(lines[start:end])
+            )
+            lines[start:end] = prose.split("\n")
+    return "\n".join(lines)
+
 
 def syntax(text: str) -> list[tuple[str, str]]:
     findings = []
@@ -12,7 +33,7 @@ def syntax(text: str) -> list[tuple[str, str]]:
     ):
         findings.append(("placeholder", "Unresolved placeholder or live binding."))
     # Ignore literal code before scanning math delimiters.
-    prose = re.sub(r"```[\s\S]*?```|`[^`\n]*`", "", text)
+    prose = _outside_code(text)
     opened = ""
     start = 0
     for m in re.finditer(r"(?<!\\)(?:\$\$|\$)", prose):
