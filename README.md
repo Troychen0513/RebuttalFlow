@@ -11,35 +11,9 @@ Turn reviewer comments into tracked issues, link replies to evidence, and keep a
   <a href="README.zh-CN.md" lang="zh-CN">简体中文</a>
 </p>
 
-## Start here
-
-A reviewer asks, *“Would the method still win if order didn't matter?”* Your first draft reports the result for ordered pairs. The number is right, but it doesn't answer the question. In the [offline example](examples/rebuttal_demo/reference/R1-final.md), the Critic sends the draft back: on unordered pairs the ranking reverses. The final reply keeps both results and narrows the claim. These are simulated measurements, not paper results.
+## How it works
 
 RebuttalFlow is for authors who need to assemble a response from reviews, experiments and several rounds of edits. It doesn't decide whether your paper is right. It keeps the reviewer's words, what you tested, what happened, and the exact reply you approved together so you and your coauthors can check the reasoning.
-
-| What would you like to do? | Start with | What you get |
-| --- | --- | --- |
-| Understand the workflow without installing anything | [Interactive Studio](https://zhoujun-ye.github.io/RebuttalFlow/#studio) | A browser rehearsal with two decisions for you to make. No account. |
-| Produce a complete set of files on your computer | [Local quickstart](#quickstart) | Three reviewer letters, their earlier drafts, evidence and submission previews. No model calls. |
-| Check a draft against results you already have | [Public case study](https://zhoujun-ye.github.io/RebuttalFlow/#evidence-audit) · [Try your own table](#audit-a-draft) | A claim-by-claim report. No new experiment required. |
-| Work with private reviews or an external coding agent | [Beyond the demo](#beyond-the-demo) | Separate instructions for fictional agent rehearsals and real author-visible reviews. |
-
-### A recorded model run: from review to reply
-
-What happens when the reviewer is right to ask for a control? In this separate **GPT-6.1-Sol** rehearsal, the planner routed 23 fictional issues and locked three protocols. For the question about unordered pairs, the generated CPU experiment found that the preferred offset representation switched with noise level. The author's draft reports the counterexample instead of claiming that binning always helps.
-
-[![One recorded case: follow the reviewer's question through a locked experiment and four results to the full answer to R1-Q01. Synthetic data, not paper results.](docs/assets/showcase-en.png)](docs/assets/showcase-en.png)
-
-Read [the original four-question R1 letter](website/src/data/showcase-r1.txt) alongside [the locked protocol and seed summaries for Q01](website/src/data/research-showcase.json). The letter distinguishes a measured counterexample (Q01), object properties from spatial relations (Q02), noisy observations from wrong training labels (Q03), and evidence from a theorem (Q04). All three CPU experiments finished. The next letter, R2, exceeded the 9,500-character limit; neither letter went through Critic review or publication.
-
-### Your first run: use the browser
-
-1. Open the [Studio](https://zhoujun-ye.github.io/RebuttalFlow/#studio). Leave **Sandbox Demo** selected. Click **Load Demo**, then **Run Workflow**. Use the sample, not your paper URL or login.
-2. At the first pause, read the three sample issues in the inspector. Check each one, then click **Confirm & Resume**. This is where you check that the reviewer actually asked the question the workflow is about to answer.
-3. Select the evidence or drafting node to inspect the comparison and the change from draft v1 to v2. The event log below the canvas records the transitions.
-4. At the second pause, choose **Sign Approval & Dry-Run**. You'll see the exact note that *would* be sent. A **dry-run** is a preview, not a post. For a second pass, use **Reset** and try changing one character at the approval gate: the old approval no longer matches.
-
-## How it works
 
 [![Confirmed issues branch into clarification, writing, or experiments. Validated evidence feeds the reply before human approval.](docs/assets/rebuttalflow-architecture.png)](docs/assets/rebuttalflow-architecture.png)
 
@@ -49,7 +23,33 @@ Read [the original four-question R1 letter](website/src/data/showcase-r1.txt) al
 | **Test the claim** | Agree on the comparison, metric and seeds **before** running. Check whether the result holds under the relevant conditions. | A locked **protocol** (the experiment plan), individual runs including failures, and evidence linked to the claim. |
 | **Review the reply** | The Author drafts; the Critic looks for omissions and overclaims. A human checks the final text and its destination. | Draft versions, critiques, audit findings and approval for one exact version. Editing the text invalidates that approval. |
 
-A program exiting successfully only means **it ran**. Complete measurements under the agreed protocol can be **valid evidence**. Whether those measurements **support the sentence in your reply** is a separate decision. The example above is a case where valid evidence argues *against* a broader claim.
+A program exiting successfully only means **it ran**. Complete measurements under the agreed protocol can be **valid evidence**. Whether those measurements **support the sentence in your reply** is a separate decision.
+
+## A recorded model run: from review to reply
+
+What happens when the reviewer is right to ask for a control? In this separate **GPT-6.1-Sol** rehearsal, the planner routed 23 fictional issues and locked three protocols. For the question about unordered pairs, the generated CPU experiment found that the preferred offset representation switched with noise level. The author's draft reports the counterexample instead of claiming that binning always helps.
+
+[![One recorded case: follow the reviewer's question through a locked experiment and four results to the full answer to R1-Q01. Synthetic data, not paper results.](docs/assets/showcase-en.png)](docs/assets/showcase-en.png)
+
+Read [the original four-question R1 letter](website/src/data/showcase-r1.txt) alongside [the locked protocol and seed summaries for Q01](website/src/data/research-showcase.json). The letter distinguishes a measured counterexample (Q01), object properties from spatial relations (Q02), noisy observations from wrong training labels (Q03), and evidence from a theorem (Q04). All three CPU experiments finished. The next letter, R2, exceeded the 9,500-character limit; neither letter went through Critic review or publication.
+
+## Start here
+
+A reviewer asks, *“Would the method still win if order didn't matter?”* Your first draft reports the result for ordered pairs. The number is right, but it doesn't answer the question. In the [offline example](examples/rebuttal_demo/reference/R1-final.md), the Critic sends the draft back: on unordered pairs the ranking reverses. The final reply keeps both results and narrows the claim. These are simulated measurements, not paper results.
+
+| What would you like to do? | Start with | What you get |
+| --- | --- | --- |
+| Understand the workflow without installing anything | [Interactive Studio](https://zhoujun-ye.github.io/RebuttalFlow/#studio) | A browser rehearsal with two decisions for you to make. No account. |
+| Produce a complete set of files on your computer | [Local quickstart](#quickstart) | Three reviewer letters, their earlier drafts, evidence and submission previews. No model calls. |
+| Check a draft against results you already have | [Public case study](https://zhoujun-ye.github.io/RebuttalFlow/#evidence-audit) · [Try your own table](#audit-a-draft) | A claim-by-claim report. No new experiment required. |
+| Work with private reviews or an external coding agent | [Beyond the demo](#beyond-the-demo) | Separate instructions for fictional agent rehearsals and real author-visible reviews. |
+
+### Your first run: use the browser
+
+1. Open the [Studio](https://zhoujun-ye.github.io/RebuttalFlow/#studio). Leave **Sandbox Demo** selected. Click **Load Demo**, then **Run Workflow**. Use the sample, not your paper URL or login.
+2. At the first pause, read the three sample issues in the inspector. Check each one, then click **Confirm & Resume**. This is where you check that the reviewer actually asked the question the workflow is about to answer.
+3. Select the evidence or drafting node to inspect the comparison and the change from draft v1 to v2. The event log below the canvas records the transitions.
+4. At the second pause, choose **Sign Approval & Dry-Run**. You'll see the exact note that *would* be sent. A **dry-run** is a preview, not a post. For a second pass, use **Reset** and try changing one character at the approval gate: the old approval no longer matches.
 
 <a name="quickstart"></a>
 
