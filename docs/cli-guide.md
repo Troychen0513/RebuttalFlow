@@ -2,6 +2,8 @@
 
 在项目目录内运行，或把 `--project-dir DIR` 放在命令之前。必须用新的项目目录初始化；旧版 `.rebuttal/` 只读保留，不会自动迁移。
 
+`rebuttal init notes.json` 可读取本地 OpenReview API v2 的 `{"notes":[...]}` 结果。一个工作区对应一篇论文。导入会从当前官方评审里提取正文、摘要、优缺点、问题和局限等常见字段，保留字段中的原话及匿名评审标识。缺少匿名标识时使用评审 note ID。后续讨论和决定留在原始文件里。自定义表单可先转换为包含 `reviewer_id` 与 `raw_text` 的本地 JSON。[OpenReview Note 格式](https://docs.openreview.net/reference/api-v2/entities/note/fields) · [官方 Python 客户端示例](https://github.com/openreview/openreview-py/blob/master/examples.md)
+
 | 命令 | 输入与结果 |
 | --- | --- |
 | `init [reviews.md] --pdf paper.pdf --venue iclr` | Markdown / JSON 原文快照、项目内只读 PDF 登记、可编辑的配置。五分制可加 `--rating-scale 5`；默认十分制。 |
