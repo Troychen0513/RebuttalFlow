@@ -27,7 +27,7 @@
 - 自主决定研究方向或自动修改评价指标/方法定义。
 - 多个 Agent 无约束自由协商的复杂 MAS 框架（v1 通过确定性工作流编排器按阶段调度不同角色的外部 Coding Agent，例如用 Claude Code 做 Triage/Critic、Codex 做实验编码，或统一使用同一个 Agent CLI）。
 - 分布式 GPU 集群调度、Redis/Kafka/K8s 或中心数据库。
-- 自研 Web 前端或复杂 TUI。
+- 重型全栈 Web 后端、将核心状态迁入前端运行时或复杂 TUI；独立静态展示站与可选本机回环桥接层的边界见根目录 `AGENTS.md`。
 - 绕过人工审批自动发布到 OpenReview。
 
 ---
@@ -96,34 +96,56 @@ RebuttalFlow/
 ├── pyproject.toml                  # 依赖、Python >=3.11、ruff/mypy/pytest 配置、CLI 入口
 ├── AGENTS.md                       # Harness 开发总入口
 ├── docs/                           # 本套设计与开发规范文档
+├── examples/                       # 离线演练与公开审计样例
+├── website/                        # 双语静态展示工作台，与核心 Python 包独立
+│   └── bridge/                     # 可选本机回环桥接层，仅绑定 127.0.0.1
 ├── src/
 │   └── rebuttalflow/
 │       ├── __init__.py
 │       ├── models/                 # [Layer 0] 纯 Pydantic v2 数据模型与枚举（无 IO）
-│       │   ├── config.py
-│       │   ├── events.py
-│       │   ├── review.py
-│       │   ├── issue.py
-│       │   ├── task.py
-│       │   ├── run.py
-│       │   ├── evidence.py
+│       │   ├── approval.py
+│       │   ├── audit.py
+│       │   ├── author_review.py
 │       │   ├── claim.py
+│       │   ├── config.py
+│       │   ├── dispatch.py
+│       │   ├── events.py
+│       │   ├── evidence.py
+│       │   ├── issue.py
+│       │   ├── paper.py
+│       │   ├── rehearsal.py
 │       │   ├── response.py
-│       │   └── approval.py
+│       │   ├── response_evidence.py
+│       │   ├── review.py
+│       │   ├── run.py
+│       │   ├── task.py
+│       │   └── workflow.py
 │       ├── state/                  # [Layer 1] File-First 存储、锁、原子写入、状态机、事件重放
-│       │   ├── workspace.py        # .rebuttal/ 目录布局解析与初始化
-│       │   ├── locking.py          # filelock 封装与超时策略
 │       │   ├── atomic_io.py        # 临时文件 + fsync + os.replace 原子读写
+│       │   ├── errors.py
 │       │   ├── event_log.py        # events.jsonl 只追加读写与校验
+│       │   ├── experiment.py
+│       │   ├── locking.py          # filelock 封装与超时策略
 │       │   ├── machines.py         # 各实体状态机定义与转移守卫
-│       │   └── snapshot.py         # state/*.json 快照读写与从事件日志重建
+│       │   ├── outer.py
+│       │   ├── research.py
+│       │   ├── snapshot.py         # state/*.json 快照读写与从事件日志重建
+│       │   └── workspace.py        # .rebuttal/ 目录布局解析与初始化
 │       ├── controller/             # [Layer 2] 核心业务控制器（唯一状态写入口）
-│       │   ├── project.py          # init / status / config validate
-│       │   ├── issue_ctrl.py       # Issue 创建、流转、关联与人工确认
-│       │   ├── task_ctrl.py        # Task 创建、Protocol Hash/Lock、审批状态
-│       │   ├── run_ctrl.py         # Run 生命周期登记与 Manifest 写入
+│       │   ├── approval_ctrl.py    # 审批单生成、Hash 绑定与失效校验
+│       │   ├── artifacts.py
+│       │   ├── author_routes.py
 │       │   ├── evidence_ctrl.py    # Evidence 登记、验证流转与 Claim 映射
-│       │   └── approval_ctrl.py    # 审批单生成、Hash 绑定与失效校验
+│       │   ├── experiment_files.py
+│       │   ├── issue_ctrl.py       # Issue 创建、流转、关联与人工确认
+│       │   ├── paper_ctrl.py
+│       │   ├── project.py          # init / status / config validate
+│       │   ├── research_files.py
+│       │   ├── responses.py
+│       │   ├── reviews.py
+│       │   ├── run_ctrl.py         # Run 生命周期登记与 Manifest 写入
+│       │   ├── task_ctrl.py        # Task 创建、Protocol Hash/Lock、审批状态
+│       │   └── workflow_ctrl.py
 │       ├── outer_loop/             # [Layer 3A] 外环服务
 │       │   ├── ingestion/          # OpenReview 只读适配器、快照、增量 diff
 │       │   ├── triage/             # Triage 契约、聚类、三路路由辅助
@@ -138,34 +160,46 @@ RebuttalFlow/
 │       │   ├── evidence/           # 完整性验证、统计汇总、Markdown/LaTeX 表格生成
 │       │   └── digest/             # Morning Digest 汇总报告生成
 │       ├── publisher/              # [Layer 3C] 独立发布服务（物理/进程权限隔离）
-│       │   ├── verifier.py         # 审批单、Hash、字数、目标 Forum 预检
-│       │   └── openreview_pub.py   # 仅在独立凭证环境下执行的写入客户端
+│       │   ├── transport.py        # 独立凭证环境中的 OpenReview 写入传输
+│       │   └── verifier.py         # 审批单、Hash、字数、目标 Forum 预检
 │       ├── adapters/               # [Layer 3D] 外部 Coding Agent 适配层（纯子进程契约，无 LLM SDK）
-│       │   ├── base.py             # AgentAdapter Protocol、环境清洗、超时进程组控制
-│       │   ├── claude_code.py      # Claude Code CLI 适配器
-│       │   ├── codex.py            # Codex CLI 适配器
-│       │   └── mock_manual.py      # 离线测试用 MockAgentAdapter 与人工交接 ManualAdapter
+│       │   ├── agents.py
+│       │   ├── author_review.py
+│       │   ├── claude_json.py
+│       │   ├── codex_json.py
+│       │   ├── process.py
+│       │   ├── proposal_session.py
+│       │   └── rehearsal.py
 │       ├── orchestrator/           # [Layer 4] 科研工作流编排引擎（调度外部 Agent、暂停/恢复、受控修复）
+│       │   ├── agent_demo.py
+│       │   ├── author_forum.py
+│       │   ├── demo_comments.json  # 离线演练评论数据
 │       │   ├── dispatcher.py       # 打包上下文 -> 调用 AgentAdapter -> 归档 DispatchRecord -> 确定性校验
+│       │   ├── proposals.py
+│       │   ├── review_flow.py
 │       │   ├── task_flow.py        # 内环编排：Worktree -> Coding Agent -> Guard -> Run -> 有界修复
 │       │   └── workflow.py         # 端到端阶段编排、HITL 暂停门与断点恢复（Phase 3+）
-│       ├── cli/                    # [Layer 5] Typer CLI 入口（薄壳，不含业务逻辑）
-│       │   ├── main.py
-│       │   ├── review_cmd.py
-│       │   ├── issue_cmd.py
-│       │   ├── task_cmd.py
-│       │   ├── evidence_cmd.py
-│       │   ├── draft_cmd.py
-│       │   ├── workflow_cmd.py     # 编排与外部 Agent 调度命令
-│       │   └── publish_cmd.py
-│       └── mcp/                    # [Layer 5 - Phase 4+ 预留] MCP 只读/受控工具适配层
-│           └── __init__.py
+│       └── cli/                    # [Layer 5] Typer CLI 入口（薄壳，不含业务逻辑）
+│           ├── common.py
+│           ├── demo_cmd.py
+│           ├── draft_cmd.py
+│           ├── evidence_cmd.py
+│           ├── issue_cmd.py
+│           ├── main.py
+│           ├── paper_cmd.py
+│           ├── publish_cmd.py
+│           ├── review_cmd.py
+│           ├── task_cmd.py
+│           └── workflow_cmd.py     # 编排与外部 Agent 调度命令
 └── tests/
     ├── unit/                       # 按子包镜像的单元测试
     ├── integration/                # Mock OpenReview / Mock Agent CLI / Toy Experiment / LaTeX 集成测试
     ├── fault_injection/            # 崩溃、并发锁、断电、篡改协议、Agent 超时/越权、过期审批测试
     └── fixtures/                   # 脱敏审稿样本、Toy 实验脚本、Fake Agent 脚本、Mock LaTeX 项目
 ```
+
+`rebuttalflow.mcp` 为 Phase 4+ 预留分层名；在未正式实现前不创建空包，参见 `tests/unit/test_architecture_layers.py`。
+目录树省略子包的 `__init__.py` 及内外环子包内部文件；所有一级子包与上面逐文件展开的七个包由 `test_architecture_doc_matches_package_layout()` 双向校验。
 
 ---
 
