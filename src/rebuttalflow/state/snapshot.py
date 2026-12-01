@@ -23,6 +23,40 @@ def artifacts(state: Projection) -> Iterator[tuple[str, str]]:
     yield "state/snapshot.json", state.model_dump_json(indent=2) + "\n"
     if state.review:
         yield "reviews/raw_snapshot.json", state.review.model_dump_json(indent=2) + "\n"
+    for key, ref in state.refs.items():
+        title = ref.canonical_title or ref.query_title
+        quotes = [
+            i.original_quote for i in state.issues.values() if i.id in ref.mentioned_by
+        ]
+        if state.review:
+            quotes.extend(
+                line
+                for r in state.review.reviewers
+                if r.reviewer_id in ref.mentioned_by
+                for line in r.raw_text.splitlines()
+                if ref.query_title.casefold() in line.casefold()
+            )
+        yield (
+            f"refs/{key}.md",
+            "\n".join(
+                [
+                    f"# {key}: {title}",
+                    f"Status: {ref.fetch_status}; contemporaneous: {ref.is_contemporaneous}",
+                    ref.url or "",
+                    ref.abstract or "",
+                    f"Code: {ref.repo_url or 'not confirmed'}",
+                    f"Metrics: {ref.key_metrics_note or '-'}",
+                    f"Differentiation: {ref.differentiation_note or '-'}",
+                    "Quoted review data:",
+                    *("> " + q for q in quotes),
+                    "BibTeX:",
+                    "```bibtex",
+                    f"@misc{{{key}, title={{{title}}}, author={{{' and '.join(ref.authors)}}}, year={{{ref.year or ''}}}}}",
+                    "```",
+                    "",
+                ]
+            ),
+        )
     for key, metric in state.metrics.items():
         yield f"metrics/{key}.json", metric.model_dump_json(indent=2) + "\n"
     for target, draft in state.drafts.items():

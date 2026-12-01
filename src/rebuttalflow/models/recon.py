@@ -1,3 +1,4 @@
+from datetime import date
 from typing import Literal
 
 from pydantic import Field
@@ -11,6 +12,7 @@ class ReferenceRecon(Record):
     query_title: str
     canonical_title: str | None = None
     authors: list[str] = Field(default_factory=list)
+    first_public_date: date | None = None
     year: int | None = None
     venue: str | None = None
     arxiv_id: str | None = None

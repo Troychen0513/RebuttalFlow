@@ -1,4 +1,5 @@
 import json
+from datetime import date
 from pathlib import Path
 from typing import Annotated
 
@@ -14,6 +15,7 @@ from rebuttalflow.models.workspace import PRESETS, Venue, WorkspaceConfig
 from rebuttalflow.orchestrator.native import WorkspaceTools
 from rebuttalflow.outer_loop.drafting.export import Format, export_replies
 from rebuttalflow.outer_loop.ingestion.text import import_reviews
+from rebuttalflow.outer_loop.recon.store import recon as collect_refs
 
 app = typer.Typer(no_args_is_help=True, pretty_exceptions_enable=False)
 state = typer.Typer()
@@ -122,7 +124,6 @@ def pending() -> None:
 
 
 for name in (
-    "recon",
     "ui",
     "share",
     "feedback",
@@ -202,3 +203,36 @@ def squeeze_check(
     emit(result)
     if not result["passed"]:
         raise typer.Exit(1)
+
+
+recon = typer.Typer(no_args_is_help=True)
+app.add_typer(recon, name="recon", help="Find public metadata for missing references.")
+
+
+@recon.command("run")
+def recon_run(
+    ctx: typer.Context, offline: bool = False, submission_date: str | None = None
+) -> None:
+    emit(
+        collect_refs(
+            ctx.obj,
+            None,
+            {},
+            not offline,
+            date.fromisoformat(submission_date) if submission_date else None,
+        )
+    )
+
+
+@recon.command("list")
+def recon_list(ctx: typer.Context) -> None:
+    emit(ctx.obj.read().refs)
+
+
+@recon.command("add")
+def recon_add(
+    ctx: typer.Context,
+    title: str,
+    issue: Annotated[list[str] | None, typer.Option("--issue")] = None,
+) -> None:
+    emit(collect_refs(ctx.obj, [title], {title: issue or []}, False))

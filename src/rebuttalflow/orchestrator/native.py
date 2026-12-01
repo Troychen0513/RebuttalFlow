@@ -9,6 +9,7 @@ from rebuttalflow.models.metric import Direction, Value
 from rebuttalflow.models.response import LockedSpan
 from rebuttalflow.outer_loop.drafting.render import render
 from rebuttalflow.outer_loop.linters import check
+from rebuttalflow.outer_loop.recon.store import recon
 
 
 class WorkspaceTools:
@@ -63,7 +64,8 @@ class WorkspaceTools:
         fetch_online: bool = True,
     ) -> Any:
         """Discover read-only reference metadata."""
-        raise ValueError("Recon is scheduled for P4")
+        self.writable()
+        return recon(self.project, titles, issue_links or {}, fetch_online)
 
     def bind_metric(
         self,
