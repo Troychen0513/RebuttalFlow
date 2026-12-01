@@ -1,10 +1,16 @@
+import json
 from pathlib import Path
 from typing import Annotated
 
 import typer
+from pydantic_core import to_jsonable_python
 
+from rebuttalflow.cli.onboarding import Client
+from rebuttalflow.cli.onboarding import setup as install
 from rebuttalflow.controller.project import Project
+from rebuttalflow.mcp.server import serve
 from rebuttalflow.models.workspace import PRESETS, Venue, WorkspaceConfig
+from rebuttalflow.orchestrator.native import WorkspaceTools
 from rebuttalflow.outer_loop.ingestion.text import import_reviews
 
 app = typer.Typer(no_args_is_help=True, pretty_exceptions_enable=False)
@@ -52,16 +58,69 @@ def rebuild(ctx: typer.Context) -> None:
     typer.echo(f"Replayed {ctx.obj.rebuild().event_count} events")
 
 
+def emit(value: object) -> None:
+    typer.echo(
+        value
+        if isinstance(value, str)
+        else json.dumps(to_jsonable_python(value), ensure_ascii=False, indent=2)
+    )
+
+
+@app.command()
+def setup(
+    ctx: typer.Context, client: Annotated[Client, typer.Argument()], write: bool = False
+) -> None:
+    """Preview or install a project-local MCP configuration and thin skill."""
+    emit(install(ctx.obj.workspace.project_dir, client, write))
+
+
+@app.command()
+def brief(
+    ctx: typer.Context,
+    reviewer: str | None = None,
+    json_output: Annotated[bool, typer.Option("--json")] = False,
+) -> None:
+    """Restore a compact snapshot of this rebuttal."""
+    emit(
+        WorkspaceTools(ctx.obj).rebuttal_brief(
+            reviewer, "json" if json_output else "markdown"
+        )
+    )
+
+
+@app.command("map")
+def show_map(
+    ctx: typer.Context, json_output: Annotated[bool, typer.Option("--json")] = False
+) -> None:
+    """Rank shared experiments, PDF anchors, citations and limitations."""
+    result = WorkspaceTools(ctx.obj).get_battle_map()
+    if json_output:
+        emit(result)
+    else:
+        for key, rows in result.items():
+            typer.echo(
+                key
+                + ": "
+                + (", ".join(f"{r['group']} ({r['roi_score']})" for r in rows) or "-")
+            )
+
+
+mcp = typer.Typer()
+app.add_typer(mcp, name="mcp", hidden=True)
+
+
+@mcp.command("serve")
+def mcp_serve(ctx: typer.Context) -> None:
+    serve(ctx.obj)
+
+
 def pending() -> None:
     """Reserved v0.3 interface."""
     raise typer.BadParameter("Not implemented in this phase")
 
 
 for name in (
-    "setup",
-    "brief",
     "recon",
-    "map",
     "metric",
     "check",
     "export",

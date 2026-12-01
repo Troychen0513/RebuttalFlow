@@ -1,0 +1,95 @@
+from datetime import UTC, datetime
+from typing import Literal
+
+from rebuttalflow.controller.battle_map import leverage
+from rebuttalflow.controller.project import Project
+
+
+def clip(s: str, size: int) -> str:
+    raw = s.encode()
+    return s if len(raw) <= size else raw[: size - 3].decode(errors="ignore") + "..."
+
+
+def brief(
+    p: Project, reviewer: str | None, fmt: Literal["markdown", "json"]
+) -> str | dict[str, str]:
+    s, c = p.read(), p.config()
+    reviewers = (
+        sorted(s.review.reviewers, key=lambda r: (-leverage(r), r.reviewer_id))
+        if s.review
+        else []
+    )
+    if reviewer and reviewer not in {r.reviewer_id for r in reviewers}:
+        raise ValueError("Unknown reviewer")
+    issues = sorted(
+        (i for i in s.issues.values() if not reviewer or i.reviewer_id == reviewer),
+        key=lambda i: (-i.roi_score, i.id),
+    )
+    pending = [i for i in issues if i.status not in {"deferred", "ready"}]
+    overview = []
+    for r in reviewers:
+        if reviewer and r.reviewer_id != reviewer:
+            continue
+        d = s.drafts.get(r.reviewer_id)
+        n = d.char_count if d else 0
+        stance = next(
+            (
+                i.stance_note
+                for i in reversed(list(s.issues.values()))
+                if i.reviewer_id == r.reviewer_id and i.stance_note
+            ),
+            "-",
+        )
+        overview.append(
+            f"{r.reviewer_id} {r.rating}/{r.confidence} {r.flip_leverage} {n}/{c.char_limit} ({c.char_limit - n:+} left) {clip(stance, 20)}"
+        )
+    stale = [
+        f"{k}:{','.join(v.stale_reasons)}"
+        for k, v in s.drafts.items()
+        if v.stale_reasons
+    ]
+    comments = [a for a in s.comments.values() if a.status == "open"]
+    threats = [
+        f.target
+        for f in s.redteam.values()
+        if not f.resolved and f.severity == "dealbreaker"
+    ]
+    left = (
+        (c.deadline.replace(tzinfo=c.deadline.tzinfo or UTC) - datetime.now(UTC)).days
+        if c.deadline
+        else None
+    )
+    summaries = {
+        "Project": f"{c.venue} PDF:{c.frozen_pdf_path or '-'} due:{c.deadline or '-'} ({left if left is not None else '-'}d) ready:{sum(i.status == 'ready' for i in issues)}/{len(issues)}",
+        "Reviewers": "; ".join(overview) or "-",
+        "Open": "; ".join(
+            f"{i.id} {i.roi_score:g} {i.action_type} {i.overlap_group or '-'}"
+            for i in pending
+        )
+        or "-",
+        "Metrics": "; ".join(
+            [
+                *stale,
+                *(f"{m.metric_id}:{m.claim_direction}" for m in s.metrics.values()),
+            ]
+        )
+        or "-",
+        "Recon": f"{sum(r.fetch_status == 'fetched' for r in s.refs.values())}/{len(s.refs)} fetched; compare: "
+        + ",".join(r.ref_id for r in s.refs.values() if not r.differentiation_note),
+        "Feedback": f"{len(comments)} open {comments[0].instruction[:20] if comments else ''}; dealbreakers:{','.join(threats) or '-'}; next: "
+        + ", ".join(
+            (["review drift"] if stale else [])
+            + (["address feedback"] if comments or threats else [])
+            + [i.id for i in pending[:3]]
+            or ["preflight"]
+        ),
+    }
+    limits = (96, 202, 110, 112, 60, 100)
+    compact = {
+        k: clip(v, n) for (k, v), n in zip(summaries.items(), limits, strict=True)
+    }
+    return (
+        compact
+        if fmt == "json"
+        else "\n".join(f"**{k}**: {v}" for k, v in compact.items())
+    )

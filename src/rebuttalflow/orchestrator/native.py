@@ -1,7 +1,101 @@
+from typing import Any, Literal
+
+from rebuttalflow.controller.battle_map import battle_map, upsert
+from rebuttalflow.controller.brief import brief
 from rebuttalflow.controller.project import Project
+from rebuttalflow.models.issue import Issue
+from rebuttalflow.models.metric import Direction, Value
+from rebuttalflow.models.response import LockedSpan
 
 
 class WorkspaceTools:
     def __init__(self, project: Project, dry_run: bool = False):
         self.project = project
         self.dry_run = dry_run
+
+    def writable(self) -> None:
+        if self.dry_run:
+            raise ValueError("This session is read-only")
+
+    def rebuttal_brief(
+        self,
+        reviewer: str | None = None,
+        format: Literal["markdown", "json"] = "markdown",
+    ) -> str | dict[str, str]:
+        """Restore compact cross-session context; use get_context for untrusted source text."""
+        return brief(self.project, reviewer, format)
+
+    def get_context(
+        self, kind: Literal["reviewer", "issue", "metric", "ref", "draft"], id: str
+    ) -> Any:
+        """Read one reviewer, issue, metric, reference or draft."""
+        s = self.project.read()
+        records: dict[str, dict[str, Any]] = {
+            "reviewer": {r.reviewer_id: r for r in s.review.reviewers}
+            if s.review
+            else {},
+            "issue": s.issues,
+            "metric": s.metrics,
+            "ref": s.refs,
+            "draft": s.drafts,
+        }
+        group = records[kind]
+        if id not in group:
+            raise ValueError(f"Unknown {kind}: {id}")
+        return group[id]
+
+    def upsert_issues(self, issues: list[Issue]) -> dict[str, float]:
+        """Upsert verbatim concerns and recompute ROI for affected groups."""
+        self.writable()
+        return upsert(self.project, [Issue.model_validate(i) for i in issues])
+
+    def get_battle_map(self) -> dict[str, list[dict[str, Any]]]:
+        """Group concerns into four ROI-ranked views."""
+        return battle_map(self.project.read())
+
+    def recon_references(
+        self,
+        titles: list[str] | None = None,
+        issue_links: dict[str, list[str]] | None = None,
+        fetch_online: bool = True,
+    ) -> Any:
+        """Discover read-only reference metadata."""
+        raise ValueError("Recon is scheduled for P4")
+
+    def bind_metric(
+        self,
+        metric_id: str,
+        source_path: str,
+        issue_ids: list[str],
+        title: str | None = None,
+        claim_direction: Direction = "supports",
+        scalars: dict[str, Value] | None = None,
+    ) -> Any:
+        """Bind a project-local CSV or JSON."""
+        raise ValueError("Metric binding is scheduled for P2")
+
+    def sync_metrics(self) -> Any:
+        """Refresh changed sources and linked drafts."""
+        raise ValueError("Metric sync is scheduled for P2")
+
+    def save_draft(
+        self,
+        target: str,
+        template_text: str,
+        issue_ids: list[str] | None = None,
+        locked_spans: list[LockedSpan] | None = None,
+    ) -> Any:
+        """Render and save a reviewer or common draft."""
+        raise ValueError("Drafts are scheduled for P2")
+
+    def check_preflight(
+        self, target: str | None = None, candidate_text: str | None = None
+    ) -> Any:
+        """Check coverage and text safety, or verify a squeeze candidate."""
+        raise ValueError("Preflight is scheduled for P3")
+
+    def manage_feedback(
+        self, action: str = "list", data: dict[str, Any] | None = None
+    ) -> Any:
+        """List or resolve feedback; prepare and record blinded critiques."""
+        raise ValueError("Feedback is scheduled for P5")

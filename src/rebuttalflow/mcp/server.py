@@ -10,7 +10,18 @@ from pydantic_core import to_jsonable_python
 from rebuttalflow.controller.project import Project, StateError
 from rebuttalflow.orchestrator.native import WorkspaceTools
 
-TOOLS: tuple[str, ...] = ()
+TOOLS = (
+    "rebuttal_brief",
+    "get_context",
+    "upsert_issues",
+    "get_battle_map",
+    "recon_references",
+    "bind_metric",
+    "sync_metrics",
+    "save_draft",
+    "check_preflight",
+    "manage_feedback",
+)
 VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 
 
@@ -43,7 +54,7 @@ def handle(
         result = {
             "protocolVersion": version if version in VERSIONS else VERSIONS[0],
             "capabilities": {"tools": {}},
-            "serverInfo": {"name": "rebuttalflow", "version": "0.1.0"},
+            "serverInfo": {"name": "rebuttalflow", "version": "0.3.0"},
         }
     elif method == "ping":
         result = {}
@@ -69,8 +80,12 @@ def handle(
             return error(-32602, "Expected tool arguments object")
         try:
             value = TypeAdapter(getattr(native, name)).validate_python(args)
-            content = json.dumps(
-                to_jsonable_python(value), ensure_ascii=False, allow_nan=False
+            content = (
+                value
+                if isinstance(value, str)
+                else json.dumps(
+                    to_jsonable_python(value), ensure_ascii=False, allow_nan=False
+                )
             )
             result = {"content": [{"type": "text", "text": content}], "isError": False}
         except (StateError, ValidationError, OSError, ValueError) as exc:
