@@ -61,6 +61,7 @@ PYTHONPATH=website/bridge pytest website/bridge/test_bridge.py
 CI 会在分支推送及 PR 更新时运行。等待 PR 最新提交的 4 个 Python 矩阵任务与 Website 任务全部通过，
 并完成代码审查、解决冲突后再合并；追加提交或更新主分支后，应等待新一轮 CI。
 建议维护者为 `main` 配置必须通过 CI 与审查的分支保护，避免提前合并。
+macOS CI 固定使用 `macos-26-intel`，避免当前 ARM64 托管运行器分配失败；仍执行全部 macOS 测试。
 macOS CI 使用 Framework 内实际解释器创建虚拟环境，避免启动器的二次执行被实验沙箱拒绝。
 
 ## Commit 与许可证
