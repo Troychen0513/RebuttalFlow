@@ -1,5 +1,5 @@
 import json
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -53,17 +53,38 @@ def init(
     pdf: str | None = None,
     venue: Venue = "custom",
     rating_scale: int = 10,
+    char_limit: Annotated[
+        int | None, typer.Option(min=1, help="Per-reviewer UTF-16 budget.")
+    ] = None,
+    common_char_limit: Annotated[
+        int | None, typer.Option(min=1, help="Common reply UTF-16 budget.")
+    ] = None,
+    deadline: Annotated[
+        str | None, typer.Option(help="ISO 8601 date and time with a UTC offset.")
+    ] = None,
 ) -> None:
     """Create a workspace from frozen local inputs."""
     p: Project = ctx.obj
+    due = None
+    if deadline is not None:
+        message = "--deadline needs a date and time with a time zone, e.g. 2026-12-12T23:59:00-08:00"
+        try:
+            due = datetime.fromisoformat(deadline)
+        except ValueError as exc:
+            raise ValueError(message) from exc
+        if due.tzinfo is None:
+            raise ValueError(message)
     cfg = WorkspaceConfig.model_validate(
         {
             "project_name": p.workspace.project_dir.name,
             "venue": venue,
-            "char_limit": PRESETS[venue],
-            "common_char_limit": PRESETS[venue],
+            "char_limit": char_limit if char_limit is not None else PRESETS[venue],
+            "common_char_limit": common_char_limit
+            if common_char_limit is not None
+            else PRESETS[venue],
             "frozen_pdf_path": pdf,
             "rating_scale": rating_scale,
+            "deadline": due,
         }
     )
     p.init(

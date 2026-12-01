@@ -4,7 +4,7 @@
 
 | 命令 | 输入与结果 |
 | --- | --- |
-| `init [reviews.md] --pdf paper.pdf --venue iclr` | Markdown / JSON 原文快照、项目内只读 PDF 登记、可编辑的配置。五分制可加 `--rating-scale 5`；默认十分制。 |
+| `init [reviews.md] --pdf paper.pdf --venue iclr` | 导入原文并登记只读 PDF。可用 `--char-limit` 和 `--common-char-limit` 分别设置回复预算，用 `--deadline 2026-12-12T23:59:00-08:00` 记录带时区的截止时间。五分制可加 `--rating-scale 5`。 |
 | `setup codex\|claude\|cursor [--write]` | 预览或安装项目级 MCP 和 Thin Skill；不覆盖已有不同配置。 |
 | `brief [--json] [--reviewer R1]` | 六块跨会话简报。 |
 | `map [--json]` | 按杠杆、问题严重度、共享审稿人数与成本排序。 |
