@@ -11,6 +11,7 @@ from typer.core import TyperGroup
 from rebuttalflow.cli.inspector import run as serve_ui
 from rebuttalflow.cli.onboarding import Client
 from rebuttalflow.cli.onboarding import setup as install
+from rebuttalflow.controller.metrics import binding_impact
 from rebuttalflow.controller.project import Project, StateError
 from rebuttalflow.mcp.server import serve
 from rebuttalflow.models.metric import Direction
@@ -165,6 +166,12 @@ def metric_sync(ctx: typer.Context) -> None:
 @metric.command("list")
 def metric_list(ctx: typer.Context) -> None:
     emit(ctx.obj.read().metrics)
+
+
+@metric.command("impact")
+def metric_impact(ctx: typer.Context, metric_id: str) -> None:
+    """List linked issues and saved drafts that depend on a metric."""
+    emit(binding_impact(ctx.obj.read(), metric_id))
 
 
 @app.command("check")
