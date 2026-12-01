@@ -98,11 +98,18 @@ class WorkspaceTools:
         template_text: str,
         issue_ids: list[str] | None = None,
         locked_spans: list[LockedSpan] | None = None,
+        expected_version: int | None = None,
     ) -> Any:
-        """Render and save a reviewer or common draft."""
+        """Save a draft, optionally requiring the version returned by get_context."""
         self.writable()
         draft = save(
-            self.project, render, target, template_text, issue_ids, locked_spans
+            self.project,
+            render,
+            target,
+            template_text,
+            issue_ids,
+            locked_spans,
+            expected_version=expected_version,
         )
 
         return {"draft": draft, "lint": check(self.project, target)}
