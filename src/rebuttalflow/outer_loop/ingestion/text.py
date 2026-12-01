@@ -77,32 +77,75 @@ def _openreview_part(note: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _looks_like_openreview_note(value: Any) -> bool:
+    return (
+        isinstance(value, dict)
+        and {"forum", "invitations", "content"} <= value.keys()
+        and not {"raw_text", "text"} & value.keys()
+    )
+
+
+def _is_official_review(note: dict[str, Any]) -> bool:
+    invitations = note.get("invitations")
+    return (
+        not note.get("ddate")
+        and isinstance(invitations, list)
+        and any(
+            isinstance(i, str) and i.rsplit("/-/", 1)[-1] in REVIEW_INVITATIONS
+            for i in invitations
+        )
+    )
+
+
 def _openreview_parts(data: Any) -> list[dict[str, Any]]:
     if not isinstance(data, list) or not all(isinstance(note, dict) for note in data):
         raise ValueError("Expected a JSON list of OpenReview notes")
-    reviews = []
-    forums: set[str] = set()
+    reviews: list[dict[str, Any]] = []
     for note in data:
-        invitations = note.get("invitations")
+        if _is_official_review(note):
+            reviews.append(note)
+        forum, details = note.get("forum"), note.get("details")
         if (
             note.get("ddate")
-            or not isinstance(invitations, list)
-            or not any(
-                isinstance(i, str) and i.rsplit("/-/", 1)[-1] in REVIEW_INVITATIONS
-                for i in invitations
-            )
+            or forum != note.get("id")
+            or not isinstance(details, dict)
         ):
             continue
+        replies = details.get("replies", [])
+        if not isinstance(replies, list) or not all(
+            isinstance(r, dict) for r in replies
+        ):
+            raise ValueError("Expected a JSON list in OpenReview details.replies")
+        for reply in replies:
+            if _is_official_review(reply):
+                if not forum or reply.get("forum") != forum:
+                    raise ValueError(
+                        "OpenReview review must match its submission forum"
+                    )
+                reviews.append(reply)
+
+    if not reviews:
+        raise ValueError("No official reviews in OpenReview notes")
+    forums: set[str] = set()
+    parts: list[dict[str, Any]] = []
+    by_id: dict[str, dict[str, Any]] = {}
+    for note in reviews:
         forum = note.get("forum")
         if not isinstance(forum, str) or not forum:
             raise ValueError("Expected one OpenReview forum per workspace")
         forums.add(forum)
-        reviews.append(note)
-    if not reviews:
-        raise ValueError("No official reviews in OpenReview notes")
+        part = _openreview_part(note)
+        note_id = note.get("id")
+        if isinstance(note_id, str):
+            if note_id in by_id:
+                if part != by_id[note_id]:
+                    raise ValueError("Conflicting OpenReview note: " + note_id)
+                continue
+            by_id[note_id] = part
+        parts.append(part)
     if len(forums) != 1:
         raise ValueError("Expected one OpenReview forum per workspace")
-    return [_openreview_part(note) for note in reviews]
+    return parts
 
 
 def number(value: object) -> float | None:
@@ -115,10 +158,21 @@ def import_reviews(path: Path, scale: int = 10) -> ReviewSnapshot:
     parts: list[dict[str, Any]]
     if path.suffix.lower() == ".json":
         data = json.loads(raw)
-        if isinstance(data, dict) and "notes" in data and "reviews" not in data:
+
+        if isinstance(data, dict) and "reviews" in data:
+            parts = data["reviews"]
+        elif isinstance(data, dict) and "notes" in data:
             parts = _openreview_parts(data["notes"])
+        elif _looks_like_openreview_note(data):
+            parts = _openreview_parts([data])
+        elif (
+            isinstance(data, list)
+            and data
+            and all(_looks_like_openreview_note(note) for note in data)
+        ):
+            parts = _openreview_parts(data)
         else:
-            parts = data.get("reviews", []) if isinstance(data, dict) else data
+            parts = [] if isinstance(data, dict) else data
         if not isinstance(parts, list) or not all(isinstance(r, dict) for r in parts):
             raise ValueError("Expected a JSON list of reviewers")
     elif path.suffix.lower() in {".md", ".markdown", ".txt"}:
