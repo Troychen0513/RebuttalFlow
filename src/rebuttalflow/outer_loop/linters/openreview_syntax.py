@@ -49,3 +49,14 @@ def syntax(text: str) -> list[tuple[str, str]]:
         ):
             findings.append(("table", "Invalid table separator or column count."))
     return findings
+
+
+EXTERNAL_LINK = re.compile(
+    r"\b(?:(?:https?|ftp)://|www\.|mailto:)[^\s<>()]+"
+    r"|(?:\]\(|\]:)\s*<?//[^\s<>()]+",
+    re.IGNORECASE,
+)
+
+
+def has_external_link(text: str) -> bool:
+    return EXTERNAL_LINK.search(text) is not None

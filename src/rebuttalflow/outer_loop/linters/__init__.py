@@ -5,7 +5,7 @@ from rebuttalflow.controller.project import Project, Projection
 from rebuttalflow.outer_loop.drafting.render import render
 from rebuttalflow.outer_loop.linters.anonymity import anonymity
 from rebuttalflow.outer_loop.linters.consistency import conflicts
-from rebuttalflow.outer_loop.linters.openreview_syntax import syntax
+from rebuttalflow.outer_loop.linters.openreview_syntax import has_external_link, syntax
 from rebuttalflow.outer_loop.linters.squeezer import squeeze
 
 
@@ -15,6 +15,7 @@ def check(
     candidate: str | None = None,
     *,
     state: Projection | None = None,
+    no_external_links: bool = False,
 ) -> dict[str, Any]:
     s, c = state or p.read(), p.config()
     if candidate is not None:
@@ -78,6 +79,8 @@ def check(
             )
         for code, msg in [*syntax(d.rendered_text), *anonymity(d.rendered_text, c)]:
             flag(k, code, msg)
+        if no_external_links and has_external_link(d.rendered_text):
+            flag(k, "external_link", "Replace the external link with a text citation.")
         for key in d.bound_metric_ids:
             m = s.metrics.get(key)
             if m:

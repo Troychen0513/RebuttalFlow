@@ -172,9 +172,17 @@ def preflight(
     ctx: typer.Context,
     target: str | None = None,
     json_output: Annotated[bool, typer.Option("--json")] = False,
+    no_external_links: Annotated[
+        bool,
+        typer.Option(
+            "--no-external-links", help="Require replies to use text citations."
+        ),
+    ] = False,
 ) -> None:
     """Check exact length, anonymity, syntax, drift and coverage."""
-    result = WorkspaceTools(ctx.obj).check_preflight(target)
+    result = WorkspaceTools(ctx.obj).check_preflight(
+        target, no_external_links=no_external_links
+    )
     if json_output:
         emit(result)
     else:
