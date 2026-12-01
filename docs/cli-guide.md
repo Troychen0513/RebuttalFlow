@@ -11,7 +11,7 @@
 | `recon add TITLE --issue R1-W1`，`run [--offline] [--submission-date YYYY-MM-DD]`，`list` | 离线准备或只读探测；缓存元数据、来源与未知项。 |
 | `metric bind M1 results.csv --issue R1-W1`，`sync`，`list` | 绑定并更新 CSV/JSON 数字与表格；检查报告包含旧值、新值和需要重新审阅的回复。 |
 | `check [--target R1] [--json]` | 有阻断项则非零退出。按审稿人/公共预算计数，统一换行为 LF 后按 UTF-16 计算。 |
-| `export [--out NEW_DIR] [--format openreview\|one-page-tex]` | 只有终检无阻断项才导出。默认逐封 Markdown + 字符摘要；TeX 不自动编译。 |
+| `export [--out NEW_DIR] [--format openreview\|one-page-tex] [--target R1]` | 默认检验并导出整个工作区。可重复 `--target` 只准备指定回复。如果选定评审的问题由公共回复覆盖，把 `--target common` 一并加入。 |
 | `ui [--port 0] [--enable-agent-bridge]` | 三栏 loopback 审阅。默认划词只入队；启用桥接还需配置 `default_agent`，生成建议后须手工接受。 |
 | `share [--out review-pack.html]` | 离线批注与盲测组入口；用 `feedback import advisor-comments.json`、`feedback list`、`feedback resolve ID`、`redteam prepare --persona R1` 或显式 `redteam run --persona ac --agent claude`。 |
 

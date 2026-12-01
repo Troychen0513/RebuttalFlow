@@ -19,8 +19,27 @@ def tex(text: str) -> str:
     return re.sub(r"[\\~^%&#_{}$]", lambda m: special.get(m[0], "\\" + m[0]), text)
 
 
-def export_replies(p: Project, out: Path, fmt: Format) -> dict[str, int]:
+def export_replies(
+    p: Project, out: Path, fmt: Format, *, targets: list[str] | None = None
+) -> dict[str, int]:
     s = p.read()
+    if targets:
+        selected = set(targets)
+        if missing := selected - s.drafts.keys():
+            raise ValueError("Unknown draft target: " + ", ".join(sorted(missing)))
+        # Coverage for the exported reviewers must come from replies in this pack.
+        s = s.model_copy(
+            update={
+                "drafts": {
+                    key: draft for key, draft in s.drafts.items() if key in selected
+                },
+                "issues": {
+                    key: issue
+                    for key, issue in s.issues.items()
+                    if issue.reviewer_id in selected
+                },
+            }
+        )
     report = check(p, state=s)
     if not report["passed"]:
         raise ValueError(

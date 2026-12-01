@@ -190,9 +190,19 @@ def export(
     ctx: typer.Context,
     out: Path = Path("rebuttal-export"),
     format: Format = "openreview",
+    target: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--target", help="Export this reply. Repeat for multiple targets."
+        ),
+    ] = None,
 ) -> None:
     """Export checked replies to a new directory; never submit online."""
-    emit(export_replies(ctx.obj, ctx.obj.workspace.project_dir / out, format))
+    emit(
+        export_replies(
+            ctx.obj, ctx.obj.workspace.project_dir / out, format, targets=target
+        )
+    )
 
 
 @app.command("squeeze-check", hidden=True)
