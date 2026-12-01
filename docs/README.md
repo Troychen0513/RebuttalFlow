@@ -19,9 +19,20 @@ ruff check .
 mypy src
 ```
 
+## 下一阶段改进（Integrated Rebuttal Workspace）
+
+项目正在向「统一接口平面的一体化 Rebuttal 集成工作空间」演进，相关设计与分阶段改造规范位于：
+
+- [v0.2 产品与工程规划](design/integrated-rebuttal-workspace-v0.2.md)：Integrated Rebuttal Workspace 的产品定位、信息架构与 W0–W7 路线图。
+- [项目改进总纲](improvement/README.md)：基于现状代码的差距审计、统一接口架构与阶段进度追踪。
+  - [W1：项目中心数据模型、实体关系与失效规则](improvement/w1-domain-and-state.md)
+  - [W2：一体化工作流引擎与统一接口平面（CLI / MCP / Thin Skill）](improvement/w2-workflow-and-interfaces.md)
+  - [Adaptive Loop：动态研究反馈与策略调整闭环](improvement/adaptive-feedback-loop.md)
+  - [W3：持久化集成工作台 UI、端到端演示与评测体系](improvement/w3-workspace-ui-and-eval.md)
+
 ## 开发规范
 
-`development/` 按开发任务组织当前契约和验收标准。`design/` 保存[原始系统设计](design/research-harness-v0.1.md)，用于了解背景，不作为当前实现说明。
+`development/` 按开发任务组织当前契约和验收标准。`design/` 保存[v0.1 原始系统设计](design/research-harness-v0.1.md)与[v0.2 集成工作空间规划](design/integrated-rebuttal-workspace-v0.2.md)，用于了解演进背景与目标愿景，不直接替代当前实现契约。
 
 | 开发任务 | 专题规范 |
 | --- | --- |
@@ -33,6 +44,7 @@ mypy src
 | 测试策略、故障注入与验收 | [工程验证](development/verification-and-testing.md) |
 | 各阶段设计范围与验收标准 | [实施路线图](development/implementation-roadmap.md) |
 | 双语展示站、沙盒与本地桥接 | [网站规范](development/website.md) |
+| Excalidraw 风格科研项目主页方案与开发提示词 | [Project Page 方案](project-page/README.md) · [Prompt](project-page/prompt.md) |
 
 ## 文档维护规范
 
