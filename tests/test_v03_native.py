@@ -58,7 +58,7 @@ def test_roi_and_quote_immutability(native):
     ] == ["p.3 Table 2"]
     with pytest.raises(ValueError, match="quote"):
         native.upsert_issues([{**items[0], "original_quote": "Read Table 2."}])
-    assert len(native.rebuttal_brief().encode()) < 800
+    assert len(native.rebuttal_brief().encode()) <= 2600
     assert len(native.rebuttal_brief(format="json")) == 6
 
 
@@ -153,3 +153,63 @@ def test_installed_stdio_pipe_and_command_surface(tmp_path):
         check=True,
     )
     assert not json.loads(result.stdout)["result"]["isError"] and not result.stderr
+
+
+def test_free_prose_is_not_a_binding(native, tmp_path):
+    from rebuttalflow.outer_loop.drafting.export import export_replies
+
+    native.save_draft(
+        "R1", "k = 5; this is 2x faster; seed = 7; accuracy is 78.4% on A."
+    )
+    native.save_draft(
+        "R3", "k = 10; this is 5% higher; seed = 9; accuracy is 64.2% on B."
+    )
+    checks = native.check_preflight()
+    assert checks["passed"]
+    assert {(f["target"], f["severity"]) for f in checks["findings"]} == {
+        ("R1", "warning"),
+        ("R3", "warning"),
+    }
+    assert all("accuracy%" in f["message"] for f in checks["findings"])
+    assert export_replies(native.project, tmp_path / "out", "openreview")["R1"] > 0
+
+
+def test_brief_budgets_and_chinese_stances(tmp_path):
+    from rebuttalflow.models.workspace import WorkspaceConfig
+
+    owners = [f"R{i}" for i in range(1, 6)]
+    path = tmp_path / "reviews.md"
+    path.write_text("".join(f"# {owner}\nAblation?\n" for owner in owners))
+    p = Project(tmp_path)
+    p.init(
+        WorkspaceConfig(project_name="demo", char_limit=1000, common_char_limit=250),
+        import_reviews(path),
+    )
+    tools = WorkspaceTools(p)
+    tools.save_draft("common", "abc")
+    stance = "目前仅能确认长上下文设置下的增益"
+    tools.upsert_issues(
+        [
+            {
+                "id": owner + "-W1",
+                "reviewer_id": owner,
+                "original_quote": "Ablation?",
+                "summary": "Ablation",
+                "action_type": "experiment",
+                "stance_note": stance * 12,
+            }
+            for owner in owners
+        ]
+    )
+    sections = tools.rebuttal_brief(format="json")
+    for owner in owners:
+        assert owner in sections["Reviewers"] and owner + "-W1" in sections["Open"]
+        assert any(
+            row.startswith(owner + " ") and stance in row
+            for row in sections["Reviewers"].split("; ")
+        )
+    assert (
+        "common" in sections["Reviewers"]
+        and "3/250 (+247 left)" in sections["Reviewers"]
+    )
+    assert len(tools.rebuttal_brief().encode()) <= 2600

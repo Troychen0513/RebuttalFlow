@@ -153,7 +153,16 @@ def refresh(
             raw = source.read_bytes()
             digest = hashlib.sha256(raw).hexdigest()
             old = s.metrics.get(key)
-            if old and not binding and old.source_sha256 == digest:
+            # Earlier binds could persist the source value over an explicit override.
+            if (
+                old
+                and not binding
+                and old.source_sha256 == digest
+                and all(
+                    old.scalars.get(k) == v and type(old.scalars.get(k)) is type(v)
+                    for k, v in overrides_dict.items()
+                )
+            ):
                 continue
             rows, scalars, source_direction = parse(raw, source.suffix.lower())
             m = MetricCard(
@@ -164,7 +173,7 @@ def refresh(
                 linked_issue_ids=links,
                 columns=list(rows[0]),
                 rows=rows,
-                scalars={**overrides_dict, **scalars},
+                scalars={**scalars, **overrides_dict},
                 scalar_overrides=overrides_dict,
                 previous_scalars=old.scalars if old else {},
                 claim_direction=source_direction or claim,

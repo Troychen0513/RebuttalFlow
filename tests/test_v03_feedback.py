@@ -45,3 +45,16 @@ def test_packet_whitelist_and_round_trip(tmp_path):
     assert "Other reply." in json.dumps(packet(p, "ac"))
     with pytest.raises(ValueError):
         packet(p, "R999")
+
+
+def test_pack_only_appends_tables_not_embedded(project, tmp_path):
+    t = WorkspaceTools(project)
+    for key in ("M1", "M2"):
+        (tmp_path / f"{key}.json").write_text(json.dumps({"method": key, "gain": 1}))
+        t.bind_metric(key, f"{key}.json", [])
+    t.save_draft("common", "{{metric:M2.gain}}\n\n{{table:M1}}")
+    path = tmp_path / "review.html"
+    share(project, path)
+    html = path.read_text()
+    assert html.count("<table>") == 2
+    assert html.count("<td>M1</td>") == html.count("<td>M2</td>") == 1

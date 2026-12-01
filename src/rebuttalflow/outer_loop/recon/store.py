@@ -4,7 +4,12 @@ from typing import Any
 from rebuttalflow.controller.project import Changes, Project, Projection
 from rebuttalflow.models.recon import ReferenceRecon
 from rebuttalflow.outer_loop.recon.extractor import candidates
-from rebuttalflow.outer_loop.recon.fetcher import Transport, http, probe
+from rebuttalflow.outer_loop.recon.fetcher import (
+    Transport,
+    contemporaneous,
+    http,
+    probe,
+)
 
 
 def recon(
@@ -58,8 +63,8 @@ def recon(
                 }
             )
             if date_used and ref.first_public_date:
-                ref.is_contemporaneous = (
-                    abs((date_used - ref.first_public_date).days) <= 90
+                ref.is_contemporaneous = contemporaneous(
+                    ref.first_public_date, date_used
                 )
             ids.append(ref.ref_id)
             index[t.casefold()] = ref

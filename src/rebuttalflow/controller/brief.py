@@ -5,6 +5,16 @@ from rebuttalflow.controller.battle_map import leverage
 from rebuttalflow.controller.project import Project
 from rebuttalflow.state.staleness import stale as stale_drafts
 
+# UTF-8 payload budgets, not tokenizer counts. Keep room for all six headings.
+SECTION_BYTES = {
+    "Project": 200,
+    "Reviewers": 850,
+    "Open": 430,
+    "Metrics": 420,
+    "Recon": 180,
+    "Feedback": 320,
+}
+
 
 def clip(s: str, size: int) -> str:
     raw = s.encode()
@@ -30,7 +40,12 @@ def brief(
         key=lambda i: (-i.roi_score, i.id),
     )
     pending = [i for i in issues if i.status not in {"deferred", "ready"}]
-    overview = []
+    common = s.drafts.get("common")
+    common_count = common.char_count if common else 0
+    overview = [
+        f"common {common_count}/{c.common_char_limit} ({c.common_char_limit - common_count:+} left)"
+    ]
+    reviewer_rows = []
     for r in reviewers:
         if reviewer and r.reviewer_id != reviewer:
             continue
@@ -44,9 +59,23 @@ def brief(
             ),
             "-",
         )
-        overview.append(
-            f"{r.reviewer_id} {r.rating}/{r.confidence} {r.flip_leverage} {n}/{c.char_limit} ({c.char_limit - n:+} left) {clip(stance, 20)}"
+        reviewer_rows.append(
+            (
+                f"{r.reviewer_id} {r.rating}/{r.confidence} {r.flip_leverage} {n}/{c.char_limit} ({c.char_limit - n:+} left)",
+                stance,
+            )
         )
+    # Reserve every reviewer's budget first, then divide spare space between stances.
+    fixed = len(overview[0].encode()) + sum(
+        len(row.encode()) + 3 for row, _ in reviewer_rows
+    )
+    per_stance = min(
+        120, (SECTION_BYTES["Reviewers"] - fixed) // max(1, len(reviewer_rows))
+    )
+    overview.extend(
+        row + (" " + clip(stance, per_stance) if per_stance >= 4 else "")
+        for row, stance in reviewer_rows
+    )
     stale = [
         f"{k}:{','.join(reasons)}" for k, reasons in stale_drafts(s.drafts).items()
     ]
@@ -96,10 +125,7 @@ def brief(
             or ["preflight"]
         ),
     }
-    limits = (96, 202, 110, 112, 60, 100)
-    compact = {
-        k: clip(v, n) for (k, v), n in zip(summaries.items(), limits, strict=True)
-    }
+    compact = {k: clip(v, SECTION_BYTES[k]) for k, v in summaries.items()}
     return (
         compact
         if fmt == "json"

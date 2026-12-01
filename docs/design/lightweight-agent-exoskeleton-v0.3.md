@@ -145,7 +145,7 @@ Rebuttal 的真实输入只有四样东西：
      - 同时允许 Coding Agent 通过 MCP `add_recon_targets([...])` 补充精准论文标题（比正则更准，零遗漏）。
   2. **元数据与代码仓探测（支持 `--offline` 跳过网络）**：
      - 查询 **arXiv API**（XML）与 **Semantic Scholar Graph API**（公开免 key 端点，带速率退避与超时保护 ≤ 8s/条），提取规范标题、作者、年份、会议、摘要、PDF 链接。
-     - 自动判定 **`is_contemporaneous`**（对比 `WorkspaceConfig.submission_date` 与论文首次公开日期，例如在投稿日前后 2–3 个月内标注为同期工作，直接作为礼貌回应依据）。
+     - 自动判定 **`is_contemporaneous`**：首次公开日期在投稿前 90 天内（含第 90 天），或在投稿日及之后，标为同期或后发工作。仅有年份不足以判定。标题近似但有歧义、或只有会议与年份时，留待人工确认。
      - 从摘要/外部链接（及可选 PapersWithCode / GitHub 搜索链接）探测官方 GitHub 仓库 URL，若存在则查询 GitHub 公开 API 获取 `repo_stars` 与最近更新时间，写入 `has_public_code`。
   3. **本地结构化归档**：
      - 写入 `.rebuttal/refs/index.json` 以及每篇一篇可读卡片 `.rebuttal/refs/REF-01.md`（包含 BibTeX、摘要、代码链接、关联审稿人原话、待补技术差异栏），Coding Agent 可直接读文件或调 MCP 获取。
@@ -234,7 +234,7 @@ Rebuttal 的真实输入只有四样东西：
 - **5. 全覆盖 + 跨审稿人一致终检**：
   - 检查所有非 `deferred` Issue 均已映射到至少一封回复；
   - 检查 `stale_reasons` 清零（活数字已同步且漂移已复核）；
-  - 检查同名指标或相同 `overlap_group` 在不同审稿人回复中的数值一致性。
+  - 自由文本中的同名数字差异只提示复核，不阻断导出；绑定指标与其渲染值不符、源文件未同步或漂移未复核才是数值一致性错误。
 - **可选扩展（轻量模板，不引入 LaTeX 依赖）：**
   - `rebuttal export --format openreview`（默认：逐审稿人干净 `.md` + 字符统计摘要）
   - `rebuttal export --format one-page-tex`（可选：仅导出一个极简标准 1-Page Rebuttal PDF 的 `.tex` 骨架与已绑定表格片段，供 CVPR/NeurIPS 用户自行编译，绝不在 RebuttalFlow 内强制执行 `latexmk`）。

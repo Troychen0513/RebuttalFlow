@@ -2,6 +2,7 @@ import hashlib
 from typing import Any
 
 from rebuttalflow.controller.project import Project, Projection
+from rebuttalflow.outer_loop.drafting.render import render
 from rebuttalflow.outer_loop.linters.anonymity import anonymity
 from rebuttalflow.outer_loop.linters.consistency import conflicts
 from rebuttalflow.outer_loop.linters.openreview_syntax import syntax
@@ -34,7 +35,7 @@ def check(
                 "code": code,
                 "message": message,
                 "severity": "warning"
-                if code in {"self_reference", "math_underscore"}
+                if code in {"self_reference", "math_underscore", "inconsistent"}
                 else "error",
             }
         )
@@ -66,6 +67,15 @@ def check(
             flag(k, "locked_span", span)
         for reason in d.stale_reasons:
             flag(k, "stale", reason)
+        if (
+            d.bound_metric_ids
+            and render(d.template_text, s.metrics)[0] != d.rendered_text
+        ):
+            flag(
+                k,
+                "binding_mismatch",
+                "Saved reply does not match its current metric bindings.",
+            )
         for code, msg in [*syntax(d.rendered_text), *anonymity(d.rendered_text, c)]:
             flag(k, code, msg)
         for key in d.bound_metric_ids:

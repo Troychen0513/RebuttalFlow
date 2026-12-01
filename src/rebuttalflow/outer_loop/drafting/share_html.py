@@ -104,11 +104,16 @@ def share(p: Project, out: Path) -> None:
         d = s.drafts.get(k)
         if not d and k not in reviews:
             continue
+        embedded = (
+            {m["table"] for m in TOKEN.finditer(d.template_text) if m["table"]}
+            if d
+            else set()
+        )
         tables = (
             "".join(
                 preview(s.metrics[m].markdown_table)
                 for m in d.bound_metric_ids
-                if m in s.metrics
+                if m in s.metrics and m not in embedded
             )
             if d
             else ""

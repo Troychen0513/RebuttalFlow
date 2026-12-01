@@ -2,3 +2,6 @@
 @media(max-width:820px){.desk{grid-template-columns:minmax(0,1fr)}.desk>section+section{border-left:none;border-top:1px solid #dde3e0}.top{align-items:flex-start}header{font-size:13px}.desk>section{padding:14px}}
 
 .live-number{background:#e9f3fa;color:inherit;border-bottom:1px dotted #597b9f}.live-number,.live-table{cursor:help}.live-table th{background:#e7f1f5}
+
+
+.warning{color:#795811}.signal.warning{background:#fff5d9;border-color:#dbc58b}

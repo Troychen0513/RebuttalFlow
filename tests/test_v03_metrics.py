@@ -46,3 +46,40 @@ def test_declared_direction_and_flat_json(project, tmp_path):
     assert report["warnings"] == ["direction_changed:M"]
     m = project.read().metrics["M"]
     assert (m.previous_direction, m.claim_direction) == ("supports", "refutes")
+
+
+def test_explicit_scalar_wins_on_bind_and_sync(project, tmp_path):
+    t = WorkspaceTools(project)
+    path = tmp_path / "scores.json"
+    path.write_text('{"gain":2,"acc":80}')
+    t.bind_metric("M", "scores.json", [], scalars={"gain": 0})
+    t.save_draft("common", "{{metric:M.gain}} / {{metric:M.acc}}")
+    assert project.read().drafts["common"].rendered_text == "0 / 80"
+    path.write_text('{"gain":4,"acc":81}')
+    t.sync_metrics()
+    state = project.rebuild()
+    assert state.drafts["common"].rendered_text == "0 / 81"
+    assert state.metrics["M"].rows[0]["gain"] == 4
+
+
+def test_sync_repairs_legacy_override_without_editing_history(project, tmp_path):
+    from rebuttalflow.controller.project import Changes
+
+    t = WorkspaceTools(project)
+    (tmp_path / "x.json").write_text('{"gain":2}')
+    t.bind_metric("M", "x.json", [])
+    # Recreate a pre-fix card: override recorded, but its effective value lost.
+    project.transact(
+        "legacy_bind",
+        lambda s: Changes(
+            metrics={
+                "M": s.metrics["M"].model_copy(update={"scalar_overrides": {"gain": 9}})
+            }
+        ),
+    )
+    t.save_draft("common", "Gain: {{metric:M.gain}}")
+    history = project.workspace.log.read_bytes()
+    assert t.sync_metrics()["updated_drafts"] == ["common"]
+    assert project.rebuild().drafts["common"].rendered_text == "Gain: 9"
+    assert project.workspace.log.read_bytes().startswith(history)
+    assert not t.sync_metrics()["updated_drafts"]

@@ -24,8 +24,19 @@ export async function verifyInspector(browser,shots){
     await page.goto(origin);await page.getByRole("heading",{name:"Response to R1"}).waitFor();
     assert.equal(await page.locator("#response table tbody tr").count(),2);
     assert.match(await page.locator("#bindings span").getAttribute("title"),/retrieval.csv/);
+    // Add a real, target-specific error. R3 must still be copyable on refresh.
+    const call={jsonrpc:"2.0",id:1,method:"tools/call",params:{name:"save_draft",arguments:{target:"R1",template_text:"TODO"}}};
+    const saved=execFileSync(bin,["--project-dir",root,"mcp","serve"],{input:JSON.stringify(call)+"\n",encoding:"utf8"});
+    assert.equal(JSON.parse(saved).result.isError,false);
+    await page.getByRole("button",{name:"Refresh workspace"}).click();
+    await page.waitForFunction(()=>document.getElementById("copy").disabled);
     await page.getByRole("button",{name:"R3",exact:true}).click();
     await page.getByRole("heading",{name:"Response to R3"}).waitFor();
+    assert(await page.locator("#copy").isEnabled());
+    await ctx.grantPermissions(["clipboard-read","clipboard-write"],{origin});
+    await page.locator("#copy").click();
+    await page.getByText("Response copied.").waitFor();
+    assert.match(await page.evaluate(()=>navigator.clipboard.readText()),/Matched retrieval ablation/);
     if(shots){await mkdir(shots,{recursive:true});await page.screenshot({path:join(shots,"v03-desk.png")})}
     async function select(selector){
       await page.locator(selector).first().evaluate(node=>{const r=document.createRange();r.selectNodeContents(node);getSelection().removeAllRanges();getSelection().addRange(r);document.dispatchEvent(new Event("selectionchange"))});

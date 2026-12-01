@@ -4,6 +4,23 @@ from decimal import Decimal
 
 from rebuttalflow.controller.project import Projection
 
+NON_METRIC_LABELS = frozenset(
+    [
+        "it",
+        "this",
+        "that",
+        "there",
+        "these",
+        "those",
+        "k",
+        "n",
+        "seed",
+        "seeds",
+        "epoch",
+        "epochs",
+    ]
+)
+
 
 def conflicts(s: Projection) -> list[tuple[str, str]]:
     values: dict[tuple[str, str], dict[str, set[Decimal]]] = defaultdict(
@@ -18,11 +35,16 @@ def conflicts(s: Projection) -> list[tuple[str, str]]:
             d.rendered_text,
             re.IGNORECASE,
         ):
-            # Explicit metric labels must also agree between independent groups.
+            if name.casefold() in NON_METRIC_LABELS:
+                continue
+            # Matching prose labels are hints, not evidence of a shared metric.
             for g in (groups or {"global"}) | {"workspace"}:
                 values[str(g), name.lower() + unit][k].add(Decimal(n))
     return [
-        (target, f"{label} conflicts across {', '.join(sorted(by_target))} ({group})")
+        (
+            target,
+            f"Check {label} across {', '.join(sorted(by_target))} ({group}); values may refer to different conditions.",
+        )
         for (group, label), by_target in values.items()
         if (
             group != "workspace"

@@ -87,3 +87,20 @@ def test_no_export_of_empty_or_unsynced_draft(project, tmp_path):
     with pytest.raises(ValueError, match="unsynced_metric"):
         export_replies(project, tmp_path / "out", "openreview")
     assert not (tmp_path / "out").exists()
+
+
+def test_mismatched_bound_render_is_blocking(project, tmp_path):
+    from rebuttalflow.outer_loop.linters import check
+
+    t = WorkspaceTools(project)
+    (tmp_path / "m.json").write_text('{"score":1.234}')
+    t.bind_metric("M", "m.json", [])
+    t.save_draft("common", "Score: {{metric:M.score:.1f}}")
+    assert t.check_preflight()["passed"]
+    # Inject a bad projection without touching the workspace's event history.
+    s = project.read()
+    s.drafts["common"].rendered_text = "Score: 9.9"
+    result = check(project, state=s)
+    assert not result["passed"] and [
+        (f["code"], f["severity"]) for f in result["findings"]
+    ] == [("binding_mismatch", "error")]
