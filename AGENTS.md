@@ -10,3 +10,9 @@
 - 分层：[架构](docs/development/architecture.md)、[状态](docs/development/data-models-and-state.md)、[实验绑定](docs/development/experiments-and-evidence.md)、[审稿回复](docs/development/review-and-response.md)、[接口与隔离](docs/development/security-and-interfaces.md)。
 - 按 P0 → P5 顺序，先定义契约和故障测试再实现。每阶段必须依次确认 `pytest -q`、`ruff check .`、`mypy src` 三项全部成功，报告增删文件和验收边界。网络 transport、Agent 进程在单测中必须 mock。
 - 优先保留可复核的旧研究产物，勿迁移或清理用户真实工作区。文档总览见 [docs/README.md](docs/README.md)。
+
+## 贡献与合并
+
+- `models/` 不做 I/O；层间依赖与目录变更须同步[架构文档](docs/development/architecture.md)和 AST 测试。Python 核心不得导入 `website/`。
+- Python 改动另跑 `ruff format --check .` 和 `pytest --cov`（state 与 controller 总覆盖率至少 90%）。本机审阅页运行 `pytest tests/test_v03_inspector.py`；网站改动在 `website/` 运行 `npm run typecheck`、`npm run build`、`npm run test:ui`。
+- 遵循[贡献指南](CONTRIBUTING.md)：提交使用英文 Conventional Commits；PR 仅使用公开或虚构数据，经 CI 和代码审查后合入主分支。

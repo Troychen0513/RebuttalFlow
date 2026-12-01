@@ -1,16 +1,14 @@
-import shutil
-
-from rebuttalflow.adapters.claude_json import sandbox
-
 """Proposal-only Codex CLI sessions using the operator's subscription login."""
 
 import json
 import os
 import platform
+import shutil
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
 
+from rebuttalflow.adapters.claude_json import sandbox
 from rebuttalflow.adapters.process import (
     cli_binary,
     launch,

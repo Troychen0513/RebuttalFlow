@@ -1,6 +1,7 @@
 """Check actual imports, including local, relative and 'from package import module'."""
 
 import ast
+import re
 import sys
 from graphlib import TopologicalSorter
 from importlib.util import resolve_name
@@ -157,3 +158,42 @@ def test_retired_services_and_llm_sdks_are_absent():
 )
 def test_checker_rejects_forbidden_imports(package, source):
     assert list(violations(source, "rebuttalflow." + package))
+
+
+def test_architecture_doc_matches_package_layout():
+    document = (ROOT.parents[1] / "docs/development/architecture.md").read_text(
+        encoding="utf-8"
+    )
+    heading = "## 4. Python 工程目录结构规范\n"
+    assert document.count(heading) == 1, "Missing or duplicated architecture section"
+    section = document.split(heading, 1)[1].split("\n## ", 1)[0]
+    trees = re.findall(r"```(?:text)?\n(RebuttalFlow/\n.*?)\n```", section, re.DOTALL)
+    assert len(trees) == 1, "Expected one RebuttalFlow directory tree in section 4"
+
+    parents: list[str] = []
+    documented: set[Path] = set()
+    for line in trees[0].splitlines()[1:]:
+        match = re.fullmatch(r"((?:│   |    )*)(?:├── |└── )([^ #]+)(?:\s+#.*)?", line)
+        assert match, f"Invalid directory tree line: {line}"
+        depth = len(match[1]) // 4
+        assert depth <= len(parents), f"Missing parent in directory tree: {line}"
+        name = match[2]
+        parents = parents[:depth]
+        path = Path(*parents, name.rstrip("/"))
+        if name.endswith("/"):
+            parents.append(name.rstrip("/"))
+        if not path.is_relative_to("src/rebuttalflow"):
+            continue
+        relative = path.relative_to("src/rebuttalflow")
+        assert relative not in documented, f"Duplicate documented path: {relative}"
+        documented.add(relative)
+        actual = ROOT / relative
+        assert actual.exists(), f"Documented path does not exist: {relative}"
+        assert actual.is_dir() == name.endswith("/"), f"Wrong node type: {relative}"
+
+    required = {
+        (path.parent if path.name == "__init__.py" else path).relative_to(ROOT)
+        for path in ROOT.rglob("*.py")
+    }
+    missing = sorted(str(path) for path in required - documented)
+    assert not missing, "Undocumented package paths: " + ", ".join(missing)

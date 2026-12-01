@@ -1,28 +1,25 @@
+"""Trusted local browser companion. No arbitrary file, command, approval or publish API."""
+
+import json
 from concurrent.futures import Future, ThreadPoolExecutor
 from datetime import UTC, datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from importlib.resources import files
 from pathlib import Path
 from threading import Lock
+from typing import Any, cast
 from uuid import uuid4
 
 from pydantic import BaseModel, Field
+from pydantic_core import to_jsonable_python
 
 from rebuttalflow.controller.metrics import save
+from rebuttalflow.controller.project import Project, StateError
 from rebuttalflow.orchestrator.blind import suggest
 from rebuttalflow.orchestrator.native import WorkspaceTools
 from rebuttalflow.outer_loop.drafting.render import render
 from rebuttalflow.outer_loop.drafting.share_html import metric_preview
 from rebuttalflow.outer_loop.linters import check
-
-"""Trusted local browser companion. No arbitrary file, command, approval or publish API."""
-
-import json
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from importlib.resources import files
-from typing import Any, cast
-
-from pydantic_core import to_jsonable_python
-
-from rebuttalflow.controller.project import Project, StateError
 
 ASSETS = {
     "": ("index.html", "text/html; charset=utf-8"),

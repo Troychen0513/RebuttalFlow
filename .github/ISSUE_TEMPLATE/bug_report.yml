@@ -1,0 +1,48 @@
+name: Bug 反馈
+description: 报告一个可离线复现的问题
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请先查阅 CLI 使用指南与既有 Issues。请使用虚构或可公开分享的最小样例，并对命令、日志和截图脱敏。
+  - type: input
+    id: summary
+    attributes:
+      label: 问题简述
+      description: 用一句话说明发生了什么问题。
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: 复现步骤与结果
+      description: 提供最小可复现命令序列，并分别说明预期和实际退出码或输出。
+      placeholder: |
+        最小命令序列：
+        预期退出码 / 输出：
+        实际退出码 / 输出：
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: 运行环境
+      description: 操作系统（macOS / Linux 发行版）、Python 版本、rebuttal 安装方式，以及外部 Agent CLI 版本（如涉及 Codex / Claude Code）。
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: 脱敏诊断信息
+      description: 可附上脱敏后的 --json 错误输出或日志摘要。
+    validations:
+      required: false
+  - type: checkboxes
+    id: privacy_check
+    attributes:
+      label: 隐私确认
+      options:
+        - label: 我确认未包含任何真实双盲在投论文、保密审稿意见、个人账号密码或 API Token。
+          required: true

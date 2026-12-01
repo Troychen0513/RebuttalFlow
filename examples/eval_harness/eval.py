@@ -136,7 +136,11 @@ def release(root, arm, n):
 
 def event(root, arm, kind):
     log = root / "coordinator" / (arm + "-events.jsonl")
-    rows = [json.loads(l) for l in log.read_text().splitlines()] if log.exists() else []
+    rows = (
+        [json.loads(line) for line in log.read_text().splitlines()]
+        if log.exists()
+        else []
+    )
     kinds = [r["kind"] for r in rows]
     if (
         "finish" in kinds
@@ -208,7 +212,7 @@ def report(root):
         }
         log = admin / (arm + "-events.jsonl")
         if log.exists():
-            events = [json.loads(l) for l in log.read_text().splitlines()]
+            events = [json.loads(line) for line in log.read_text().splitlines()]
             clock = {e["kind"]: datetime.fromisoformat(e["at"]) for e in events}
             for k, v in [
                 ("setup_done", "first_setup_seconds"),

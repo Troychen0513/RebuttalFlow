@@ -22,3 +22,14 @@ Use Markdown headings such as `# R1` and `# Reviewer 2`, or JSON records with `r
 **Development.** Python 3.11+, no embedded LLM SDK, database or Node runtime in the installed tool. Install `.[dev]`; run `pytest -q`, `ruff check .`, and `mypy src`. See [development entry](AGENTS.md) and the [offline demo](examples/lightweight_workspace_demo/README.md).
 
 v0.2 workspaces cannot be replayed by v0.3. Keep their original directory intact and initialize a new project from the source files. The former scheduler, publisher, manuscript compiler and historical demos are available in baseline commit `856235a`, not in the current CLI.
+
+## Citation
+
+```bibtex
+@software{rebuttalflow2026,
+  title  = {RebuttalFlow: An External Research Workflow Orchestration Framework},
+  author = {Zhoujun Ye},
+  year   = {2026},
+  url    = {https://github.com/Zhoujun-Ye/RebuttalFlow}
+}
+```

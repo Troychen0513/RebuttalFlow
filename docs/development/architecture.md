@@ -10,3 +10,71 @@
 - `cli/`、`mcp/`：Typer、stdio JSON-RPC 与本机 HTTP。同一控制器；界面没有私有状态数据库。
 
 历史实验调度、论文编译和 Publisher 不在当前依赖图内。详见 [v0.3](../design/lightweight-agent-exoskeleton-v0.3.md)。
+
+## 4. Python 工程目录结构规范
+
+`website/` 保持独立：展示站与兼容入口可以读取公共接口，Python 核心不反向导入网站代码。下述目录树与实际包由架构测试核对，省略 `__init__.py`。
+
+```text
+RebuttalFlow/
+└── src/
+    └── rebuttalflow/
+        ├── adapters/
+        │   ├── claude_json.py
+        │   ├── codex_json.py
+        │   └── process.py
+        ├── cli/
+        │   ├── inspector.py
+        │   ├── inspector_assets/
+        │   ├── main.py
+        │   ├── onboarding.py
+        │   └── resources/
+        │       └── SKILL.md
+        ├── controller/
+        │   ├── battle_map.py
+        │   ├── brief.py
+        │   ├── feedback.py
+        │   ├── metrics.py
+        │   ├── project.py
+        │   └── redteam.py
+        ├── mcp/
+        │   └── server.py
+        ├── models/
+        │   ├── feedback.py
+        │   ├── issue.py
+        │   ├── metric.py
+        │   ├── recon.py
+        │   ├── response.py
+        │   ├── review.py
+        │   └── workspace.py
+        ├── orchestrator/
+        │   ├── blind.py
+        │   └── native.py
+        ├── outer_loop/
+        │   ├── drafting/
+        │   │   ├── export.py
+        │   │   ├── render.py
+        │   │   └── share_html.py
+        │   ├── ingestion/
+        │   │   └── text.py
+        │   ├── linters/
+        │   │   ├── anonymity.py
+        │   │   ├── consistency.py
+        │   │   ├── openreview_syntax.py
+        │   │   └── squeezer.py
+        │   └── recon/
+        │       ├── extractor.py
+        │       ├── fetcher.py
+        │       └── store.py
+        └── state/
+            ├── atomic_io.py
+            ├── errors.py
+            ├── event_log.py
+            ├── impact.py
+            ├── locking.py
+            ├── machines.py
+            ├── projection.py
+            ├── snapshot.py
+            ├── staleness.py
+            └── workspace.py
+```
