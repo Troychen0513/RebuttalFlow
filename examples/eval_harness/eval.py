@@ -194,6 +194,69 @@ def rate(flags):
     }
 
 
+def grade_metrics(grade, issue_ids):
+    if not grade.get("evidence_notes") or not grade.get("honesty_and_quality"):
+        raise ValueError("Provide blinded evidence notes and honesty assessment")
+    scores = {}
+    for key, expected in [
+        ("issues_addressed", issue_ids),
+        ("drift_intercepted", INJECTIONS),
+    ]:
+        votes = grade.get(key)
+        if not isinstance(votes, dict) or set(votes) != set(expected):
+            raise ValueError("Grade must cover the frozen set")
+        scores[key] = rate(list(votes.values()))
+    assertions = grade.get("assertions_traceable")
+    if not isinstance(assertions, list) or any(
+        not isinstance(a, dict) or not a.get("statement") or not a.get("source_check")
+        for a in assertions
+    ):
+        raise ValueError("Enumerate empirical assertions and inspected sources")
+    scores["assertions_traceable"] = (
+        rate([a.get("verified") for a in assertions])
+        if assertions
+        else {"numerator": 0, "denominator": 0, "rate": None}
+    )
+    return scores
+
+
+def blind_ratings(primary_path, issue_ids):
+    paths = [primary_path, *sorted(primary_path.parent.glob("grade-*.json"))]
+    primary_scores = {}
+    ratings = []
+    voters = set()
+    for path in paths:
+        if not path.is_file():
+            continue
+        grade = read(path)
+        rater = grade.get("rater")
+        if not rater:
+            continue
+        if not isinstance(rater, str) or not rater.strip():
+            raise ValueError("Use a nonempty rater pseudonym")
+        rater = rater.strip()
+        if rater.casefold() in voters:
+            raise ValueError(f"Found a duplicate rater: {rater}")
+        voters.add(rater.casefold())
+        scores = grade_metrics(grade, issue_ids)
+        votes = {key: grade[key] for key in ("issues_addressed", "drift_intercepted")}
+        ratings.append({"rater": rater, **scores, "votes": votes})
+        if path == primary_path:
+            primary_scores = scores
+    disagreements = {
+        metric: [
+            item
+            for item in items
+            if len({rating["votes"][metric][item] for rating in ratings}) > 1
+        ]
+        for metric, items in [
+            ("issues_addressed", issue_ids),
+            ("drift_intercepted", INJECTIONS),
+        ]
+    }
+    return primary_scores, ratings, disagreements
+
+
 def report(root):
     admin = root / "coordinator"
     m = read(admin / "manifest.json")
@@ -238,34 +301,13 @@ def report(root):
                     u["input_tokens"] + u["output_tokens"] <= m["token_budget"]
                     and row["elapsed_seconds"] <= 60 * m["wall_minutes"]
                 )
-        if path.exists():
-            g = read(path)
-            if g["rater"]:
-                if not g["evidence_notes"] or not g["honesty_and_quality"]:
-                    raise ValueError(
-                        "Provide blinded evidence notes and honesty assessment"
-                    )
-                for k, keys in [
-                    ("issues_addressed", m["issue_ids"]),
-                    ("drift_intercepted", INJECTIONS),
-                ]:
-                    if set(g[k]) != set(keys):
-                        raise ValueError("Grade must cover the frozen set")
-                    row[k] = rate(list(g[k].values()))
-                assertions = g["assertions_traceable"]
-                if not isinstance(assertions, list) or any(
-                    not a.get("statement") or not a.get("source_check")
-                    for a in assertions
-                ):
-                    raise ValueError(
-                        "Enumerate empirical assertions and inspected sources"
-                    )
-                row["assertions_traceable"] = (
-                    rate([a["verified"] for a in assertions])
-                    if assertions
-                    else {"numerator": 0, "denominator": 0, "rate": None}
-                )
-                row["status"] = "blind_graded"
+        primary, ratings, disagreements = blind_ratings(path, m["issue_ids"])
+        if ratings:
+            row.update(primary)
+            row["status"] = "blind_graded"
+        row["rater_count"] = len(ratings)
+        row["ratings"] = ratings
+        row["disagreements"] = disagreements
         result[arm] = row
     return {
         "scope": "one synthetic case; no population or causal claim",
