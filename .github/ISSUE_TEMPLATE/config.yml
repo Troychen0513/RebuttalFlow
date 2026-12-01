@@ -1,8 +1,0 @@
-blank_issues_enabled: true
-contact_links:
-  - name: CLI 使用指南与快速排查
-    url: https://github.com/Zhoujun-Ye/RebuttalFlow/blob/main/docs/cli-guide.md
-    about: 查阅本地演练、证据核验、OpenReview 同步与常见退出码说明
-  - name: 架构规范与 AGENTS.md 契约
-    url: https://github.com/Zhoujun-Ye/RebuttalFlow/blob/main/AGENTS.md
-    about: 提交架构改进或开发新模块前请先查阅 8 条全局不变量
