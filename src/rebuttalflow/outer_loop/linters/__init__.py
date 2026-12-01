@@ -1,4 +1,5 @@
 import hashlib
+from functools import cache
 from typing import Any
 
 from rebuttalflow.controller.project import Project, Projection
@@ -27,6 +28,14 @@ def check(
             c.common_char_limit if target == "common" else c.char_limit,
         )
     findings = []
+
+    @cache
+    def source_digest(path: str) -> str:
+        try:
+            with p.source(path).open("rb") as stream:
+                return hashlib.file_digest(stream, "sha256").hexdigest()
+        except (OSError, ValueError):
+            return ""
 
     def flag(t: str, code: str, message: str) -> None:
         findings.append(
@@ -80,15 +89,8 @@ def check(
             flag(k, code, msg)
         for key in d.bound_metric_ids:
             m = s.metrics.get(key)
-            if m:
-                try:
-                    current = hashlib.sha256(
-                        p.source(m.source_path).read_bytes()
-                    ).hexdigest()
-                except (OSError, ValueError):
-                    current = ""
-                if current != m.source_sha256:
-                    flag(k, "unsynced_metric", "Run metric sync: " + key)
+            if m and source_digest(m.source_path) != m.source_sha256:
+                flag(k, "unsynced_metric", "Run metric sync: " + key)
     for owner, msg in conflicts(s):
         if target in {None, owner}:
             flag(owner, "inconsistent", msg)
