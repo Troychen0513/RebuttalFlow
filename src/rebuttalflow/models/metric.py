@@ -18,6 +18,7 @@ class MetricCard(Record):
     columns: list[str]
     rows: list[dict[str, Value]]
     scalars: dict[str, Value]
+    scalar_overrides: dict[str, Value] = Field(default_factory=dict)
     previous_scalars: dict[str, Value] = Field(default_factory=dict)
     claim_direction: Direction = "supports"
     previous_direction: Direction | None = None

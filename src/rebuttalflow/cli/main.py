@@ -9,6 +9,7 @@ from rebuttalflow.cli.onboarding import Client
 from rebuttalflow.cli.onboarding import setup as install
 from rebuttalflow.controller.project import Project
 from rebuttalflow.mcp.server import serve
+from rebuttalflow.models.metric import Direction
 from rebuttalflow.models.workspace import PRESETS, Venue, WorkspaceConfig
 from rebuttalflow.orchestrator.native import WorkspaceTools
 from rebuttalflow.outer_loop.ingestion.text import import_reviews
@@ -121,7 +122,6 @@ def pending() -> None:
 
 for name in (
     "recon",
-    "metric",
     "check",
     "export",
     "ui",
@@ -130,3 +130,32 @@ for name in (
     "redteam",
 ):
     app.command(name=name, hidden=name in {"feedback", "redteam"})(pending)
+
+metric = typer.Typer(no_args_is_help=True)
+app.add_typer(metric, name="metric", help="Bind and refresh local experiment outputs.")
+
+
+@metric.command("bind")
+def metric_bind(
+    ctx: typer.Context,
+    metric_id: str,
+    file: Path,
+    issue: Annotated[list[str] | None, typer.Option("--issue")] = None,
+    direction: Direction = "supports",
+    title: str | None = None,
+) -> None:
+    emit(
+        WorkspaceTools(ctx.obj).bind_metric(
+            metric_id, str(file), issue or [], title, direction
+        )
+    )
+
+
+@metric.command("sync")
+def metric_sync(ctx: typer.Context) -> None:
+    emit(WorkspaceTools(ctx.obj).sync_metrics())
+
+
+@metric.command("list")
+def metric_list(ctx: typer.Context) -> None:
+    emit(ctx.obj.read().metrics)

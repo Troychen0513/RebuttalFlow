@@ -2,10 +2,12 @@ from typing import Any, Literal
 
 from rebuttalflow.controller.battle_map import battle_map, upsert
 from rebuttalflow.controller.brief import brief
+from rebuttalflow.controller.metrics import refresh, save
 from rebuttalflow.controller.project import Project
 from rebuttalflow.models.issue import Issue
 from rebuttalflow.models.metric import Direction, Value
 from rebuttalflow.models.response import LockedSpan
+from rebuttalflow.outer_loop.drafting.render import render
 
 
 class WorkspaceTools:
@@ -72,11 +74,17 @@ class WorkspaceTools:
         scalars: dict[str, Value] | None = None,
     ) -> Any:
         """Bind a project-local CSV or JSON."""
-        raise ValueError("Metric binding is scheduled for P2")
+        self.writable()
+        return refresh(
+            self.project,
+            render,
+            (metric_id, source_path, issue_ids, title, claim_direction, scalars),
+        )
 
     def sync_metrics(self) -> Any:
         """Refresh changed sources and linked drafts."""
-        raise ValueError("Metric sync is scheduled for P2")
+        self.writable()
+        return refresh(self.project, render)
 
     def save_draft(
         self,
@@ -86,7 +94,10 @@ class WorkspaceTools:
         locked_spans: list[LockedSpan] | None = None,
     ) -> Any:
         """Render and save a reviewer or common draft."""
-        raise ValueError("Drafts are scheduled for P2")
+        self.writable()
+        return save(
+            self.project, render, target, template_text, issue_ids, locked_spans
+        )
 
     def check_preflight(
         self, target: str | None = None, candidate_text: str | None = None
