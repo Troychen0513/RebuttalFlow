@@ -8,6 +8,7 @@ import { CopyButton } from "../Controls";
 import { QuickstartCard } from "../QuickstartCard";
 import { Roadmap } from "../Roadmap";
 import { Contrast, Mechanism } from "./Mechanism";
+import { ResearchShowcase } from "./ResearchShowcase";
 import "../../styles/project.css";
 
 function Hero() {
@@ -173,6 +174,7 @@ export function ProjectPage() {
       <FrameworkSection />
       <Contrast />
       <Mechanism />
+      <ResearchShowcase />
       <StudioPreview />
       <FileFirst />
       <QuickstartCard />

@@ -92,7 +92,29 @@ async function projectPage(p, width, lang) {
   assert.ok(await figure.evaluate(img => img.naturalWidth >= 1600));
   assert.equal(await figure.locator("..").getAttribute("href"), await figure.getAttribute("src"));
   assert.equal(await project.locator("#example").count(), 0);
-  assert.doesNotMatch(await project.innerText(), /R1-Q01|82\.3%|Noise2Same|\bC[123]\b|BSD68|SIDD|22\.26|27\.95/);
+  assert.doesNotMatch(await project.innerText(), /82\.3%|Noise2Same|\bC[123]\b|BSD68|SIDD|22\.26|27\.95/);
+  const showcase = project.locator("#showcase");
+  assert.match(await showcase.innerText(), /gpt-6\.1-sol[\s\S]*R1-Q01[\s\S]*E001/);
+  assert.match(await showcase.locator("table").innerText(), /5\.08%[\s\S]*10\.58%[\s\S]*22\.08%[\s\S]*18\.83%/);
+  // The actual response belongs in the exported figure, not in a collapsed transcript below it.
+  const flow = showcase.locator(".research-showcase .case-flow");
+  const reply = flow.getByRole("tabpanel");
+  assert.ok(await reply.isVisible());
+  assert.match(await reply.innerText(), /E001; C001/);
+  assert.match(await reply.innerText(), /statistical significance|统计显著性/);
+  for (const [index, citation] of [[1, "E002; C002"], [2, "0.891667"], [3, "0.62"]]) {
+    const tab = flow.getByRole("tab").nth(index);
+    if (index === 2) await flow.getByRole("tab").nth(1).press("ArrowRight");
+    else await tab.click();
+    assert.equal(await tab.getAttribute("aria-selected"), "true");
+    assert.ok((await reply.innerText()).includes(citation));
+  }
+  await flow.getByRole("tab").last().press("Home");
+  for (const band of await flow.locator(":scope > .zone").all()) {
+    const gap = await band.evaluate(el => el.getBoundingClientRect().bottom -
+      Math.max(...Array.from(el.children, child => child.getBoundingClientRect().bottom)));
+    assert.ok(gap >= 0 && gap < 12, `Unused space below showcase band: ${gap}px`);
+  }
   const caseLink = p.locator('a[href="#evidence-audit"]');
   assert.equal(await caseLink.count(), 1);
   if (!(await caseLink.isVisible())) await p.locator(".menu").click();

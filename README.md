@@ -24,6 +24,14 @@ RebuttalFlow is for authors who need to assemble a response from reviews, experi
 | Check a draft against results you already have | [Public case study](https://zhoujun-ye.github.io/RebuttalFlow/#evidence-audit) · [Try your own table](#audit-a-draft) | A claim-by-claim report. No new experiment required. |
 | Work with private reviews or an external coding agent | [Beyond the demo](#beyond-the-demo) | Separate instructions for fictional agent rehearsals and real author-visible reviews. |
 
+### A recorded model run: from review to reply
+
+What happens when the reviewer is right to ask for a control? In this separate **GPT-6.1-Sol** rehearsal, the planner routed 23 fictional issues and locked three protocols. For the question about unordered pairs, the generated CPU experiment found that the preferred offset representation switched with noise level. The author's draft reports the counterexample instead of claiming that binning always helps.
+
+[![One recorded case: follow the reviewer's question through a locked experiment and four results to the full answer to R1-Q01. Synthetic data, not paper results.](docs/assets/showcase-en.png)](docs/assets/showcase-en.png)
+
+Read [the original four-question R1 letter](website/src/data/showcase-r1.txt) alongside [the locked protocol and seed summaries for Q01](website/src/data/research-showcase.json). The letter distinguishes a measured counterexample (Q01), object properties from spatial relations (Q02), noisy observations from wrong training labels (Q03), and evidence from a theorem (Q04). All three CPU experiments finished. The next letter, R2, exceeded the 9,500-character limit; neither letter went through Critic review or publication.
+
 ### Your first run: use the browser
 
 1. Open the [Studio](https://zhoujun-ye.github.io/RebuttalFlow/#studio). Leave **Sandbox Demo** selected. Click **Load Demo**, then **Run Workflow**. Use the sample, not your paper URL or login.
