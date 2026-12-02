@@ -3,7 +3,7 @@ import os
 import sys
 from datetime import date, datetime
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 import typer
 import yaml
@@ -400,13 +400,30 @@ def import_feedback(ctx: typer.Context, file: Path) -> None:
 
 
 @feedback.command("list")
-def feedback_list(ctx: typer.Context) -> None:
-    emit(WorkspaceTools(ctx.obj).manage_feedback())
+def feedback_list(
+    ctx: typer.Context,
+    check_anchors: Annotated[
+        bool, typer.Option(help="Check open selections against the current draft.")
+    ] = False,
+) -> None:
+    emit(
+        WorkspaceTools(ctx.obj).manage_feedback(
+            "list", {"check_anchors": check_anchors}
+        )
+    )
 
 
 @feedback.command("resolve")
-def feedback_resolve(ctx: typer.Context, comment_id: str) -> None:
-    emit(WorkspaceTools(ctx.obj).manage_feedback("resolve", {"comment_id": comment_id}))
+def feedback_resolve(
+    ctx: typer.Context,
+    comment_id: str,
+    status: Literal["applied", "dismissed"] = "applied",
+) -> None:
+    emit(
+        WorkspaceTools(ctx.obj).manage_feedback(
+            "resolve", {"comment_id": comment_id, "status": status}
+        )
+    )
 
 
 @redteam.command("prepare")
