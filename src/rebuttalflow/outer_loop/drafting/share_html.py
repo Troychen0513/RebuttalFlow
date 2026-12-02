@@ -13,6 +13,7 @@ from mdit_py_plugins.dollarmath import dollarmath_plugin
 from rebuttalflow.controller.project import Project
 from rebuttalflow.models.metric import MetricCard
 from rebuttalflow.models.response import ResponseDraft
+from rebuttalflow.models.review import ReviewSnapshot
 from rebuttalflow.outer_loop.drafting.render import TOKEN, render
 
 MARKDOWN = (
@@ -94,17 +95,19 @@ def visible_text(text: str) -> str:
     return "".join(pieces)
 
 
+def _review_key(review: ReviewSnapshot | None) -> str:
+    if review is None:
+        return "no-reviews"
+    # Match identifiers in packs created from the materialized review snapshot.
+    content = review.model_dump_json(indent=2) + "\n"
+    return hashlib.sha256(content.encode("utf-8")).hexdigest()
+
+
 def review_key(p: Project) -> str:
-    return (
-        hashlib.sha256(
-            (p.workspace.root / "reviews/raw_snapshot.json").read_bytes()
-        ).hexdigest()
-        if p.read().review
-        else "no-reviews"
-    )
+    return _review_key(p.read().review)
 
 
-def share(p: Project, out: Path) -> None:
+def share(p: Project, out: Path, *, targets: list[str] | None = None) -> None:
     s = p.read()
     if (
         out.resolve().is_relative_to(p.workspace.root)
@@ -114,9 +117,14 @@ def share(p: Project, out: Path) -> None:
     reviews = (
         {r.reviewer_id: r.raw_text for r in s.review.reviewers} if s.review else {}
     )
+    selected = set(targets or ())
+    if missing := selected - reviews.keys() - s.drafts.keys():
+        raise ValueError("Unknown share target: " + ", ".join(sorted(missing)))
     sections = []
     links = []
     for k in dict.fromkeys(["common", *reviews, *s.drafts]):
+        if selected and k not in selected:
+            continue
         d = s.drafts.get(k)
         if not d and k not in reviews:
             continue
@@ -134,6 +142,11 @@ def share(p: Project, out: Path) -> None:
             if d
             else ""
         )
+        heading = (
+            f"Response v{d.version} · {d.char_count} characters"
+            if d
+            else "Response draft pending"
+        )
         name = "Common" if k == "common" else k
         links.append(f'<a href="#review-{k}">{name}</a>')
         discussion = "".join(
@@ -145,7 +158,7 @@ def share(p: Project, out: Path) -> None:
             preview(reviews[k]) if k in reviews else "<p>Shared across reviewers.</p>"
         )
         sections.append(
-            f'<section id="review-{k}" data-target="{k}"><div class="section-title"><h2>{name}</h2></div><div class="pair"><aside><h3>Reviewer</h3><div class="passage original">{original}{discussion}</div></aside><article><h3>Response · {d.char_count if d else 0:,} characters</h3><div class="passage">{metric_preview(d, s.metrics, shared=True) if d else "<p>No draft yet.</p>"}{tables}</div></article></div></section>'
+            f'<section id="review-{k}" data-target="{k}"><div class="section-title"><h2>{name}</h2></div><div class="pair"><aside><h3>Reviewer</h3><div class="passage original">{original}{discussion}</div></aside><article><h3>{heading}</h3><div class="passage">{metric_preview(d, s.metrics, shared=True) if d else "<p>No draft yet.</p>"}{tables}</div></article></div></section>'
         )
     assets = files("rebuttalflow.outer_loop.drafting").joinpath("assets")
     scripts = [
@@ -167,7 +180,7 @@ def share(p: Project, out: Path) -> None:
     cfg = p.config()
     with out.open("x", encoding="utf-8") as f:
         f.write(f'''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="{csp}"><title>{escape(cfg.project_name)} · Rebuttal review</title><style>{style}</style></head>
-<body data-workspace="{review_key(p)}"><header><div class="brand"><b>R</b> RebuttalFlow</div><button id="download" disabled>Export comments JSON</button></header>
+<body data-workspace="{_review_key(s.review)}"><header><div class="brand"><b>R</b> RebuttalFlow</div><button id="download" disabled>Export comments JSON</button></header>
 <div class="topline"><p>{escape(cfg.venue.upper())} / AUTHOR RESPONSE</p><h1>{escape(cfg.project_name)}</h1></div>
 <main><div><nav aria-label="Responses">{"".join(links)}</nav>{"".join(sections)}</div>
 <aside class="rail"><h2>Margin notes</h2><p class="eyebrow" id="where">Selected passage</p><blockquote id="quote">No passage selected</blockquote><label>Author<input id="author" value="Advisor"></label><label>Comment<textarea id="note" rows="3"></textarea></label><button id="add" disabled>Add comment</button><h3>Annotations · <span id="total">0</span></h3><ol id="list"></ol></aside></main>
