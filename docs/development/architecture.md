@@ -9,6 +9,8 @@
 - `adapters/`：标准库隔离子进程，只返回结构化建议。`orchestrator/` 组合十个工具和可选盲测，不自主调度实验。
 - `cli/`、`mcp/`：Typer、stdio JSON-RPC 与本机 HTTP。同一控制器；界面没有私有状态数据库。
 
+`brief --reviewer R1` 由同一投影生成当前评审与公共回复的简报，保留相应的问题、指标、参考文献和开放反馈，供下一次 Agent 会话接续。
+
 历史实验调度、论文编译和 Publisher 不在当前依赖图内。详见 [v0.3](../design/lightweight-agent-exoskeleton-v0.3.md)。
 
 ## 4. Python 工程目录结构规范
