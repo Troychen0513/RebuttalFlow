@@ -48,6 +48,22 @@ def table(rows: list[dict[str, Value]], columns: list[str]) -> str:
     )
 
 
+def _unique_fields(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    fields = {}
+    for key, value in pairs:
+        if key in fields:
+            raise ValueError(f"Duplicate JSON metric field: {key}")
+        fields[key] = value
+    return fields
+
+
+def _finite_float(token: str) -> float:
+    value = float(token)
+    if not math.isfinite(value):
+        raise ValueError(f"Non-finite JSON metric number: {token}")
+    return value
+
+
 def parse(
     raw: bytes, suffix: str
 ) -> tuple[list[dict[str, Value]], dict[str, Value], Direction | None]:
@@ -69,7 +85,12 @@ def parse(
         except csv.Error as exc:
             raise ValueError("Malformed CSV") from exc
     elif suffix == ".json":
-        data = json.loads(text)
+        data = json.loads(
+            text,
+            object_pairs_hook=_unique_fields,
+            parse_float=_finite_float,
+            parse_constant=_finite_float,
+        )
         if not isinstance(data, dict):
             raise ValueError("Expected a JSON object")
         if "rows" in data or "scalars" in data:
