@@ -1,32 +1,35 @@
 import assert from "node:assert/strict";
-import {spawn,execFileSync} from "node:child_process";
+import {spawn} from "node:child_process";
 import {mkdtemp,readFile,mkdir,rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {fileURLToPath,pathToFileURL} from "node:url";
-import {createInterface} from "node:readline";
+import {cleanup,prepareContext,runCommand,saveFailure,stopProcess,waitForInspector} from "./support.mjs";
 
 export async function verifyInspector(browser,shots){
   const root=await mkdtemp(join(tmpdir(),"rf-v03-"));
   const bin=process.env.REBUTTAL_BIN||fileURLToPath(new URL("../../.venv/bin/rebuttal",import.meta.url));
   const demo=fileURLToPath(new URL("../../examples/lightweight_workspace_demo/run.py",import.meta.url));
-  execFileSync(join(bin,"..","python"),[demo,"--output",root]);
-  const cli=(...args)=>execFileSync(bin,["--project-dir",root,...args],{encoding:"utf8"});
-  cli("share");
-  const proc=spawn(bin,["--project-dir",root,"ui","--port","0"],{stdio:["ignore","pipe","inherit"]});
-  const closed=new Promise(r=>proc.once("exit",r));
-  const ctx=await browser.newContext({viewport:{width:1280,height:820}});
+  let proc,ctx,failure,stdout="",stderr="";
+  const errors=[];
+  const cli=(...args)=>runCommand(bin,["--project-dir",root,...args]);
   try{
-    const lines=createInterface({input:proc.stdout});
-    const origin=await Promise.race([new Promise(r=>lines.once("line",l=>r(l.match(/http:\/\/127\.0\.0\.1:\d+/)[0]))),closed.then(()=>{throw Error("Inspector did not start")})]);
-    const page=await ctx.newPage(),errors=[];
+    ctx=await browser.newContext({viewport:{width:1280,height:820}});
+    await prepareContext(ctx);
+    const page=await ctx.newPage();
+    runCommand(join(bin,"..","python"),[demo,"--output",root]);
+    cli("share");
+    proc=spawn(bin,["--project-dir",root,"ui","--port","0"],{stdio:["ignore","pipe","pipe"]});
+    proc.stdout.on("data",chunk=>{stdout=(stdout+chunk).slice(-64_000)});
+    proc.stderr.on("data",chunk=>{stderr=(stderr+chunk).slice(-64_000)});
+    const origin=await waitForInspector(proc);
     page.on("pageerror",e=>errors.push(e.message));
     await page.goto(origin);await page.getByRole("heading",{name:"Response to R1"}).waitFor();
     assert.equal(await page.locator("#response table tbody tr").count(),2);
     assert.match(await page.locator("#bindings span").getAttribute("title"),/retrieval.csv/);
     // Add a real, target-specific error. R3 must still be copyable on refresh.
     const call={jsonrpc:"2.0",id:1,method:"tools/call",params:{name:"save_draft",arguments:{target:"R1",template_text:"TODO"}}};
-    const saved=execFileSync(bin,["--project-dir",root,"mcp","serve"],{input:JSON.stringify(call)+"\n",encoding:"utf8"});
+    const saved=runCommand(bin,["--project-dir",root,"mcp","serve"],{input:JSON.stringify(call)+"\n",encoding:"utf8"});
     assert.equal(JSON.parse(saved).result.isError,false);
     await page.getByRole("button",{name:"Refresh workspace"}).click();
     await page.waitForFunction(()=>document.getElementById("copy").disabled);
@@ -73,5 +76,11 @@ export async function verifyInspector(browser,shots){
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     assert.deepEqual(network,[]);assert.deepEqual(errors,[]);
     console.log("v0.3 inspector: desktop/mobile, live table, selection queue and offline HTML annotation round trip passed.");
-  }finally{await ctx.close();proc.kill();await closed;await rm(root,{recursive:true,force:true})}
+  }catch(error){
+    failure=error;
+    await saveFailure(ctx?[ctx]:[],error,"inspector",{errors,stdout,stderr,commandStderr:error.stderr?.toString()});
+    throw error;
+  }finally{
+    await cleanup([()=>stopProcess(proc),()=>ctx?.close(),()=>rm(root,{recursive:true,force:true})],failure);
+  }
 }

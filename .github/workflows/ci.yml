@@ -16,6 +16,7 @@ jobs:
   python-harness:
     name: Python Kernel (${{ matrix.os }}, Py ${{ matrix.python-version }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -69,7 +70,11 @@ jobs:
         run: mypy src
 
       - name: Unit, integration, fault-injection and coverage gates
-        run: pytest --cov --cov-report=term-missing
+        run: |
+          mkdir -p artifacts/python
+          pytest --cov --cov-report=term-missing \
+            --cov-report=xml:artifacts/python/coverage.xml \
+            --junitxml=artifacts/python/junit.xml
 
       - name: Local inspector loopback contract tests
         run: pytest tests/test_v03_inspector.py
@@ -83,9 +88,68 @@ jobs:
           rebuttal --project-dir "$DEMO_OUT" export
           test -s "$DEMO_OUT/rebuttal-export/R1.md"
 
+      - name: Upload Python test reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: python-${{ matrix.os }}-${{ matrix.python-version }}
+          path: artifacts/python/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  package-installation:
+    name: Package Installation
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Build sdist and wheel in isolation
+        run: |
+          mkdir -p artifacts/package
+          python -m pip install build
+          # The default builds the wheel FROM the sdist, checking both paths.
+          python -m build 2>&1 | tee artifacts/package/build.log
+
+      - name: Verify the installed distribution outside the source tree
+        run: |
+          python -m venv "$RUNNER_TEMP/rebuttal-wheel-venv"
+          "$RUNNER_TEMP/rebuttal-wheel-venv/bin/python" -m pip install dist/*.whl
+          cd "$RUNNER_TEMP"
+          "$RUNNER_TEMP/rebuttal-wheel-venv/bin/python" -I \
+            "$GITHUB_WORKSPACE/scripts/ci/verify_installed.py" \
+            2>&1 | tee "$GITHUB_WORKSPACE/artifacts/package/smoke.log"
+
+      - name: Share verified distributions with browser tests
+        uses: actions/upload-artifact@v7
+        with:
+          name: rebuttalflow-distributions
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload packaging diagnostics
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: package-diagnostics
+          path: artifacts/package/
+          if-no-files-found: ignore
+          retention-days: 7
+
   website-studio:
     name: Website & Studio Verification
+    needs: package-installation
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: website
@@ -103,11 +167,18 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Install the CLI used by the inspector browser tests
+      - name: Download the verified wheel
+        uses: actions/download-artifact@v8
+        with:
+          name: rebuttalflow-distributions
+          path: dist/
+
+      - name: Install the wheel used by the inspector browser tests
         working-directory: .
         run: |
-          python -m venv .venv
-          .venv/bin/python -m pip install -e .
+          python -m venv "$RUNNER_TEMP/rebuttal-ui-venv"
+          "$RUNNER_TEMP/rebuttal-ui-venv/bin/python" -m pip install dist/*.whl
+          echo "REBUTTAL_BIN=$RUNNER_TEMP/rebuttal-ui-venv/bin/rebuttal" >> "$GITHUB_ENV"
 
       - name: Install dependencies
         run: npm ci
@@ -120,5 +191,22 @@ jobs:
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
 
+      - name: Verify UI timeout and cleanup helpers
+        run: node --test tests/support.test.mjs
+
       - name: Run offline Studio & responsive UI verification
-        run: npm run test:ui
+        shell: bash
+        env:
+          UI_ARTIFACT_DIR: ${{ github.workspace }}/artifacts/ui
+        run: |
+          mkdir -p "$UI_ARTIFACT_DIR"
+          npm run test:ui 2>&1 | tee "$UI_ARTIFACT_DIR/test.log"
+
+      - name: Upload UI failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: website-failure-diagnostics
+          path: artifacts/ui/
+          if-no-files-found: ignore
+          retention-days: 7

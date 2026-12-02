@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { verifyInspector } from "./inspector.mjs";
+import { cleanup, prepareContext, saveFailure, withTimeout } from "./support.mjs";
 
 const root = fileURLToPath(new URL("../dist/", import.meta.url));
 const data = JSON.parse(await readFile(new URL("../src/data/fixture.json", import.meta.url)));
@@ -37,8 +38,7 @@ const server = createServer(async (req, res) => {
     res.writeHead(404).end();
   }
 });
-await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-const origin = "http://127.0.0.1:" + server.address().port;
+let origin, failure;
 const errors = [],
   external = [];
 let browser,
@@ -201,29 +201,32 @@ async function evidenceCase(p, lang, width) {
 }
 async function directCase(ctx) {
   const p = await ctx.newPage();
-  try {
-    await p.goto(origin + prefix + "#evidence-audit");
-    await p.reload();
-    await p.locator("#audit-heading").waitFor();
-    assert.equal(await p.locator("#playground").count(), 0);
-    assert.match(await p.title(), /Noise2Same/);
-    await p.locator(".skip").focus();
-    await p.keyboard.press("Enter");
-    assert.match(p.url(), /#evidence-audit$/);
-    assert.equal(await p.locator(":focus").getAttribute("id"), "evidence-audit");
-    const menu = p.locator(".menu");
-    if (await menu.isVisible()) await menu.click();
-    await p.locator('#navigation a[href="#quickstart"]').click();
-    await p.locator("#quickstart").waitFor();
-    const section = await p.locator("#quickstart").boundingBox();
-    assert.ok(section && section.y >= 0 && section.y < p.viewportSize().height);
-    assert.equal(await p.locator("#evidence-audit").count(), 0);
-  } finally {
-    await p.close();
-  }
+  await p.goto(origin + prefix + "#evidence-audit");
+  await p.reload();
+  await p.locator("#audit-heading").waitFor();
+  assert.equal(await p.locator("#playground").count(), 0);
+  assert.match(await p.title(), /Noise2Same/);
+  await p.locator(".skip").focus();
+  await p.keyboard.press("Enter");
+  assert.match(p.url(), /#evidence-audit$/);
+  assert.equal(await p.locator(":focus").getAttribute("id"), "evidence-audit");
+  const menu = p.locator(".menu");
+  if (await menu.isVisible()) await menu.click();
+  await p.locator('#navigation a[href="#quickstart"]').click();
+  await p.locator("#quickstart").waitFor();
+  const section = await p.locator("#quickstart").boundingBox();
+  assert.ok(section && section.y >= 0 && section.y < p.viewportSize().height);
+  assert.equal(await p.locator("#evidence-audit").count(), 0);
+  // On failure the outer handler captures this page before closing the browser.
+  await withTimeout(p.close(), 5_000, "Direct-link page close");
 }
 try {
-  browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || undefined });
+  await withTimeout(new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  }), 10_000, "Website startup");
+  origin = "http://127.0.0.1:" + server.address().port;
+  browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || undefined, timeout: 30_000 });
   await verifyInspector(browser, shots);
   for (const [w, h] of [
     [1440, 900],
@@ -235,6 +238,7 @@ try {
       permissions: ["clipboard-read", "clipboard-write"],
       reducedMotion: "reduce",
     });
+    await prepareContext(ctx);
     await ctx.route("**/*", (r) => {
       if (new URL(r.request().url()).origin !== origin) {
         external.push(r.request().url());
@@ -386,7 +390,10 @@ try {
         await p.locator(".reset").click();
       }
     }
-    await ctx.close();
+    // Keep the context alive for diagnostics if only console/network checks fail.
+    assert.deepEqual(errors, []);
+    assert.deepEqual(external, []);
+    await withTimeout(ctx.close(), 10_000, "Website context close");
     console.log(w + "px: EN + 中文 passed (playthrough, evidence case, gates, commands, layout)");
   }
   assert.deepEqual(errors, []);
@@ -398,7 +405,13 @@ try {
       copies +
       " Quickstart clipboard checks; project, citation and public audit checks; 0 console/runtime/HTTP errors; 0 external requests.",
   );
+} catch (error) {
+  failure = error;
+  await saveFailure(browser?.contexts() || [], error, "website", { errors, external });
+  throw error;
 } finally {
-  await browser?.close();
-  await new Promise((resolve) => server.close(resolve));
+  await cleanup([
+    () => browser?.close(),
+    () => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }),
+  ], failure);
 }
