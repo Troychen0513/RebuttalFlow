@@ -134,10 +134,16 @@ class WorkspaceTools:
         return {"draft": draft, "lint": check(self.project, target)}
 
     def check_preflight(
-        self, target: str | None = None, candidate_text: str | None = None
+        self,
+        target: str | None = None,
+        candidate_text: str | None = None,
+        *,
+        no_external_links: bool = False,
     ) -> Any:
         """Check coverage and text safety, or verify a squeeze candidate."""
-        return check(self.project, target, candidate_text)
+        return check(
+            self.project, target, candidate_text, no_external_links=no_external_links
+        )
 
     def manage_feedback(
         self, action: str = "list", data: dict[str, Any] | None = None

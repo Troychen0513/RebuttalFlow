@@ -1,5 +1,7 @@
 # 审稿与回复
 
+如果会议明确禁止外链，用 `rebuttal check --no-external-links` 检查回复中的显式 URL 和 Markdown 外链。[ARR 作者回复说明](https://aclrollingreview.org/authors#author-response)
+
 从本地文本/Markdown 或 JSON 导入审稿原文、分数、置信度和内容哈希。PDF 只登记项目内路径，不修改。Issue 由外部 Agent 通过 upsert_issues 提交；片段必须与对应 reviewer 原文逐字匹配。
 
 公式和表格终检按 CommonMark 识别代码块和行内代码，示例代码里的美元符号和竖线可原样展示。[OpenReview Markdown 指南](https://docs.openreview.net/how-to-guides/submissions-comments-reviews-and-decisions/how-to-add-formatting-to-reviews-or-comments)
