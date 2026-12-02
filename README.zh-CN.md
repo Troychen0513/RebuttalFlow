@@ -1,6 +1,6 @@
 # RebuttalFlow
 
-[English](README.md) · [CLI 指南](docs/cli-guide.md) · [v0.3 规范](docs/design/lightweight-agent-exoskeleton-v0.3.md)
+[English](README.md) · [CLI 指南](docs/cli-guide.md) · [作者回复指南](docs/author-response-guide.md) · [v0.3 规范](docs/design/lightweight-agent-exoskeleton-v0.3.md)
 
 给 Claude Code / Codex 装上 rebuttal 记忆。实验 CSV 一改，刷新每封引用它的回复；交稿前检查超字、公式语法和匿名泄露。导师打开一个离线 HTML 就能划词批注，导回后由 Agent 据此改稿。
 
