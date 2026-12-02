@@ -4,14 +4,28 @@
 
 给作者和 Coding Agent 共用的本地 Rebuttal 工作区。冻结 PDF、审稿原话、实验数字和回复模板各有明确来源；跨会话用一份短简报恢复进度，不依赖聊天历史。
 
+## 先试一次，不用准备论文
+
+在仓库根目录运行以下命令（需要 Python 3.11+ 和 `uv`）。不需要 OpenReview 账号或模型密钥。打开终端打印的本机地址，点 R1，就能看到回复和绑定的实验表格。
+
 ```sh
-python -m pip install -e .
-cd /path/to/paper
-rebuttal init reviews.md --pdf submission.pdf --venue iclr
-rebuttal setup claude             # 先预览；加 --write 才写项目配置
-rebuttal brief
-rebuttal ui
+uv tool install --from . rebuttalflow
+demo=$(mktemp -d)
+uv run --no-project --with . python examples/lightweight_workspace_demo/run.py --output "$demo"
+rebuttal --project-dir "$demo" ui
 ```
+
+## 换成自己的论文
+
+在新的论文目录中放入 `reviews.md`，用 `# R1`、`# R2` 区分审稿人。然后运行：
+
+```sh
+rebuttal init reviews.md
+rebuttal setup codex --write
+rebuttal brief
+```
+
+看到简报列出审稿人，就说明导入成功。Claude Code 用户把 `codex` 换成 `claude`。在客户端确认信任论文目录，并按提示授权本地 MCP 工具。
 
 Markdown 用 `# R1`、`# Reviewer 2` 分段；也支持含 `reviewer_id` 与 `raw_text` 的 JSON。会议预设只是可调整的起始字符预算，请按当届官方要求修改 `.rebuttal/config.yaml`。
 

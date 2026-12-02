@@ -4,14 +4,28 @@
 
 A local, file-first rebuttal workspace for authors and their coding agents. Import reviews and register the frozen submission PDF once. Each new agent session can restore reviewer concerns, linked experiments, character budgets and outstanding feedback without reading the entire chat history.
 
+## Try the desk first
+
+From the repository root with Python 3.11+ and `uv`, run the following. No OpenReview account, paper, or model key is needed. Open the printed loopback URL and select R1 to see its response and bound table.
+
 ```sh
-python -m pip install -e .
-cd /path/to/paper
-rebuttal init reviews.md --pdf submission.pdf --venue iclr
-rebuttal setup codex                 # preview; add --write to install locally
-rebuttal brief
-rebuttal ui
+uv tool install --from . rebuttalflow
+demo=$(mktemp -d)
+uv run --no-project --with . python examples/lightweight_workspace_demo/run.py --output "$demo"
+rebuttal --project-dir "$demo" ui
 ```
+
+## Start your own rebuttal
+
+In a fresh paper directory, put your reviews in `reviews.md` with headings such as `# R1` and `# R2`. Then run:
+
+```sh
+rebuttal init reviews.md
+rebuttal setup codex --write
+rebuttal brief
+```
+
+The brief should list your reviewers. For Claude Code, replace `codex` with `claude`. Trust the paper directory and approve the local MCP tools when prompted.
 
 Use Markdown headings such as `# R1` and `# Reviewer 2`, or JSON records with `reviewer_id` and `raw_text`. Venue presets are editable starting budgets, not verified conference year rules. Set limits, deadline, submission date and forbidden terms in `.rebuttal/config.yaml`.
 
