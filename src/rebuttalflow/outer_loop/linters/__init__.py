@@ -2,6 +2,7 @@ import hashlib
 from functools import cache
 from typing import Any
 
+from rebuttalflow.controller.battle_map import drafted_targets
 from rebuttalflow.controller.project import Project, Projection
 from rebuttalflow.outer_loop.drafting.render import render
 from rebuttalflow.outer_loop.linters.anonymity import anonymity
@@ -51,7 +52,7 @@ def check(
 
     if not s.drafts or target and target not in s.drafts:
         flag(target or "workspace", "missing_draft", "No saved response.")
-    covered = {i for d in s.drafts.values() for i in d.issue_ids}
+    covered = drafted_targets(s)
     for note in s.followups.values():
         draft = s.drafts.get(note.reviewer_id)
         if target in {None, note.reviewer_id} and (

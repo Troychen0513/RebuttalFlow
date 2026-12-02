@@ -1,6 +1,11 @@
 from typing import Any, Literal
 
-from rebuttalflow.controller.battle_map import battle_map, upsert
+from rebuttalflow.controller.battle_map import (
+    CoverageRow,
+    battle_map,
+    coverage_rows,
+    upsert,
+)
 from rebuttalflow.controller.brief import brief
 from rebuttalflow.controller.feedback import manage
 from rebuttalflow.controller.metrics import refresh, save
@@ -69,6 +74,10 @@ class WorkspaceTools:
     def get_battle_map(self) -> dict[str, list[dict[str, Any]]]:
         """Group concerns into four ROI-ranked views."""
         return battle_map(self.project.read(), self.project.config())
+
+    def get_response_coverage(self) -> list[CoverageRow]:
+        """List reviewer concerns and the nonempty replies linked to them."""
+        return coverage_rows(self.project.read())
 
     def recon_references(
         self,
