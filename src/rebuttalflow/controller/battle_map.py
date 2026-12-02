@@ -72,6 +72,12 @@ def leverage(r: ReviewerProfile, scales: ReviewScales) -> float:
     return 1.0
 
 
+class ReviewerScore(TypedDict):
+    reviewer_id: str
+    leverage: float
+    priority_weight: float
+
+
 def groups(s: Projection, config: ReviewScales) -> list[dict[str, Any]]:
     scales = s.review.scales if s.review and s.review.scales else config
     profiles = {r.reviewer_id: r for r in s.review.reviewers} if s.review else {}
@@ -82,20 +88,28 @@ def groups(s: Projection, config: ReviewScales) -> list[dict[str, Any]]:
         )
     rows = []
     for (group, action, deferred), items in buckets.items():
-        reviewers = sorted({i.reviewer_id for i in items})
-        score = (
-            sum(
-                leverage(profiles[r], scales)
-                * max(SEVERITY[i.priority] for i in items if i.reviewer_id == r)
-                for r in reviewers
+        priorities: dict[str, float] = {}
+        for issue in items:
+            priorities[issue.reviewer_id] = max(
+                priorities.get(issue.reviewer_id, 0.0), SEVERITY[issue.priority]
             )
-            / EFFORT[action]
-        )
+        reviewers = sorted(priorities)
+        inputs = [
+            ReviewerScore(
+                reviewer_id=reviewer,
+                leverage=leverage(profiles[reviewer], scales),
+                priority_weight=priorities[reviewer],
+            )
+            for reviewer in reviewers
+        ]
+        effort = EFFORT[action]
+        score = sum(row["leverage"] * row["priority_weight"] for row in inputs) / effort
         rows.append(
             {
                 "group": group,
                 "action_type": action,
                 "roi_score": round(score, 3),
+                "score_inputs": {"reviewers": inputs, "effort_weight": effort},
                 "reviewers": reviewers,
                 "issues": sorted(i.id for i in items),
                 "deferred": deferred,
