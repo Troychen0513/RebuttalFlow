@@ -12,10 +12,6 @@
 
 在仓库根目录运行以下命令（需要 Python 3.11+ 和 `uv`）。不需要 OpenReview 账号或模型密钥。打开终端打印的本机地址，点 R1，就能看到回复和绑定的实验表格。
 
-## 先试一次，不用准备论文
-
-在仓库根目录运行以下命令（需要 Python 3.11+ 和 `uv`）。不需要 OpenReview 账号或模型密钥。打开终端打印的本机地址，点 R1，就能看到回复和绑定的实验表格。
-
 ```sh
 uv tool install --from . rebuttalflow
 demo=$(mktemp -d)
