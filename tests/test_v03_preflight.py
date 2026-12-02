@@ -104,3 +104,48 @@ def test_mismatched_bound_render_is_blocking(project, tmp_path):
     assert not result["passed"] and [
         (f["code"], f["severity"]) for f in result["findings"]
     ] == [("binding_mismatch", "error")]
+
+
+def test_preflight_reads_shared_source_once_and_checks_each_binding(
+    tmp_path, monkeypatch
+):
+    from pathlib import Path
+
+    from rebuttalflow.controller.project import Project
+    from rebuttalflow.outer_loop.ingestion.text import import_reviews
+
+    reviews = tmp_path / "reviews.md"
+    reviews.write_text("# R1\nOne?\n# R2\nTwo?\n")
+    project = Project(tmp_path)
+    project.init(review=import_reviews(reviews))
+    tools = WorkspaceTools(project)
+    source = tmp_path / "metrics.json"
+    source.write_text('{"gain": 1}')
+    tools.bind_metric("OLD", source.name, [])
+    source.write_text('{"gain": 2}')
+    tools.bind_metric("NEW", source.name, [])
+    for target in ("R1", "R2"):
+        tools.save_draft(target, "{{metric:OLD.gain}} and {{metric:NEW.gain}}")
+
+    opened = []
+    original = Path.open
+
+    def track(path, *args, **kwargs):
+        if path == source:
+            opened.append(path)
+        return original(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", track)
+    result = tools.check_preflight()
+    assert opened == [source]
+    assert [(f["target"], f["message"]) for f in result["findings"]] == [
+        ("R1", "Run metric sync: OLD"),
+        ("R2", "Run metric sync: OLD"),
+    ]
+    source.unlink()
+    second = tools.check_preflight("R2")
+    assert not second["passed"]
+    assert {f["message"] for f in second["findings"]} == {
+        "Run metric sync: OLD",
+        "Run metric sync: NEW",
+    }
