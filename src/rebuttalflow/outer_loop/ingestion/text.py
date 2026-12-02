@@ -8,21 +8,97 @@ from pathlib import Path
 from typing import Any, Literal
 
 from rebuttalflow.models.review import ReviewerProfile, ReviewSnapshot
+from rebuttalflow.models.workspace import ReviewScales, Scale, ScoreScale, scale_spec
+from rebuttalflow.outer_loop.ingestion.openreview import official, review_rows
+
+NUM = r"[+-]?(?:\d+(?:\.\d+)?|\.\d+)"
+SCORE = re.compile(
+    rf"({NUM})(?:\s*/\s*({NUM}))?(?:\s*(?::\s*.+|\([^)]+\)|\s[-–]\s.+))?"
+)
 
 
-def number(value: object) -> float | None:
-    match = re.match(r"\s*(\d+(?:\.\d+)?)", str(value))
-    return float(match[1]) if match else None
+def read_score(
+    part: dict[str, Any], body: str, name: str, rubric: ScoreScale, owner: str
+) -> tuple[str | None, float | None]:
+    header = (
+        "(?:rating|overall rating|recommendation)" if name == "rating" else "confidence"
+    )
+    field = re.search(
+        r"(?im)^[ \t]*\**"
+        + header
+        + r"\**[ \t]*(?::[ \t]*\**[ \t]*(?:\r?\n)?|\r?\n)[ \t]*(.+)$",
+        body,
+    )
+    value = part.get(name, field[1].strip().strip("*").strip() if field else None)
+    if value is None:
+        return None, None
+    raw = str(value)
+    label = raw.strip()
+    if label in rubric.labels:
+        return raw, rubric.labels[label]
+    match = SCORE.fullmatch(label)
+    if not match:
+        raise ValueError(
+            f"{owner}.{name}: unrecognized score; declare its label with --score-config"
+        )
+    n = float(match[1])
+    if match[2] and float(match[2]) != rubric.max:
+        raise ValueError(
+            f"{owner}.{name}: denominator does not match configured maximum {rubric.max:g}"
+        )
+    if not rubric.min <= n <= rubric.max:
+        raise ValueError(
+            f"{owner}.{name}: score outside [{rubric.min:g}, {rubric.max:g}]"
+        )
+    return raw, n
 
 
-def import_reviews(path: Path, scale: int = 10) -> ReviewSnapshot:
-    raw = path.read_bytes().decode("utf-8-sig")
+def import_reviews(
+    path: Path,
+    scale: Scale | None = None,
+    confidence_scale: Scale = 5,
+    *,
+    payload: dict[str, Any] | None = None,
+    pasted: str | None = None,
+) -> ReviewSnapshot:
+    raw = (
+        ""
+        if payload is not None
+        else pasted
+        if pasted is not None
+        else path.read_bytes().decode("utf-8-sig")
+    )
+    forum: str | None = None
     parts: list[dict[str, Any]]
-    if path.suffix.lower() == ".json":
-        data = json.loads(raw)
-        parts = data.get("reviews", []) if isinstance(data, dict) else data
-        if not isinstance(parts, list) or not all(isinstance(r, dict) for r in parts):
+    if path.suffix.lower() == ".json" or payload is not None:
+        data = payload if payload is not None else json.loads(raw)
+        records = (
+            data.get("reviews", data.get("notes", []))
+            if isinstance(data, dict)
+            else data
+        )
+        if not isinstance(records, list) or not all(
+            isinstance(r, dict) for r in records
+        ):
             raise ValueError("Expected a JSON list of reviewers")
+        parts = records
+        if any("invitations" in note for note in parts) or payload is not None:
+            root = data.get("forum") if isinstance(data, dict) else None
+            known_neurips = all(
+                n.get("domain") == "NeurIPS.cc/2026/Conference"
+                for n in parts
+                if official(n)
+            )
+            parts, forum = review_rows(
+                parts, root.get("id") if isinstance(root, dict) else None
+            )
+            if scale is None and any(r["rating"] is not None for r in parts):
+                if known_neurips:
+                    scale = 6
+                else:
+                    raise ValueError(
+                        "Unknown venue rubric: use --rating-scale or --score-config"
+                    )
     elif path.suffix.lower() in {".md", ".markdown", ".txt"}:
         heads = list(
             re.finditer(r"(?im)^#{1,6}[ \t]+(?:R|Reviewer[ \t]+)(\d+)[ \t]*\r?$", raw)
@@ -35,35 +111,72 @@ def import_reviews(path: Path, scale: int = 10) -> ReviewSnapshot:
                 ],
             }
             for i, h in enumerate(heads)
-        ] or [{"reviewer_id": "R1", "raw_text": raw}]
+        ]
+        if not parts:
+            boundaries = list(
+                re.finditer(
+                    r"(?im)^(?:(?P<review>Official Review(?: of (?:Submission|Paper)\s*#?\d+)? by Reviewer[ \t]+[\w-]+)"
+                    r"|(?:Official Comment|Author Rebuttal|Rebuttal|Meta[- ]Review|(?:Paper )?Decision)(?: by [^\r\n]+| of (?:Paper|Submission)[^\r\n]*)?)[ \t]*\r?$",
+                    raw,
+                )
+            )
+            for i, head in enumerate(boundaries):
+                if head["review"]:
+                    end = (
+                        boundaries[i + 1].start()
+                        if i + 1 < len(boundaries)
+                        else len(raw)
+                    )
+                    parts.append(
+                        {
+                            "reviewer_id": f"R{len(parts) + 1}",
+                            "raw_text": raw[head.start() : end],
+                        }
+                    )
+            if not parts and (boundaries or re.search(r"(?im)^official review\b", raw)):
+                raise ValueError(
+                    "No unambiguous official review sections; use a JSON export or explicit # R1 headings"
+                )
+            if not parts:
+                parts = [{"reviewer_id": "R1", "raw_text": raw}]
     else:
         raise ValueError("Expected local Markdown, text, or JSON reviews")
+    scale = 10 if scale is None else scale
+    scales = ReviewScales(rating_scale=scale, confidence_scale=confidence_scale)
+    rating_spec, confidence_spec = scale_spec(scale), scale_spec(confidence_scale)
     profiles = []
     for i, part in enumerate(parts, 1):
         body = part.get("raw_text", part.get("text"))
         if not isinstance(body, str) or not body.strip():
             raise ValueError("Missing reviewer text")
 
-        def score(
-            name: str, body: str = body, part: dict[str, Any] = part
-        ) -> float | None:
-            match = re.search(
-                r"(?im)^\s*\**" + name + r"\**\s*:\s*\**\s*([\d.]+)", body
-            )
-            return number(part.get(name, match[1] if match else None))
-
-        rating, confidence = score("rating"), score("confidence")
+        owner = part.get("reviewer_id", f"R{i}")
+        raw_rating, rating = read_score(part, body, "rating", rating_spec, owner)
+        raw_confidence, confidence = read_score(
+            part, body, "confidence", confidence_spec, owner
+        )
         leverage: Literal["low", "medium", "high"] = "medium"
         if rating is not None:
-            if 4 <= rating <= 6 if scale == 10 else 2 <= rating <= 3.5:
+            if rating_spec.is_borderline(rating):
                 leverage = "high"
-            elif rating <= 2 and confidence is not None and confidence <= 2:
+            elif (
+                (
+                    rating <= 2
+                    if scale in (5, 10)
+                    else rating_spec.position(rating) <= 0.2
+                )
+                and confidence is not None
+                and confidence_spec.position(confidence) <= 0.25
+            ):
                 leverage = "low"
         profiles.append(
             ReviewerProfile(
-                reviewer_id=part.get("reviewer_id", f"R{i}"),
+                reviewer_id=owner,
+                source_note_id=part.get("source_note_id"),
                 rating=rating,
                 confidence=confidence,
+                raw_rating=raw_rating,
+                raw_confidence=raw_confidence,
                 flip_leverage=part.get("flip_leverage", leverage),
                 summary=part.get("summary"),
                 raw_text=body,
@@ -77,5 +190,9 @@ def import_reviews(path: Path, scale: int = 10) -> ReviewSnapshot:
     ):
         raise ValueError("Empty or duplicate reviewer")
     return ReviewSnapshot(
-        source=path.name, fetched_at=datetime.now(UTC), reviewers=tuple(profiles)
+        scales=scales,
+        forum_id=forum,
+        source=path.name,
+        fetched_at=datetime.now(UTC),
+        reviewers=tuple(profiles),
     )

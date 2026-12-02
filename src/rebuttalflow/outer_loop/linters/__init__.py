@@ -43,6 +43,16 @@ def check(
     if not s.drafts or target and target not in s.drafts:
         flag(target or "workspace", "missing_draft", "No saved response.")
     covered = {i for d in s.drafts.values() for i in d.issue_ids}
+    for note in s.followups.values():
+        draft = s.drafts.get(note.reviewer_id)
+        if target in {None, note.reviewer_id} and (
+            not draft or note.note_id not in draft.reviewed_followups
+        ):
+            flag(
+                note.reviewer_id,
+                "new_followup",
+                "Review follow-up before exporting: " + note.note_id,
+            )
     for i in s.issues.values():
         if (
             i.status != "deferred"

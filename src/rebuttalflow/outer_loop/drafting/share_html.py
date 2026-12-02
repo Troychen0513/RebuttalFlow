@@ -1,11 +1,14 @@
+import base64
 import hashlib
 import re
 from html import escape
 from html.parser import HTMLParser
+from importlib.resources import files
 from pathlib import Path
 from secrets import token_hex
 
 from markdown_it import MarkdownIt
+from mdit_py_plugins.dollarmath import dollarmath_plugin
 
 from rebuttalflow.controller.project import Project
 from rebuttalflow.models.metric import MetricCard
@@ -16,6 +19,14 @@ MARKDOWN = (
     MarkdownIt("commonmark", {"html": False})
     .enable("table")
     .disable(["image", "link", "autolink"])
+    .use(
+        dollarmath_plugin,
+        allow_labels=False,
+        double_inline=True,
+        renderer=lambda tex, opts: (
+            f'<span class="rf-math" data-mode="{"block" if opts["display_mode"] else "inline"}">{escape(tex)}</span>'
+        ),
+    )
 )
 
 
@@ -23,7 +34,9 @@ def preview(text: str) -> str:
     return str(MARKDOWN.render(text))
 
 
-def metric_preview(d: ResponseDraft, metrics: dict[str, MetricCard]) -> str:
+def metric_preview(
+    d: ResponseDraft, metrics: dict[str, MetricCard], *, shared: bool = False
+) -> str:
     # Opaque markers pass through safe Markdown; raw prose cannot forge them.
     prefix = "RF" + token_hex(16)
     replacements: list[tuple[str, str]] = []
@@ -48,6 +61,8 @@ def metric_preview(d: ResponseDraft, metrics: dict[str, MetricCard]) -> str:
             quote=True,
         )
         marker = prefix + str(len(replacements)) + "X"
+        if shared:
+            title = "Bound result: " + escape(key)
         if m["table"]:
             html = preview(output).replace(
                 "<table>", f'<table class="live-table" title="{title}">', 1
@@ -100,6 +115,7 @@ def share(p: Project, out: Path) -> None:
         {r.reviewer_id: r.raw_text for r in s.review.reviewers} if s.review else {}
     )
     sections = []
+    links = []
     for k in dict.fromkeys(["common", *reviews, *s.drafts]):
         d = s.drafts.get(k)
         if not d and k not in reviews:
@@ -118,22 +134,41 @@ def share(p: Project, out: Path) -> None:
             if d
             else ""
         )
+        name = "Common" if k == "common" else k
+        links.append(f'<a href="#review-{k}">{name}</a>')
+        discussion = "".join(
+            f"<h3>Follow-up</h3>{preview(f.raw_text)}"
+            for f in s.followups.values()
+            if f.reviewer_id == k
+        )
+        original = (
+            preview(reviews[k]) if k in reviews else "<p>Shared across reviewers.</p>"
+        )
         sections.append(
-            f'<section data-target="{escape(k)}"><h2>{escape(k)}</h2><div class="pair"><aside><h3>Review</h3><pre>{escape(reviews.get(k, ""))}</pre></aside><article><h3>Response · {d.char_count if d else 0} characters</h3>{preview(d.rendered_text) if d else ""}{tables}</article></div></section>'
+            f'<section id="review-{k}" data-target="{k}"><div class="section-title"><h2>{name}</h2></div><div class="pair"><aside><h3>Reviewer</h3><div class="passage original">{original}{discussion}</div></aside><article><h3>Response · {d.char_count if d else 0:,} characters</h3><div class="passage">{metric_preview(d, s.metrics, shared=True) if d else "<p>No draft yet.</p>"}{tables}</div></article></div></section>'
         )
+    assets = files("rebuttalflow.outer_loop.drafting").joinpath("assets")
+    scripts = [
+        assets.joinpath(n).read_text() for n in ("katex.min.js", "math.js", "pack.js")
+    ]
+    license_text = assets.joinpath("KaTeX-LICENSE.txt").read_text()
+    # Hash exactly the inline bytes seen by the browser. No review data goes into scripts.
+    scripts[0] = "/* " + license_text + " */\n" + scripts[0]
+    style = assets.joinpath("pack.css").read_text()
+
+    def digest(body: str) -> str:
+        return (
+            "'sha256-"
+            + base64.b64encode(hashlib.sha256(body.encode()).digest()).decode()
+            + "'"
+        )
+
+    csp = f"default-src 'none'; script-src {' '.join(map(digest, scripts))}; style-src {digest(style)}; base-uri 'none'; form-action 'none'; connect-src 'none'"
+    cfg = p.config()
     with out.open("x", encoding="utf-8") as f:
-        f.write(
-            HTML.replace("PACK_KEY", review_key(p)).replace(
-                "PACK_SECTIONS", "".join(sections)
-            )
-        )
-
-
-HTML = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>Rebuttal review pack</title>
-<style>body{font:16px/1.55 system-ui;color:#202c35;margin:0 auto;max-width:1040px;padding:24px}header,.pair,footer{display:flex;gap:20px;flex-wrap:wrap}header,footer{align-items:center;justify-content:space-between}section{border-top:1px solid #aab4b9}.pair>*{flex:1 1 300px;min-width:0}pre{white-space:pre-wrap;font:inherit}td,th{border-bottom:1px solid #ccd8da;padding:4px}article{overflow:auto}button,textarea,input{font:inherit}textarea{width:100%}blockquote{border-left:3px solid #36866f;padding-left:12px}footer{position:sticky;bottom:0;background:white;padding:12px 0}</style>
-<header><h1>Rebuttal review</h1><button id="download">Export comments JSON</button></header>PACK_SECTIONS
-<h2>Advisor comments</h2><ol id="list"></ol><footer><label>Author <input id="author" value="Advisor"></label><output id="quote"></output><textarea id="note" aria-label="Comment"></textarea><button id="add" disabled>Add comment</button></footer>
-<script>const qs=id=>document.getElementById(id),comments=[];let selection=null;
-document.addEventListener("selectionchange",()=>{const s=getSelection(),node=s.anchorNode?.parentElement?.closest("section");if(node&&node.contains(s.focusNode)&&s.toString().trim()){selection={target:node.dataset.target,selected_text:s.toString()};qs("quote").textContent=selection.target+": "+selection.selected_text;qs("add").disabled=false;}});
-qs("add").onclick=()=>{if(!selection||!qs("note").value.trim())return;const a={...selection,comment_id:"C"+crypto.randomUUID(),author:qs("author").value,instruction:qs("note").value,status:"open",created_at:new Date().toISOString()};comments.push(a);const li=document.createElement("li");li.textContent=a.target+" · "+a.selected_text+": "+a.instruction;qs("list").append(li);qs("note").value="";};
-qs("download").onclick=()=>{const link=document.createElement("a");link.href=URL.createObjectURL(new Blob([JSON.stringify({workspace:"PACK_KEY",comments},null,2)],{type:"application/json"}));link.download="advisor-comments.json";link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);};</script></html>"""
+        f.write(f'''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="{csp}"><title>{escape(cfg.project_name)} · Rebuttal review</title><style>{style}</style></head>
+<body data-workspace="{review_key(p)}"><header><div class="brand"><b>R</b> RebuttalFlow</div><button id="download" disabled>Export comments JSON</button></header>
+<div class="topline"><p>{escape(cfg.venue.upper())} / AUTHOR RESPONSE</p><h1>{escape(cfg.project_name)}</h1></div>
+<main><div><nav aria-label="Responses">{"".join(links)}</nav>{"".join(sections)}</div>
+<aside class="rail"><h2>Margin notes</h2><p class="eyebrow" id="where">Selected passage</p><blockquote id="quote">No passage selected</blockquote><label>Author<input id="author" value="Advisor"></label><label>Comment<textarea id="note" rows="3"></textarea></label><button id="add" disabled>Add comment</button><h3>Annotations · <span id="total">0</span></h3><ol id="list"></ol></aside></main>
+{"".join("<script>" + script + "</script>" for script in scripts)}</body></html>''')

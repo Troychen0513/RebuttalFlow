@@ -9,6 +9,8 @@ def packet(p: Project, persona: str) -> dict[str, Any]:
         {r.reviewer_id: r.raw_text for r in s.review.reviewers} if s.review else {}
     )
     finals = {k: d.rendered_text for k, d in s.drafts.items()}
+    for note in s.followups.values():
+        reviews[note.reviewer_id] += "\n\nFollow-up:\n" + note.raw_text
     if persona == "ac":
         return {
             "persona": "ac",

@@ -2,9 +2,12 @@
 
 在项目目录内运行，或把 `--project-dir DIR` 放在命令之前。必须用新的项目目录初始化；旧版 `.rebuttal/` 只读保留，不会自动迁移。
 
+**从 Agent 开始。** 可在空目录先执行 `uvx --from /绝对路径/本地.whl rebuttalflow setup codex --write`。审阅生成的项目配置，在 Codex 中正常确认信任该目录，再启用对应 MCP 工具。安装器不替你信任目录、不取消工具审批，也不改全局设置。无人值守的 `codex exec` 在没有已授权工具策略时可能拒绝调用；进程退出 0 不能证明 MCP 成功。
+
 | 命令 | 输入与结果 |
 | --- | --- |
-| `init [reviews.md] --pdf paper.pdf --venue iclr` | Markdown / JSON 原文快照、项目内只读 PDF 登记、可编辑的配置。五分制可加 `--rating-scale 5`；默认十分制。 |
+| `init INPUT --pdf paper.pdf --venue neurips` | INPUT 可为 OpenReview forum URL、作者侧 API v2 JSON、Markdown、粘贴文本文件或 stdin (`-`)。URL 只向官方 API 发 GET，不下载 PDF；遇到 403 改用本地导出。仅显式 `--author-access` 才使用环境变量 OPENREVIEW_TOKEN，不读取浏览器凭据。 |
+| `review add-followup R1 note.txt --note-id NOTE_ID` | 逐字追加追问，不改首轮快照；相同 ID 和原文重复导入无副作用，冲突拒绝。MCP 用 `get_context("discussion","R1")` 取追问；新追问之后需要重新审阅并保存该封信。 |
 | `setup codex\|claude\|cursor [--write]` | 预览或安装项目级 MCP 和 Thin Skill；不覆盖已有不同配置。 |
 | `brief [--json] [--reviewer R1]` | 六块跨会话简报。 |
 | `map [--json]` | 按杠杆、问题严重度、共享审稿人数与成本排序。 |
@@ -22,3 +25,17 @@
 **数据例子。** CSV 首行 `model,acc`，数据行 `ours,78.4`；模板 `Accuracy: {{metric:M1.ours_acc:.1f}}%`。JSON 支持扁平对象，也支持 `{"rows":[{"model":"ours","acc":78.4}],"scalars":{"score":78.4},"claim_direction":"supports"}`。一个源文件的哈希变化会重绘所有绑定稿。方向改变或指标相对变化至少 5% 时，复核原始数据与措辞后再次调用 `save_draft`（保留未指定的锁定片段和 Issue 映射）。
 
 **隐私。** `recon run` 在线模式将候选查询发送给公开服务；不希望联网请加 `--offline`。CLI 盲测是可选项，当前需可用的 macOS 沙箱、对应本机 CLI 及独立授权。默认 prepare、批注和导出不调用模型。
+
+**评分量表。** `--rating-scale 6 --confidence-scale 5` 表示两个各自从 1 开始的区间；评分原值不换算。普通文本默认 10 / 5；有届次标识的 NeurIPS 2026 主会官方评审可识别[当届六分制](https://neurips.cc/Conferences/2026/MainTrackHandbook)，其他 OpenReview 数值评分请声明量表。零起点、负值、反向量表、非中心的边界区或文字等级可用 `--score-config scores.yaml`（不能和简写混用）：
+
+```yaml
+rating_scale:
+  min: -2
+  max: 2
+  higher_is_better: false
+  borderline: [-0.5, 0.5]
+  labels: {Accept: -2, Borderline: 0, Reject: 2, Abstain: null}
+confidence_scale: {min: 0, max: 100}
+```
+
+原始字符串、数值、量表随评审快照冻结。未映射标签、越界值和冲突分母会阻止初始化，不会被当成低分；显式弃权不计分。默认翻盘区是范围中间三分之一（历史 5/10 分制保留原区间），是一种工作排序而非录用概率。带 `Official Review of Submission… by Reviewer …` 标头的网页复制文本可自动分段；请单独复制评审，勿混入决定和作者回复。

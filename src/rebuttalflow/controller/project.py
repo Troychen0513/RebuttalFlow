@@ -1,11 +1,12 @@
 import errno
+import hashlib
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import uuid4
 
-from rebuttalflow.models.review import ReviewSnapshot
+from rebuttalflow.models.review import FollowUp, ReviewSnapshot
 from rebuttalflow.models.workspace import WorkspaceConfig
 from rebuttalflow.state.atomic_io import sync_directory
 from rebuttalflow.state.errors import StateError
@@ -38,6 +39,31 @@ class Project:
 
     def source(self, name: str) -> Path:
         return input_path(self.workspace.project_dir, name)
+
+    def add_followup(
+        self, reviewer: str, text: str, note_id: str | None = None
+    ) -> FollowUp:
+        digest = hashlib.sha256(text.encode()).hexdigest()
+        key = note_id or hashlib.sha256(f"{reviewer}:{digest}".encode()).hexdigest()
+        note = FollowUp(
+            note_id=key,
+            reviewer_id=reviewer,
+            raw_text=text,
+            note_hash=digest,
+            added_at=datetime.now(UTC),
+        )
+
+        def add(s: Projection) -> Changes:
+            if key in s.followups:
+                old = s.followups[key]
+                if (old.reviewer_id, old.note_hash) != (reviewer, digest):
+                    raise ValueError(
+                        "Follow-up ID already belongs to different content"
+                    )
+                return Changes()
+            return Changes(followups={key: note})
+
+        return self.transact("add_followup", add).followups[key]
 
     def init(
         self,

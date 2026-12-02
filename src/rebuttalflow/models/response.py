@@ -19,6 +19,7 @@ class ResponseDraft(Record):
     char_limit: int | None = None
     locked_spans: list[LockedSpan] = Field(default_factory=list)
     bound_metric_ids: list[Key] = Field(default_factory=list)
+    reviewed_followups: list[Key] = Field(default_factory=list)
     stale_reasons: list[str] = Field(default_factory=list)
     version: int
     updated_at: datetime

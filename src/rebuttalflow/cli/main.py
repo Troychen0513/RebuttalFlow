@@ -1,9 +1,12 @@
 import json
+import os
+import sys
 from datetime import date
 from pathlib import Path
 from typing import Annotated, Any
 
 import typer
+import yaml
 from pydantic_core import to_jsonable_python
 from typer._click.core import Context
 from typer.core import TyperGroup
@@ -14,11 +17,12 @@ from rebuttalflow.cli.onboarding import setup as install
 from rebuttalflow.controller.project import Project, StateError
 from rebuttalflow.mcp.server import serve
 from rebuttalflow.models.metric import Direction
-from rebuttalflow.models.workspace import PRESETS, Venue, WorkspaceConfig
+from rebuttalflow.models.workspace import PRESETS, ReviewScales, Venue, WorkspaceConfig
 from rebuttalflow.orchestrator.blind import Agent, run_blind
 from rebuttalflow.orchestrator.native import WorkspaceTools
 from rebuttalflow.outer_loop.drafting.export import Format, export_replies
 from rebuttalflow.outer_loop.drafting.share_html import share as share_pack
+from rebuttalflow.outer_loop.ingestion.openreview import fetch_reviews
 from rebuttalflow.outer_loop.ingestion.text import import_reviews
 from rebuttalflow.outer_loop.recon.store import recon as collect_refs
 
@@ -49,13 +53,70 @@ def main(ctx: typer.Context, project_dir: Path = Path(".")) -> None:
 @app.command()
 def init(
     ctx: typer.Context,
-    reviews: Annotated[Path | None, typer.Argument()] = None,
+    reviews: Annotated[
+        str | None,
+        typer.Argument(
+            help="Local file, OpenReview forum URL, or - for pasted reviews on stdin."
+        ),
+    ] = None,
     pdf: str | None = None,
     venue: Venue = "custom",
-    rating_scale: int = 10,
+    rating_scale: Annotated[
+        int | None,
+        typer.Option(min=2, help="Maximum for a 1-based rating scale (default 10)."),
+    ] = None,
+    confidence_scale: Annotated[
+        int | None,
+        typer.Option(min=2, help="Maximum for a 1-based confidence scale (default 5)."),
+    ] = None,
+    score_config: Annotated[
+        Path | None,
+        typer.Option(
+            help="YAML rating_scale and confidence_scale definitions, instead of numeric flags."
+        ),
+    ] = None,
+    author_access: Annotated[
+        bool,
+        typer.Option(help="Use OPENREVIEW_TOKEN for this read-only forum request."),
+    ] = False,
 ) -> None:
     """Create a workspace from frozen local inputs."""
     p: Project = ctx.obj
+    if p.workspace.root.exists():
+        p.init()  # Return the normal refusal before reading external inputs.
+    is_url = bool(reviews and "://" in reviews)
+    if author_access and (not is_url or not os.environ.get("OPENREVIEW_TOKEN")):
+        raise ValueError("--author-access requires a forum URL and OPENREVIEW_TOKEN")
+    if score_config is not None:
+        if rating_scale is not None or confidence_scale is not None:
+            raise ValueError("Use --score-config or numeric scale options, not both")
+        try:
+            scales = ReviewScales.model_validate(
+                yaml.safe_load((p.workspace.project_dir / score_config).read_text())
+            )
+        except yaml.YAMLError as exc:
+            raise ValueError("Invalid score-config YAML") from exc
+    else:
+        scales = ReviewScales(
+            rating_scale=rating_scale or 10, confidence_scale=confidence_scale or 5
+        )
+    imported = None
+    if reviews:
+        imported = import_reviews(
+            Path("openreview.json")
+            if is_url
+            else Path("paste.txt")
+            if reviews == "-"
+            else p.workspace.project_dir / reviews,
+            scales.rating_scale if score_config or rating_scale else None,
+            scales.confidence_scale,
+            payload=fetch_reviews(
+                reviews, os.environ.get("OPENREVIEW_TOKEN") if author_access else None
+            )
+            if is_url
+            else None,
+            pasted=sys.stdin.read() if reviews == "-" else None,
+        )
     cfg = WorkspaceConfig.model_validate(
         {
             "project_name": p.workspace.project_dir.name,
@@ -63,16 +124,32 @@ def init(
             "char_limit": PRESETS[venue],
             "common_char_limit": PRESETS[venue],
             "frozen_pdf_path": pdf,
-            "rating_scale": rating_scale,
+            **(
+                imported.scales if imported and imported.scales else scales
+            ).model_dump(),
         }
     )
-    p.init(
-        cfg,
-        import_reviews(p.workspace.project_dir / reviews, rating_scale)
-        if reviews
-        else None,
-    )
+    p.init(cfg, imported)
     typer.echo(str(p.workspace.root))
+
+
+review = typer.Typer(no_args_is_help=True)
+app.add_typer(review, name="review", help="Append immutable reviewer follow-ups.")
+
+
+@review.command("add-followup")
+def add_followup(
+    ctx: typer.Context, reviewer: str, file: str, note_id: str | None = None
+) -> None:
+    """Append verbatim text from a local file or stdin (-)."""
+    p: Project = ctx.obj
+    text = (
+        sys.stdin.read()
+        if file == "-"
+        else (p.workspace.project_dir / file).read_bytes().decode("utf-8-sig")
+    )
+    note = p.add_followup(reviewer, text, note_id)
+    typer.echo(f"{reviewer}: {note.note_id}")
 
 
 @state.command()

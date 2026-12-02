@@ -29,6 +29,9 @@ def recon(
         for r in state.review.reviewers if state.review else ():
             for t in candidates(r.raw_text):
                 targets.setdefault(t, set()).add(r.reviewer_id)
+        for note in state.followups.values():
+            for t in candidates(note.raw_text):
+                targets.setdefault(t, set()).add(note.reviewer_id)
         for ref in state.refs.values():
             targets.setdefault(ref.query_title, set()).update(ref.mentioned_by)
     cached = {r.query_title.casefold(): r for r in state.refs.values()}

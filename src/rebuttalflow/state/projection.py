@@ -8,13 +8,18 @@ from rebuttalflow.models.issue import Issue
 from rebuttalflow.models.metric import MetricCard
 from rebuttalflow.models.recon import ReferenceRecon
 from rebuttalflow.models.response import ResponseDraft
-from rebuttalflow.models.review import ReviewSnapshot
+from rebuttalflow.models.review import FollowUp, ReviewSnapshot
 from rebuttalflow.models.workspace import Key, Record
-from rebuttalflow.state.machines import validate_issue, validate_review
+from rebuttalflow.state.machines import (
+    validate_followup,
+    validate_issue,
+    validate_review,
+)
 
 
 class Changes(Record):
     review: ReviewSnapshot | None = None
+    followups: dict[Key, FollowUp] = Field(default_factory=dict)
     issues: dict[Key, Issue] = Field(default_factory=dict)
     refs: dict[Key, ReferenceRecon] = Field(default_factory=dict)
     metrics: dict[Key, MetricCard] = Field(default_factory=dict)
@@ -47,7 +52,14 @@ class Projection(Changes):
             validate_review(d.review)
             self.review = d.review
         for key, item in d.issues.items():
-            validate_issue(item, self.issues.get(key), self.review)
+            validate_issue(
+                item, self.issues.get(key), self.review, self.followups.values()
+            )
+        for key, note in d.followups.items():
+            if key in self.followups or key != note.note_id:
+                raise ValueError("Conflicting or duplicate follow-up ID")
+            validate_followup(note, self.review)
+        self.followups.update(d.followups)
         for records, attr in (
             (d.issues, "id"),
             (d.metrics, "metric_id"),

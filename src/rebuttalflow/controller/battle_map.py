@@ -4,6 +4,7 @@ from typing import Any
 from rebuttalflow.controller.project import Changes, Project, Projection
 from rebuttalflow.models.issue import Issue, IssueInput
 from rebuttalflow.models.review import ReviewerProfile
+from rebuttalflow.models.workspace import ReviewScales, scale_spec
 
 EFFORT = {
     "pdf_refute": 0.5,
@@ -15,17 +16,28 @@ EFFORT = {
 SEVERITY = {"must_win": 2.0, "high": 1.5, "normal": 1.0, "low": 0.6}
 
 
-def leverage(r: ReviewerProfile, scale: int = 10) -> float:
+def leverage(r: ReviewerProfile, scales: ReviewScales) -> float:
     if r.flip_leverage == "high":
         return 1.5
     if r.flip_leverage == "low":
         return 0.6
-    if r.rating is not None and r.rating <= scale * 0.4 and (r.confidence or 0) >= 4:
-        return 1.2
+    if r.rating is not None and r.confidence is not None:
+        scale = scales.rating_scale
+        negative = (
+            r.rating <= scale * 0.4
+            if isinstance(scale, int) and scale in (5, 10)
+            else scale_spec(scale).position(r.rating) <= 1 / 3
+        )
+        if (
+            negative
+            and scale_spec(scales.confidence_scale).position(r.confidence) >= 0.75
+        ):
+            return 1.2
     return 1.0
 
 
-def groups(s: Projection, scale: int = 10) -> list[dict[str, Any]]:
+def groups(s: Projection, config: ReviewScales) -> list[dict[str, Any]]:
+    scales = s.review.scales if s.review and s.review.scales else config
     profiles = {r.reviewer_id: r for r in s.review.reviewers} if s.review else {}
     buckets: dict[tuple[str, str, bool], list[Issue]] = defaultdict(list)
     for i in s.issues.values():
@@ -37,7 +49,7 @@ def groups(s: Projection, scale: int = 10) -> list[dict[str, Any]]:
         reviewers = sorted({i.reviewer_id for i in items})
         score = (
             sum(
-                leverage(profiles[r], scale)
+                leverage(profiles[r], scales)
                 * max(SEVERITY[i.priority] for i in items if i.reviewer_id == r)
                 for r in reviewers
             )
@@ -63,11 +75,11 @@ def groups(s: Projection, scale: int = 10) -> list[dict[str, Any]]:
     return sorted(rows, key=lambda r: (-r["roi_score"], r["group"], r["action_type"]))
 
 
-def battle_map(s: Projection, scale: int = 10) -> dict[str, list[dict[str, Any]]]:
+def battle_map(s: Projection, config: ReviewScales) -> dict[str, list[dict[str, Any]]]:
     result: dict[str, list[dict[str, Any]]] = {
         k: [] for k in ("pdf_refute", "experiments", "citation_clarify", "boundaries")
     }
-    for row in groups(s, scale):
+    for row in groups(s, config):
         action = row["action_type"]
         bucket = (
             "boundaries"
@@ -105,9 +117,7 @@ def upsert(project: Project, issues: list[IssueInput]) -> dict[str, float]:
             ):
                 raise ValueError("Unknown metric or reference")
             merged[issue.id] = issue
-        ranked = groups(
-            s.model_copy(update={"issues": merged}), project.config().rating_scale
-        )
+        ranked = groups(s.model_copy(update={"issues": merged}), project.config())
         scores = {key: r["roi_score"] for r in ranked for key in r["issues"]}
         changed = {
             k: v.model_copy(update={"roi_score": scores[k]}) for k, v in merged.items()

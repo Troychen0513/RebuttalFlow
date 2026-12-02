@@ -123,6 +123,7 @@ def test_installed_stdio_pipe_and_command_surface(tmp_path):
     assert visible == {
         "init",
         "setup",
+        "review",
         "brief",
         "map",
         "metric",

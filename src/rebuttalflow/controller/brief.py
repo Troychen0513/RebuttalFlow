@@ -3,6 +3,7 @@ from typing import Literal
 
 from rebuttalflow.controller.battle_map import leverage
 from rebuttalflow.controller.project import Project
+from rebuttalflow.models.workspace import scale_spec
 from rebuttalflow.state.staleness import stale as stale_drafts
 
 # UTF-8 payload budgets, not tokenizer counts. Keep room for all six headings.
@@ -25,10 +26,15 @@ def brief(
     p: Project, reviewer: str | None, fmt: Literal["markdown", "json"]
 ) -> str | dict[str, str]:
     s, c = p.read(), p.config()
+    scales = s.review.scales if s.review and s.review.scales else c
+    rating, confidence = (
+        scale_spec(scales.rating_scale),
+        scale_spec(scales.confidence_scale),
+    )
     reviewers = (
         sorted(
             s.review.reviewers,
-            key=lambda r: (-leverage(r, c.rating_scale), r.reviewer_id),
+            key=lambda r: (-leverage(r, scales), r.reviewer_id),
         )
         if s.review
         else []
@@ -61,7 +67,18 @@ def brief(
         )
         reviewer_rows.append(
             (
-                f"{r.reviewer_id} {r.rating}/{r.confidence} {r.flip_leverage} {n}/{c.char_limit} ({c.char_limit - n:+} left)",
+                f"{r.reviewer_id} rating {rating.display(r.rating, r.raw_rating)} "
+                f"confidence {confidence.display(r.confidence, r.raw_confidence)} "
+                f"{r.flip_leverage} {n}/{c.char_limit} ({c.char_limit - n:+} left)"
+                + (
+                    f" {nf} follow-up(s)"
+                    if (
+                        nf := sum(
+                            f.reviewer_id == r.reviewer_id for f in s.followups.values()
+                        )
+                    )
+                    else ""
+                ),
                 stance,
             )
         )

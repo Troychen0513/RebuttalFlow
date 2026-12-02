@@ -56,5 +56,5 @@ def test_pack_only_appends_tables_not_embedded(project, tmp_path):
     path = tmp_path / "review.html"
     share(project, path)
     html = path.read_text()
-    assert html.count("<table>") == 2
+    assert html.count("<table>") == 1 and html.count('<table class="live-table"') == 1
     assert html.count("<td>M1</td>") == html.count("<td>M2</td>") == 1

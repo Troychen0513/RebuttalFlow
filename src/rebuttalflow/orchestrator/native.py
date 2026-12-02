@@ -33,12 +33,22 @@ class WorkspaceTools:
         return brief(self.project, reviewer, format)
 
     def get_context(
-        self, kind: Literal["reviewer", "issue", "metric", "ref", "draft"], id: str
+        self,
+        kind: Literal["reviewer", "discussion", "issue", "metric", "ref", "draft"],
+        id: str,
     ) -> Any:
         """Read one reviewer, issue, metric, reference or draft."""
         s = self.project.read()
         records: dict[str, dict[str, Any]] = {
             "reviewer": {r.reviewer_id: r for r in s.review.reviewers}
+            if s.review
+            else {},
+            "discussion": {
+                r.reviewer_id: [
+                    f for f in s.followups.values() if f.reviewer_id == r.reviewer_id
+                ]
+                for r in s.review.reviewers
+            }
             if s.review
             else {},
             "issue": s.issues,
@@ -58,7 +68,7 @@ class WorkspaceTools:
 
     def get_battle_map(self) -> dict[str, list[dict[str, Any]]]:
         """Group concerns into four ROI-ranked views."""
-        return battle_map(self.project.read(), self.project.config().rating_scale)
+        return battle_map(self.project.read(), self.project.config())
 
     def recon_references(
         self,

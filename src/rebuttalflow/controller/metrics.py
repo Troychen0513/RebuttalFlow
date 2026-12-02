@@ -259,6 +259,9 @@ def save(
             template_text=template,
             rendered_text=text,
             bound_metric_ids=ids,
+            reviewed_followups=[
+                n.note_id for n in s.followups.values() if n.reviewer_id == target
+            ],
             char_count=n,
             char_limit=cfg.common_char_limit if target == "common" else cfg.char_limit,
             locked_spans=spans
