@@ -22,6 +22,23 @@ def clip(s: str, size: int) -> str:
     return s if len(raw) <= size else raw[: size - 3].decode(errors="ignore") + "..."
 
 
+def _countdown(deadline: datetime) -> str:
+    remaining = (
+        deadline.replace(tzinfo=deadline.tzinfo or UTC) - datetime.now(UTC)
+    ).total_seconds()
+    if not remaining:
+        return "due now"
+    hours, minutes = divmod(int(abs(remaining)) // 60, 60)
+    days, hours = divmod(hours, 24)
+    if days:
+        duration = f"{days}d {hours}h"
+    elif hours:
+        duration = f"{hours}h {minutes}m"
+    else:
+        duration = f"{minutes}m" if minutes else "<1m"
+    return f"{duration} {'left' if remaining > 0 else 'overdue'}"
+
+
 def brief(
     p: Project, reviewer: str | None, fmt: Literal["markdown", "json"]
 ) -> str | dict[str, str]:
@@ -127,13 +144,9 @@ def brief(
         and f.severity == "dealbreaker"
         and (targets is None or f.target in targets)
     ]
-    left = (
-        (c.deadline.replace(tzinfo=c.deadline.tzinfo or UTC) - datetime.now(UTC)).days
-        if c.deadline
-        else None
-    )
+    due = f"{c.deadline} ({_countdown(c.deadline)})" if c.deadline else "-"
     summaries = {
-        "Project": f"{c.venue} PDF:{c.frozen_pdf_path or '-'} due:{c.deadline or '-'} ({left if left is not None else '-'}d) ready:{sum(i.status == 'ready' for i in issues)}/{len(issues)}",
+        "Project": f"{c.venue} due:{due} ready:{sum(i.status == 'ready' for i in issues)}/{len(issues)} PDF:{c.frozen_pdf_path or '-'}",
         "Reviewers": "; ".join(overview) or "-",
         "Open": "; ".join(
             f"{i.id} {i.roi_score:g} {i.action_type} {i.overlap_group or '-'}"

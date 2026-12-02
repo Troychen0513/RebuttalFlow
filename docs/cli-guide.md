@@ -8,6 +8,7 @@
 | --- | --- |
 | `init INPUT --pdf paper.pdf --venue neurips` | INPUT 可为 OpenReview forum URL、作者侧 API v2 JSON、Markdown、粘贴文本文件或 stdin (`-`)。URL 只向官方 API 发 GET，不下载 PDF；遇到 403 改用本地导出。仅显式 `--author-access` 才使用环境变量 OPENREVIEW_TOKEN，不读取浏览器凭据。 |
 | `review add-followup R1 note.txt --note-id NOTE_ID` | 逐字追加追问，不改首轮快照；相同 ID 和原文重复导入无副作用，冲突拒绝。MCP 用 `get_context("discussion","R1")` 取追问；新追问之后需要重新审阅并保存该封信。 |
+| `init [reviews.md] --pdf paper.pdf --venue iclr` | 导入原文并登记只读 PDF。可用 `--char-limit` 和 `--common-char-limit` 分别设置回复预算，用 `--deadline 2026-12-12T23:59:00-08:00` 记录带时区的截止时间。五分制可加 `--rating-scale 5`。 |
 | `setup codex\|claude\|cursor [--write]` | 预览或安装项目级 MCP 和 Thin Skill；不覆盖已有不同配置。 |
 | `brief [--json] [--reviewer R1]` | 六块跨会话简报。 |
 | `map [--json]` | 按杠杆、问题严重度、共享审稿人数与成本排序。 |
