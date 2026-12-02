@@ -1,19 +1,23 @@
 import json
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 
 from rebuttalflow.state.atomic_io import atomic_write
 from rebuttalflow.state.event_log import corrupt, read_events
-from rebuttalflow.state.projection import Projection
+from rebuttalflow.state.projection import Projection, StateEvent
 from rebuttalflow.state.workspace import Workspace
 
 
-def replay(ws: Workspace) -> Projection:
+def replay(
+    ws: Workspace, *, on_event: Callable[[StateEvent], None] | None = None
+) -> Projection:
     state = Projection()
     for n, event in enumerate(read_events(ws.log), 1):
         try:
             state.apply(event)
         except ValueError as exc:
             raise corrupt(ws.log, n, str(exc)) from exc
+        if on_event is not None:
+            on_event(event)
     if not state.event_count:
         raise corrupt(ws.log, 1, "Missing init event")
     return state
@@ -22,7 +26,17 @@ def replay(ws: Workspace) -> Projection:
 def artifacts(state: Projection) -> Iterator[tuple[str, str]]:
     yield "state/snapshot.json", state.model_dump_json(indent=2) + "\n"
     if state.review:
-        yield "reviews/raw_snapshot.json", state.review.model_dump_json(indent=2) + "\n"
+        yield "reviews/raw_snapshot.json", state.review.snapshot_json()
+    if state.followups:
+        yield (
+            "reviews/followups.json",
+            json.dumps(
+                [n.model_dump(mode="json") for n in state.followups.values()],
+                ensure_ascii=False,
+                indent=2,
+            )
+            + "\n",
+        )
     for key, ref in state.refs.items():
         title = ref.canonical_title or ref.query_title
         quotes = [

@@ -1,6 +1,11 @@
 from typing import Any, Literal
 
-from rebuttalflow.controller.battle_map import battle_map, upsert
+from rebuttalflow.controller.battle_map import (
+    CoverageRow,
+    battle_map,
+    coverage_rows,
+    upsert,
+)
 from rebuttalflow.controller.brief import brief
 from rebuttalflow.controller.feedback import manage
 from rebuttalflow.controller.metrics import refresh, save
@@ -33,12 +38,22 @@ class WorkspaceTools:
         return brief(self.project, reviewer, format)
 
     def get_context(
-        self, kind: Literal["reviewer", "issue", "metric", "ref", "draft"], id: str
+        self,
+        kind: Literal["reviewer", "discussion", "issue", "metric", "ref", "draft"],
+        id: str,
     ) -> Any:
         """Read one reviewer, issue, metric, reference or draft."""
         s = self.project.read()
         records: dict[str, dict[str, Any]] = {
             "reviewer": {r.reviewer_id: r for r in s.review.reviewers}
+            if s.review
+            else {},
+            "discussion": {
+                r.reviewer_id: [
+                    f for f in s.followups.values() if f.reviewer_id == r.reviewer_id
+                ]
+                for r in s.review.reviewers
+            }
             if s.review
             else {},
             "issue": s.issues,
@@ -58,7 +73,11 @@ class WorkspaceTools:
 
     def get_battle_map(self) -> dict[str, list[dict[str, Any]]]:
         """Group concerns into four ROI-ranked views."""
-        return battle_map(self.project.read(), self.project.config().rating_scale)
+        return battle_map(self.project.read(), self.project.config())
+
+    def get_response_coverage(self) -> list[CoverageRow]:
+        """List reviewer concerns and the nonempty replies linked to them."""
+        return coverage_rows(self.project.read())
 
     def recon_references(
         self,
@@ -115,10 +134,16 @@ class WorkspaceTools:
         return {"draft": draft, "lint": check(self.project, target)}
 
     def check_preflight(
-        self, target: str | None = None, candidate_text: str | None = None
+        self,
+        target: str | None = None,
+        candidate_text: str | None = None,
+        *,
+        no_external_links: bool = False,
     ) -> Any:
         """Check coverage and text safety, or verify a squeeze candidate."""
-        return check(self.project, target, candidate_text)
+        return check(
+            self.project, target, candidate_text, no_external_links=no_external_links
+        )
 
     def manage_feedback(
         self, action: str = "list", data: dict[str, Any] | None = None

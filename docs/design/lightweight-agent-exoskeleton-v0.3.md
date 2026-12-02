@@ -177,6 +177,8 @@ Rebuttal 的真实输入只有四样东西：
   3. **📚 文献区分与澄清（Citation & Clarification）**：关联 `ReferenceRecon` 卡片。
   4. **⚠️ 边界与陷阱（Defer / Limitation）**：低 ROI 或过度扩张的请求，建议礼貌划定边界。
 - **CLI：** `rebuttal map [--json]`
+
+  `map --json` 的 `score_inputs` 列出当前分数使用的工作量权重、每位评审的杠杆和最高问题优先级。同一评审对同一组的多条意见共享该权重。
 - **MCP 工具：**
   - `upsert_issues(issues: list[IssueInput])`（支持 Agent 一次性批量写入/更新拆解后的 Issue、重叠组 `overlap_group`、`pdf_anchor` 和 `action_type`，**无需 Gate 1 强制阻断**，人随时可在 CLI/UI 微调）
   - `get_battle_map()`

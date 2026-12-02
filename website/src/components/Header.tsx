@@ -14,14 +14,12 @@ export function Brand() {
 export function Header({
   lang,
   change,
-  local,
   casePage,
   studio,
   hash,
 }: {
   lang: Language;
   change: (lang: Language) => void;
-  local: boolean;
   casePage: boolean;
   studio: boolean;
   hash: string;
@@ -64,7 +62,7 @@ export function Header({
           {studio && (
             <span className="connection">
               <i />
-              {local ? t("Local Live", "本地实跑") : t("Sandbox", "沙盒")}
+              {t("Sandbox", "沙盒")}
             </span>
           )}
           <div className="lang" role="group" aria-label={t("Language", "语言")}>

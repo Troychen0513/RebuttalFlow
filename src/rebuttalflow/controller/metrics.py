@@ -20,6 +20,18 @@ from rebuttalflow.state.impact import affected
 Renderer = Callable[[str, dict[str, MetricCard]], tuple[str, list[str], int]]
 
 
+def binding_impact(state: Projection, metric_id: str) -> dict[str, str | list[str]]:
+    card = state.metrics.get(metric_id)
+    if card is None:
+        raise ValueError(f"Unknown metric: {metric_id}")
+    return {
+        "metric_id": metric_id,
+        "source_path": card.source_path,
+        "linked_issue_ids": sorted(card.linked_issue_ids),
+        "bound_drafts": affected(state.drafts, metric_id),
+    }
+
+
 def number(s: str) -> Value:
     try:
         n = float(s)
@@ -292,6 +304,9 @@ def save(
             template_text=template,
             rendered_text=text,
             bound_metric_ids=ids,
+            reviewed_followups=[
+                n.note_id for n in s.followups.values() if n.reviewer_id == target
+            ],
             char_count=n,
             char_limit=cfg.common_char_limit if target == "common" else cfg.char_limit,
             locked_spans=spans

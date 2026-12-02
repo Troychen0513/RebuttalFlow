@@ -15,6 +15,7 @@ from pydantic_core import to_jsonable_python
 
 from rebuttalflow.controller.metrics import save
 from rebuttalflow.controller.project import Project, StateError
+from rebuttalflow.models.workspace import scale_spec
 from rebuttalflow.orchestrator.blind import suggest
 from rebuttalflow.orchestrator.native import WorkspaceTools
 from rebuttalflow.outer_loop.drafting.render import render
@@ -28,7 +29,7 @@ ASSETS = {
     "mark.svg": ("mark.svg", "image/svg+xml"),
     "icons.svg": ("icons.svg", "image/svg+xml"),
 }
-CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'"
+CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-src 'self'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'"
 
 
 class Selection(BaseModel, extra="forbid"):
@@ -102,6 +103,9 @@ class Handler(BaseHTTPRequestHandler):
                 p = self.host.project
                 state = p.read()
                 cfg = p.config()
+                scales = (
+                    state.review.scales if state.review and state.review.scales else cfg
+                )
                 self.reply(
                     200,
                     {
@@ -114,6 +118,19 @@ class Handler(BaseHTTPRequestHandler):
                             "common": cfg.common_char_limit,
                         },
                         "state": state,
+                        "scores": {
+                            r.reviewer_id: [
+                                scale_spec(scales.rating_scale).display(
+                                    r.rating, r.raw_rating
+                                ),
+                                scale_spec(scales.confidence_scale).display(
+                                    r.confidence, r.raw_confidence
+                                ),
+                            ]
+                            for r in state.review.reviewers
+                        }
+                        if state.review
+                        else {},
                         "html": {
                             k: metric_preview(d, state.metrics)
                             for k, d in state.drafts.items()
@@ -140,7 +157,8 @@ class Handler(BaseHTTPRequestHandler):
                         "Content-Type": "application/pdf",
                         "Cache-Control": "no-store",
                         "X-Content-Type-Options": "nosniff",
-                        "Content-Security-Policy": CSP,
+                        "Content-Security-Policy": "default-src 'none'; frame-ancestors 'self'; base-uri 'none'",
+                        "X-Frame-Options": "SAMEORIGIN",
                     }.items():
                         self.send_header(k, v)
                     self.end_headers()
@@ -168,6 +186,11 @@ class Handler(BaseHTTPRequestHandler):
                     self.reply(
                         409, {"error": "Agent unavailable or returned invalid output"}
                     )
+        elif self.path in {"/katex.min.js", "/math.js"}:
+            asset = files("rebuttalflow.outer_loop.drafting").joinpath(
+                "assets", self.path[1:]
+            )
+            self.reply(200, asset.read_bytes(), "text/javascript")
         elif self.path.startswith("/") and self.path[1:] in ASSETS:
             name, kind = ASSETS[self.path[1:]]
             self.reply(

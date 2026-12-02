@@ -24,7 +24,6 @@ import {
 import { issues } from "../../data/trace";
 import { Graph } from "./Graph";
 import { Inspector } from "./Inspector";
-import { LocalInspector, localOrigin, useLocal } from "./Live";
 import { Command } from "../Controls";
 import { FigureIcon } from "../FigureIcon";
 
@@ -94,10 +93,8 @@ function Console({ logs }: { logs: Log[] }) {
     </section>
   );
 }
-type Props = { local: boolean; visible: boolean; setLocal: (v: boolean) => void };
-export function WorkflowStudio({ local, setLocal, visible }: Props) {
+export function WorkflowStudio() {
   const t = useText(),
-    [health, setHealth] = useState(false),
     [hint, setHint] = useState(false),
     [forum, setForum] = useState(""),
     [fault, setFault] = useState<Fault>("none");
@@ -105,31 +102,13 @@ export function WorkflowStudio({ local, setLocal, visible }: Props) {
     [selected, pick] = useState(1),
     [checked, setChecked] = useState<string[]>([]),
     [error, setError] = useState("");
-  const email = useRef<HTMLInputElement>(null),
-    pw = useRef<HTMLInputElement>(null),
-    epoch = useRef(0),
-    live = useLocal();
+  const epoch = useRef(0);
   const phase = state.phase,
-    active = local ? (live.view?.node ?? -1) : phase === "idle" ? -1 : phaseNode[phase],
-    moving = local ? live.busy : automatic(phase);
+    active = phase === "idle" ? -1 : phaseNode[phase],
+    moving = automatic(phase);
   function send(type: Parameters<typeof advance>[1]["type"], hash?: string) {
     dispatch({ type, time: new Date().toISOString(), fault, hash });
   }
-  useEffect(() => {
-    // Only the bridge-served Studio can handle real credentials. Hosted sandboxes never probe loopback.
-    if (location.origin === localOrigin)
-      fetch("/api/health", { cache: "no-store" })
-        .then((r) => r.json())
-        .then((h) => {
-          const ready = h.ok && h.mode === "local_bridge";
-          setHealth(ready);
-          if (ready && location.hash === "#local") {
-            pick(0);
-            setLocal(true);
-          }
-        })
-        .catch(() => setHealth(false));
-  }, []);
   useEffect(() => {
     if (active >= 0) pick(active);
   }, [active, phase]);
@@ -141,13 +120,13 @@ export function WorkflowStudio({ local, setLocal, visible }: Props) {
       document.querySelector(".inspector")?.scrollIntoView({ block: "start" });
   }, [phase]);
   useEffect(() => {
-    if (!automatic(phase) || local) return;
+    if (!automatic(phase)) return;
     const timer = setTimeout(
       () => dispatch({ type: "tick", time: new Date().toISOString(), fault }),
       phase === "evidence" ? 150 : phase === "revise" ? 1050 : 680,
     );
     return () => clearTimeout(timer);
-  }, [phase, state.replayed, fault, local]);
+  }, [phase, state.replayed, fault]);
   function reset() {
     epoch.current++;
     send("reset");
@@ -155,22 +134,7 @@ export function WorkflowStudio({ local, setLocal, visible }: Props) {
     setChecked([]);
     setFault("none");
     setError("");
-    live.reset();
     setForum("");
-    if (email.current) email.current.value = "";
-    if (pw.current) pw.current.value = "";
-  }
-  function mode(on: boolean) {
-    if (on && !health) {
-      setHint(!hint);
-      return;
-    }
-    if (local !== on) {
-      reset();
-      pick(on ? 0 : 1);
-      setLocal(on);
-    }
-    setHint(false);
   }
   function demo() {
     setForum(demoForum);
@@ -185,9 +149,9 @@ export function WorkflowStudio({ local, setLocal, visible }: Props) {
       setError(t("SHA-256 needs HTTPS or localhost.", "SHA-256 需要 HTTPS 或 localhost。"));
     }
   }
-  const locked = local ? live.busy || !!live.view : phase !== "idle";
-  const status = local ? (live.error ? "blocked" : (live.view?.next ?? "idle")) : phase;
-  const gate = ["gate1", "gate2"].includes(phase) && !local,
+  const locked = phase !== "idle";
+  const status = phase;
+  const gate = ["gate1", "gate2"].includes(phase),
     blocked = ["tampered", "blocked"].includes(status);
   return (
     <section id="playground" className="workspace">
@@ -199,19 +163,17 @@ export function WorkflowStudio({ local, setLocal, visible }: Props) {
           <h2>{t("Rebuttal pipeline", "论文回复流水线")}</h2>
         </div>
         <div className="seg modes">
-          <button aria-pressed={!local} disabled={live.busy} onClick={() => mode(false)}>
+          <button aria-pressed={!hint}  onClick={() => setHint(false)}>
             <FlaskConical size={14} />
             {t("Sandbox Demo", "沙盒演练")}
           </button>
           <button
-            aria-pressed={local}
+            aria-pressed={hint}
             title="127.0.0.1:8765"
-            disabled={live.busy}
-            onClick={() => mode(true)}
+            onClick={() => setHint(!hint)}
           >
             <HardDrive size={14} />
             {t("Local Live", "本地实跑")}
-            {health && <i className="lamp passed" />}
           </button>
         </div>
       </div>
@@ -224,8 +186,8 @@ export function WorkflowStudio({ local, setLocal, visible }: Props) {
               "启动 Bridge 后，打开本机 Studio。",
             )}
           </span>
-          <Command command="python website/bridge/server.py" />
-          <a href={localOrigin + "/#local"}>{t("Open 127.0.0.1:8765", "打开 127.0.0.1:8765")}</a>
+          <Command command="rebuttal ui --port 8765" />
+          <a href="http://127.0.0.1:8765/">{t("Open 127.0.0.1:8765", "打开 127.0.0.1:8765")}</a>
         </div>
       )}
       <form
@@ -234,65 +196,26 @@ export function WorkflowStudio({ local, setLocal, visible }: Props) {
         onSubmit={(e) => {
           e.preventDefault();
           if (locked) return;
-          if (local) {
-            const username = email.current,
-              password = pw.current;
-            if (!username || !password) return;
-            const a = username.value,
-              b = password.value;
-            username.value = password.value = "";
-            void live.start(forum, a, b);
-          } else {
-            setForum(demoForum);
-            send("start");
-          }
+          setForum(demoForum);
+          send("start");
         }}
       >
-        <div className={local ? "fields" : "fields sandbox-fields"}>
+        <div className="fields sandbox-fields">
           <label className="forum">
             {t("OpenReview Forum URL", "OpenReview 论坛链接")}
             <span className="input-line">
               <input
                 type="url"
                 placeholder="https://openreview.net/forum?id=YOUR_FORUM_ID"
-                required={local}
                 value={forum}
                 onChange={(e) => setForum(e.target.value)}
                 disabled={locked}
               />
-              {!local && (
                 <button type="button" disabled={locked} onClick={demo}>
                   {t("Load Demo", "载入示例")}
                 </button>
-              )}
             </span>
           </label>
-          {local && visible && (
-            <>
-              <label>
-                {t("OpenReview email", "OpenReview 邮箱")}
-                <input
-                  ref={email}
-                  type="email"
-                  autoComplete="off"
-                  placeholder="name@example.org"
-                  required
-                  disabled={locked}
-                />
-              </label>
-              <label>
-                {t("Password", "密码")}
-                <input
-                  ref={pw}
-                  type="password"
-                  autoComplete="new-password"
-                  placeholder="••••••••"
-                  required
-                  disabled={locked}
-                />
-              </label>
-            </>
-          )}
         </div>
         <div className="launch-actions">
           <button className="primary" disabled={locked} type="submit">
@@ -304,7 +227,7 @@ export function WorkflowStudio({ local, setLocal, visible }: Props) {
             <span className="sr">{t("Fault Injection", "故障注入")}</span>
             <select
               value={fault}
-              disabled={local || blocked || phase === "done"}
+              disabled={blocked || phase === "done"}
               onChange={(e) => setFault(e.target.value as Fault)}
             >
               <option value="none">{t("Fault Injection: None", "故障注入：无")}</option>
@@ -320,7 +243,6 @@ export function WorkflowStudio({ local, setLocal, visible }: Props) {
           <button
             className="reset"
             type="button"
-            disabled={live.busy}
             onClick={reset}
             aria-label={t("Reset", "重置")}
             title={t("Reset", "重置")}
@@ -330,12 +252,7 @@ export function WorkflowStudio({ local, setLocal, visible }: Props) {
           </button>
           <small className="privacy">
             <LockKeyhole size={12} />
-            {local
-              ? t(
-                  "Login goes only to OpenReview via local memory; never to agents.",
-                  "仅通过本机内存向 OpenReview 登录；不传给 Agent。",
-                )
-              : t("Sandbox inputs never leave this browser.", "沙盒输入不会离开浏览器。")}
+            {t("Sandbox inputs never leave this browser.", "沙盒输入不会离开浏览器。")}
           </small>
         </div>
       </form>
@@ -345,22 +262,16 @@ export function WorkflowStudio({ local, setLocal, visible }: Props) {
           active={active}
           done={status === "done"}
           blocked={blocked}
-          paused={
-            gate || (local && !live.busy && ["confirm_issues", "approve_dry_run"].includes(status))
-          }
+          paused={gate}
           loop={phase === "revise" || phase === "author_v2"}
           moving={moving}
-          visited={local ? Object.keys(live.history).map(Number) : undefined}
           pick={(i) => {
             pick(i);
             if (matchMedia("(max-width:600px)").matches)
               document.querySelector(".inspector")?.scrollIntoView({ block: "start" });
           }}
         />
-        {local ? (
-          <LocalInspector live={live} selected={selected} />
-        ) : (
-          <Inspector
+        <Inspector
             key={state.logs.length === 0 ? "idle" : "run"}
             node={selected}
             state={state}
@@ -370,14 +281,11 @@ export function WorkflowStudio({ local, setLocal, visible }: Props) {
             sign={() => approval(phase === "gate2" && fault === "FI-09")}
             tamper={() => approval(true)}
           />
-        )}
       </div>
       <div className={"status-line " + (blocked ? "danger" : gate ? "warn" : "")} role="status">
         <span>
           <Activity size={14} />{" "}
-          {local
-            ? t("Local controller", "本机控制器")
-            : t("Offline Simulation Fixture", "离线模拟演练")}
+          {t("Offline Simulation Fixture", "离线模拟演练")}
           <ChevronRight size={12} />
           <code>{status}</code>
         </span>
@@ -385,14 +293,12 @@ export function WorkflowStudio({ local, setLocal, visible }: Props) {
           <button onClick={() => pick(active)}>{t("Review pending gate", "查看待确认审批")}</button>
         ) : (
           <small>
-            {local
-              ? t("Design-only · no live publish", "仅生成设计 · 不发布")
-              : t("simulated observations, not paper results", "仿真演练观测，非论文指标")}
+            {t("simulated observations, not paper results", "仿真演练观测，非论文指标")}
           </small>
         )}
       </div>
       {error && <p role="alert">{error}</p>}
-      <Console logs={local ? live.logs : state.logs} />
+      <Console logs={state.logs} />
     </section>
   );
 }

@@ -41,7 +41,9 @@ export async function verifyInspector(browser,shots){
     async function select(selector){
       await page.locator(selector).first().evaluate(node=>{const r=document.createRange();r.selectNodeContents(node);getSelection().removeAllRanges();getSelection().addRange(r);document.dispatchEvent(new Event("selectionchange"))});
     }
-    await select("#response p");await page.getByLabel("Revision request").fill("Shorten this comparison.");
+    await select("#response p");await page.keyboard.press("Control+l");
+    assert(await page.locator("#instruction").evaluate(n=>document.activeElement===n));
+    await page.getByLabel("Revision request").fill("Shorten this comparison.");
     await page.getByRole("button",{name:"Queue feedback"}).click();
     await page.getByText("Author: Shorten this comparison.").waitFor();
     assert.equal(JSON.parse(await readFile(join(root,".rebuttal/feedback/queue.json"))).length,1);
@@ -63,6 +65,12 @@ export async function verifyInspector(browser,shots){
     const file=join(root,"advisor-comments.json");await(await download).saveAs(file);
     cli("feedback","import",file);
     assert(JSON.parse(cli("feedback","list")).comments.some(c=>c.instruction==="Check the matched settings."&&c.target==="R1"));
+    assert.deepEqual(network,[]);assert.deepEqual(errors,[]);
+    const publicPack=new URL("../public/review-demo.html",import.meta.url);
+    await page.goto(publicPack.href);
+    await page.locator("math").first().waitFor({state:"attached"});
+    assert.equal(await page.locator(".math-error").count(),0);
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     assert.deepEqual(network,[]);assert.deepEqual(errors,[]);
     console.log("v0.3 inspector: desktop/mobile, live table, selection queue and offline HTML annotation round trip passed.");
   }finally{await ctx.close();proc.kill();await closed;await rm(root,{recursive:true,force:true})}

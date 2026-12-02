@@ -3,6 +3,7 @@ from typing import Literal
 
 from rebuttalflow.controller.battle_map import leverage
 from rebuttalflow.controller.project import Project
+from rebuttalflow.models.workspace import scale_spec
 from rebuttalflow.state.staleness import stale as stale_drafts
 
 # UTF-8 payload budgets, not tokenizer counts. Keep room for all six headings.
@@ -21,14 +22,36 @@ def clip(s: str, size: int) -> str:
     return s if len(raw) <= size else raw[: size - 3].decode(errors="ignore") + "..."
 
 
+def _countdown(deadline: datetime) -> str:
+    remaining = (
+        deadline.replace(tzinfo=deadline.tzinfo or UTC) - datetime.now(UTC)
+    ).total_seconds()
+    if not remaining:
+        return "due now"
+    hours, minutes = divmod(int(abs(remaining)) // 60, 60)
+    days, hours = divmod(hours, 24)
+    if days:
+        duration = f"{days}d {hours}h"
+    elif hours:
+        duration = f"{hours}h {minutes}m"
+    else:
+        duration = f"{minutes}m" if minutes else "<1m"
+    return f"{duration} {'left' if remaining > 0 else 'overdue'}"
+
+
 def brief(
     p: Project, reviewer: str | None, fmt: Literal["markdown", "json"]
 ) -> str | dict[str, str]:
     s, c = p.read(), p.config()
+    scales = s.review.scales if s.review and s.review.scales else c
+    rating, confidence = (
+        scale_spec(scales.rating_scale),
+        scale_spec(scales.confidence_scale),
+    )
     reviewers = (
         sorted(
             s.review.reviewers,
-            key=lambda r: (-leverage(r, c.rating_scale), r.reviewer_id),
+            key=lambda r: (-leverage(r, scales), r.reviewer_id),
         )
         if s.review
         else []
@@ -76,7 +99,18 @@ def brief(
         )
         reviewer_rows.append(
             (
-                f"{r.reviewer_id} {r.rating}/{r.confidence} {r.flip_leverage} {n}/{c.char_limit} ({c.char_limit - n:+} left)",
+                f"{r.reviewer_id} rating {rating.display(r.rating, r.raw_rating)} "
+                f"confidence {confidence.display(r.confidence, r.raw_confidence)} "
+                f"{r.flip_leverage} {n}/{c.char_limit} ({c.char_limit - n:+} left)"
+                + (
+                    f" {nf} follow-up(s)"
+                    if (
+                        nf := sum(
+                            f.reviewer_id == r.reviewer_id for f in s.followups.values()
+                        )
+                    )
+                    else ""
+                ),
                 stance,
             )
         )
@@ -110,13 +144,9 @@ def brief(
         and f.severity == "dealbreaker"
         and (targets is None or f.target in targets)
     ]
-    left = (
-        (c.deadline.replace(tzinfo=c.deadline.tzinfo or UTC) - datetime.now(UTC)).days
-        if c.deadline
-        else None
-    )
+    due = f"{c.deadline} ({_countdown(c.deadline)})" if c.deadline else "-"
     summaries = {
-        "Project": f"{c.venue} PDF:{c.frozen_pdf_path or '-'} due:{c.deadline or '-'} ({left if left is not None else '-'}d) ready:{sum(i.status == 'ready' for i in issues)}/{len(issues)}",
+        "Project": f"{c.venue} due:{due} ready:{sum(i.status == 'ready' for i in issues)}/{len(issues)} PDF:{c.frozen_pdf_path or '-'}",
         "Reviewers": "; ".join(overview) or "-",
         "Open": "; ".join(
             f"{i.id} {i.roi_score:g} {i.action_type} {i.overlap_group or '-'}"

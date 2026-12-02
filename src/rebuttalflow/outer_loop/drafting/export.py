@@ -1,13 +1,18 @@
+from __future__ import annotations
+
 import json
 import re
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from rebuttalflow.controller.project import Project
 from rebuttalflow.models.metric import MetricCard
 from rebuttalflow.outer_loop.drafting.render import TOKEN, render
 from rebuttalflow.outer_loop.linters import check
+
+if TYPE_CHECKING:
+    from rebuttalflow.controller.project import Projection
 
 Format = Literal["openreview", "one-page-tex"]
 
@@ -49,7 +54,12 @@ def _tex_draft(template: str, metrics: dict[str, MetricCard]) -> str:
 
 
 def export_replies(p: Project, out: Path, fmt: Format) -> dict[str, int]:
-    s = p.read()
+    return _export_snapshot(p, out, fmt, p.read())
+
+
+def _export_snapshot(
+    p: Project, out: Path, fmt: Format, s: Projection
+) -> dict[str, int]:
     report = check(p, state=s)
     if not report["passed"]:
         raise ValueError(
@@ -82,3 +92,31 @@ def export_replies(p: Project, out: Path, fmt: Format) -> dict[str, int]:
         )
         dest.rename(out)
     return counts
+
+
+def export_selected_replies(
+    p: Project, out: Path, fmt: Format, targets: list[str]
+) -> dict[str, int]:
+    s = p.read()
+    selected = set(targets)
+    if missing := selected - s.drafts.keys():
+        raise ValueError("Unknown draft target: " + ", ".join(sorted(missing)))
+    # Coverage for the exported reviewers must come from replies in this pack.
+    subset = s.model_copy(
+        update={
+            "drafts": {
+                key: draft for key, draft in s.drafts.items() if key in selected
+            },
+            "issues": {
+                key: issue
+                for key, issue in s.issues.items()
+                if issue.reviewer_id in selected
+            },
+            "followups": {
+                key: note
+                for key, note in s.followups.items()
+                if note.reviewer_id in selected
+            },
+        }
+    )
+    return _export_snapshot(p, out, fmt, subset)

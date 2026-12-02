@@ -123,6 +123,7 @@ def test_installed_stdio_pipe_and_command_surface(tmp_path):
     assert visible == {
         "init",
         "setup",
+        "review",
         "brief",
         "map",
         "metric",
@@ -241,3 +242,34 @@ def test_brief_budgets_and_chinese_stances(tmp_path):
         and "3/250 (+247 left)" in sections["Reviewers"]
     )
     assert len(tools.rebuttal_brief().encode()) <= 2600
+
+
+def test_metric_impact_lists_only_bound_drafts_without_reading_the_source(
+    native, tmp_path
+):
+    from typer.testing import CliRunner
+
+    from rebuttalflow.cli.main import app
+
+    native.upsert_issues(issues())
+    source = tmp_path / "result.json"
+    source.write_text('{"gain": 3}')
+    native.bind_metric("M1", source.name, ["R2-W1"])
+    native.save_draft("R1", "{{metric:M1.gain}} and {{table:M1}}")
+    native.save_draft("common", "{{table:M1}}")
+    native.save_draft("R2", "Gain was 3.", ["R2-W1"])
+    source.unlink()
+    history = native.project.workspace.log.read_bytes()
+    runner = CliRunner()
+    args = ["--project-dir", str(tmp_path), "metric", "impact"]
+    result = runner.invoke(app, [*args, "M1"])
+    assert result.exit_code == 0
+    assert json.loads(result.stdout) == {
+        "metric_id": "M1",
+        "source_path": source.name,
+        "linked_issue_ids": ["R2-W1"],
+        "bound_drafts": ["R1", "common"],
+    }
+    missing = runner.invoke(app, [*args, "M2"])
+    assert missing.exit_code == 2 and "Unknown metric: M2" in missing.stderr
+    assert native.project.workspace.log.read_bytes() == history

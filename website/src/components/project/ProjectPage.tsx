@@ -43,6 +43,10 @@ function Hero() {
           <Github />
           GitHub
         </a>
+        <a className="resource" href="./review-demo.html">
+          <BookOpen />
+          {t("Advisor review demo", "导师批注示例")}
+        </a>
         <a className="resource" href={source("docs/cli-guide.md")}>
           <BookOpen />
           {t("CLI Guide", "CLI 指南")}

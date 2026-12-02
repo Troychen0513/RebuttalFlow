@@ -24,7 +24,7 @@ else
   rc=$?
   [ "$rc" -eq 2 ] || exit "$rc"
 fi
-cp -R dist/index.html dist/mark.svg dist/third-party-licenses.txt dist/assets "$site/"
+cp -R dist/index.html dist/mark.svg dist/third-party-licenses.txt dist/review-demo.html dist/assets "$site/"
 touch "$site/.nojekyll"
 git -C "$site" add -A
 if git -C "$site" diff --cached --quiet; then

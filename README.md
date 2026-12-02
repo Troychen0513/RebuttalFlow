@@ -2,7 +2,11 @@
 
 [中文](README.zh-CN.md) · [CLI guide](docs/cli-guide.md) · [v0.3 design](docs/design/lightweight-agent-exoskeleton-v0.3.md)
 
-A local, file-first rebuttal workspace for authors and their coding agents. Import reviews and register the frozen submission PDF once. Each new agent session can restore reviewer concerns, linked experiments, character budgets and outstanding feedback without reading the entire chat history.
+Give Codex or Claude Code a memory for your rebuttal. Change a CSV, refresh every linked response, and catch over-budget text or anonymity slips before handoff. Advisors annotate one offline HTML file; their comments come back into the same workspace.
+
+![A public paper in the live review desk and offline annotation pack](docs/assets/review-walkthrough.gif)
+
+[Open the Noise2Same advisor pack](website/public/review-demo.html) · [Sources and scope](examples/public_evidence_audit/README.md). The responses are illustrative, not the original authors' rebuttal.
 
 ## Try the desk first
 
@@ -27,11 +31,11 @@ rebuttal brief
 
 The brief should list your reviewers. For Claude Code, replace `codex` with `claude`. Trust the paper directory and approve the local MCP tools when prompted.
 
+Reopen Codex in that directory and ask: “Restore my rebuttal brief, list each reviewer’s main concerns, and prepare local drafts. Do not submit.” For a private forum use a local export; append later questions with `rebuttal review add-followup R1 note.txt` without reinitializing.
+
 Use Markdown headings such as `# R1` and `# Reviewer 2`, or JSON records with `reviewer_id` and `raw_text`. Venue presets are editable starting budgets, not verified conference year rules. Set limits, deadline, submission date and forbidden terms in `.rebuttal/config.yaml`.
 
-In Markdown, use top-level reviewer headings. A heading shown inside a fenced example stays in the original review text.
-
-**The working loop.** Use the ten MCP tools to split verbatim concerns, rank shared work, investigate cited papers and save drafts. Bind local CSV or JSON data, for example `rebuttal metric bind M1 results.csv --issue R1-W1`. Write `{{metric:M1.ours_acc:.2f}}` or `{{table:M1}}` once; after an experiment changes, `rebuttal metric sync` rerenders every dependent letter and flags drift for author review.
+**The working loop.** Use the MCP tools to split verbatim concerns, rank shared work, investigate cited papers and save drafts. Bind local CSV or JSON data, for example `rebuttal metric bind M1 results.csv --issue R1-W1`. Write `{{metric:M1.ours_acc:.2f}}` or `{{table:M1}}` once; after an experiment changes, `rebuttal metric sync` rerenders every dependent letter and flags drift for author review.
 
 **The handoff.** `rebuttal check` checks UTF-16 length, syntax, anonymity, coverage and consistency, not scientific truth. `share` exports a standalone HTML annotation pack; `feedback import` returns the advisor's notes. `redteam prepare` produces a whitelisted blind packet without launching an agent. `export` writes local Markdown or optional TeX source. Only a human submits.
 
