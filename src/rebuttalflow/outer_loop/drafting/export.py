@@ -5,6 +5,8 @@ from tempfile import TemporaryDirectory
 from typing import Literal
 
 from rebuttalflow.controller.project import Project
+from rebuttalflow.models.metric import MetricCard
+from rebuttalflow.outer_loop.drafting.render import TOKEN, render
 from rebuttalflow.outer_loop.linters import check
 
 Format = Literal["openreview", "one-page-tex"]
@@ -17,6 +19,33 @@ def tex(text: str) -> str:
         "^": r"\textasciicircum{}",
     }
     return re.sub(r"[\\~^%&#_{}$]", lambda m: special.get(m[0], "\\" + m[0]), text)
+
+
+def _tex_draft(template: str, metrics: dict[str, MetricCard]) -> str:
+    parts = []
+    start = 0
+    for match in TOKEN.finditer(template):
+        if not match["table"]:
+            continue
+        card = metrics[match["table"]]
+        parts.append(tex(render(template[start : match.start()], metrics)[0]))
+        parts.append(
+            "\n".join(
+                [
+                    r"\begin{tabular}{" + "l" * len(card.columns) + "}",
+                    " & ".join(tex(c) for c in card.columns) + r" \\",
+                    r"\hline",
+                    *(
+                        " & ".join(tex(str(row[c])) for c in card.columns) + r" \\"
+                        for row in card.rows
+                    ),
+                    r"\end{tabular}",
+                ]
+            )
+        )
+        start = match.end()
+    parts.append(tex(render(template[start:], metrics)[0]))
+    return "".join(parts)
 
 
 def export_replies(p: Project, out: Path, fmt: Format) -> dict[str, int]:
@@ -44,31 +73,7 @@ def export_replies(p: Project, out: Path, fmt: Format) -> dict[str, int]:
             ]
             for k, d in s.drafts.items():
                 body.append(r"\paragraph{" + tex(k) + "}")
-                # Replace bound tables with tabular blocks, escaping all author data.
-                remaining = d.rendered_text
-                for line in remaining.split("\n\n"):
-                    for m in s.metrics.values():
-                        if m.markdown_table in line:
-                            before, after = line.split(m.markdown_table, 1)
-                            body.extend(
-                                [
-                                    tex(before),
-                                    r"\begin{tabular}{" + ("l" * len(m.columns)) + "}",
-                                    " & ".join(tex(c) for c in m.columns) + r" \\",
-                                    r"\hline",
-                                    *(
-                                        " & ".join(tex(str(row[c])) for c in m.columns)
-                                        + r" \\"
-                                        for row in m.rows
-                                    ),
-                                    r"\end{tabular}",
-                                    tex(after),
-                                ]
-                            )
-                            break
-                    else:
-                        body.append(tex(line))
-                    body.append("")
+                body.extend([_tex_draft(d.template_text, s.metrics), ""])
             (dest / "rebuttal.tex").write_text(
                 "\n".join([*body, r"\end{document}", ""]), encoding="utf-8"
             )

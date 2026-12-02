@@ -53,6 +53,35 @@ def test_bound_table_tex_export(project, tmp_path):
     assert r"\begin{tabular}" in result and r"90\%" in result and "1.25" in result
 
 
+def test_tex_converts_each_table_token_and_preserves_literal_tables(project, tmp_path):
+    t = WorkspaceTools(project)
+    for key, label in [("A", "ours_A"), ("B", "other&B")]:
+        source = tmp_path / f"{key}.json"
+        source.write_text('{"model": "' + label + '", "gain": 1.25}')
+        t.bind_metric(key, source.name, [])
+    literal = project.read().metrics["A"].markdown_table
+    t.save_draft(
+        "common",
+        "{{table:B}}\nNext\n{{table:A}}\nRepeated\n{{table:B}}\n\n"
+        + literal
+        + "\n\nGain {{metric:A.gain:.1f}} (95%).",
+    )
+    out = tmp_path / "tex"
+    export_replies(project, out, "one-page-tex")
+    result = (out / "rebuttal.tex").read_text()
+    blocks = result.split(r"\begin{tabular}")
+    assert len(blocks) == 4
+    assert [
+        block.split(r"\end{tabular}")[0].splitlines()[-1] for block in blocks[1:]
+    ] == [
+        r"other\&B & 1.25 \\",
+        r"ours\_A & 1.25 \\",
+        r"other\&B & 1.25 \\",
+    ]
+    assert "|model|gain|\n|---|---|\n" + r"|ours\_A|1.25|" in result
+    assert r"Gain 1.2 (95\%)." in result
+
+
 def test_forbidden_terms_warnings_and_neutral_links(project):
     import yaml
 
