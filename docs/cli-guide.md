@@ -30,6 +30,8 @@
 
 **数据例子。** CSV 首行 `model,acc`，数据行 `ours,78.4`；模板 `Accuracy: {{metric:M1.ours_acc:.1f}}%`。JSON 支持扁平对象，也支持 `{"rows":[{"model":"ours","acc":78.4}],"scalars":{"score":78.4},"claim_direction":"supports"}`。一个源文件的哈希变化会重绘所有绑定稿。方向改变或指标相对变化至少 5% 时，复核原始数据与措辞后再次调用 `save_draft`（保留未指定的锁定片段和 Issue 映射）。
 
+**文献比较。** `recon note REF-01 TEXT` 用于记录作者已经核实的比较。更新会保存在现有参考文献卡，下一次简报将它从待比较项移出。
+
 **隐私。** `recon run` 在线模式将候选查询发送给公开服务；不希望联网请加 `--offline`。CLI 盲测是可选项，当前需可用的 macOS 沙箱、对应本机 CLI 及独立授权。默认 prepare、批注和导出不调用模型。
 
 **评分量表。** `--rating-scale 6 --confidence-scale 5` 表示两个各自从 1 开始的区间；评分原值不换算。普通文本默认 10 / 5；有届次标识的 NeurIPS 2026 主会官方评审可识别[当届六分制](https://neurips.cc/Conferences/2026/MainTrackHandbook)，其他 OpenReview 数值评分请声明量表。零起点、负值、反向量表、非中心的边界区或文字等级可用 `--score-config scores.yaml`（不能和简写混用）：

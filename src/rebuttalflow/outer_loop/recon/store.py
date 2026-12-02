@@ -12,6 +12,23 @@ from rebuttalflow.outer_loop.recon.fetcher import (
 )
 
 
+def note_difference(p: Project, ref_id: str, text: str) -> ReferenceRecon:
+    comparison = text.strip()
+    if not comparison:
+        raise ValueError("Write a comparison for the cited work")
+
+    def update(state: Projection) -> Changes:
+        ref = state.refs.get(ref_id)
+        if ref is None:
+            raise ValueError(f"Unknown reference: {ref_id}")
+        if ref.differentiation_note == comparison:
+            return Changes()
+        updated = ref.model_copy(update={"differentiation_note": comparison})
+        return Changes(refs={ref_id: updated})
+
+    return p.transact("note_reference_difference", update).refs[ref_id]
+
+
 def recon(
     p: Project,
     titles: list[str] | None,
