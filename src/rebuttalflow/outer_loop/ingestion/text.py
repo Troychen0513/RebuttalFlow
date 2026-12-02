@@ -61,7 +61,7 @@ def _openreview_part(note: dict[str, Any]) -> dict[str, Any]:
         reviewer = "R-" + note_id
 
     content = note.get("content")
-    if not isinstance(content, dict):
+    if not isinstance(content, dict) or not content:
         raise ValueError("Expected OpenReview review content")
     fields = {
         key: item.get("value")
@@ -194,6 +194,7 @@ def read_score(
         )
     return raw, n
 
+
 def _reviewer_headings(raw: str, markdown: bool) -> list[re.Match[str]]:
     pattern = re.compile(r"(?im)^#{1,6}[ \t]+(?:R|Reviewer[ \t]+)(\d+)[ \t]*\r?$")
     heads = list(pattern.finditer(raw))
@@ -229,7 +230,7 @@ def import_reviews(
     if path.suffix.lower() == ".json" or payload is not None:
         data = payload if payload is not None else json.loads(raw)
         if _looks_like_openreview_note(data):
-            data = {"notes":[data]}
+            data = {"notes": [data]}
         records = (
             data.get("reviews", data.get("notes", []))
             if isinstance(data, dict)
@@ -240,21 +241,27 @@ def import_reviews(
         ):
             raise ValueError("Expected a JSON list of reviewers")
         parts = records
-        native = isinstance(data,dict) and "notes" in data or any(_looks_like_openreview_note(n) for n in parts)
+        native = (
+            isinstance(data, dict)
+            and "notes" in data
+            or any(_looks_like_openreview_note(n) for n in parts)
+        )
         if native or payload is not None:
             parts = _openreview_parts(parts)
             forum = parts[0]["forum"]
-            root = data.get("forum") if isinstance(data,dict) else None
-            if isinstance(root,dict) and root.get("id") != forum:
+            root = data.get("forum") if isinstance(data, dict) else None
+            if isinstance(root, dict) and root.get("id") != forum:
                 raise ValueError("OpenReview forum ID mismatch")
-            if isinstance(data,dict) and "reviews" in data:
-                for idx,row in enumerate(parts,1):
+            if isinstance(data, dict) and "reviews" in data:
+                for idx, row in enumerate(parts, 1):
                     row["reviewer_id"] = f"R{idx}"
             if scale is None and any(r["rating"] is not None for r in parts):
                 if all(r["domain"] == "NeurIPS.cc/2026/Conference" for r in parts):
                     scale = 6
                 else:
-                    raise ValueError("Unknown venue rubric: use --rating-scale or --score-config")
+                    raise ValueError(
+                        "Unknown venue rubric: use --rating-scale or --score-config"
+                    )
     elif path.suffix.lower() in {".md", ".markdown", ".txt"}:
         heads = _reviewer_headings(raw, markdown=path.suffix.lower() != ".txt")
         parts = [

@@ -302,7 +302,7 @@ def report(root):
                     and row["elapsed_seconds"] <= 60 * m["wall_minutes"]
                 )
         primary, ratings, disagreements = blind_ratings(path, m["issue_ids"])
-        if ratings:
+        if primary:
             row.update(primary)
             row["status"] = "blind_graded"
         row["rater_count"] = len(ratings)

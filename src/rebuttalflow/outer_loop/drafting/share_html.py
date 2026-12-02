@@ -99,7 +99,7 @@ def _review_key(review: ReviewSnapshot | None) -> str:
     if review is None:
         return "no-reviews"
     # Match identifiers in packs created from the materialized review snapshot.
-    content = review.model_dump_json(indent=2) + "\n"
+    content = review.snapshot_json()
     return hashlib.sha256(content.encode("utf-8")).hexdigest()
 
 

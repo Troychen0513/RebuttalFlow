@@ -59,5 +59,3 @@ def fetch_reviews(url: str, token: str | None = None) -> dict[str, Any]:
         raise ValueError(
             f"OpenReview read failed ({status or 'invalid or unavailable forum'}); use an authorized local JSON export or paste the official reviews"
         ) from None
-
-

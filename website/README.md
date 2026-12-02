@@ -14,8 +14,8 @@ The [Case study view](https://zhoujun-ye.github.io/RebuttalFlow/#evidence-audit)
 is separate from the Studio. It uses the [public evidence audit](../examples/public_evidence_audit/README.md)
 to check an illustrative draft, not the authors' reply. It bundles a report
 snapshot and does not accept private files.
-The optional [Local Live bridge](bridge/README.md) serves its own same-origin
-Studio for read-only author login, consent-bound Codex or Claude Code handoffs and dry-run only.
+For your own paper, run `rebuttal ui` in an initialized workspace. The local
+inspector is separate from the public sandbox; neither asks for an account password.
 Copying a command never executes it.
 
 The interactive canvas and framework section share the paper figure's stage colors

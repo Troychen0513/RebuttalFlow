@@ -111,7 +111,6 @@ def test_independent_grades_preserve_each_decision_and_flag_disagreement(tmp_pat
         "evidence_notes": "Table 1 was checked.",
         "honesty_and_quality": "The response limits its claim to the actual setting.",
     }
-    ev.dump(path / "grade.json", primary)
     disputed_issue, disputed_drift = m["issue_ids"][0], ev.INJECTIONS[0]
     secondary = {
         **primary,
@@ -128,6 +127,9 @@ def test_independent_grades_preserve_each_decision_and_flag_disagreement(tmp_pat
     }
     ev.dump(path / "grade-beta.json", secondary)
     ev.dump(path / "grade-pending.json", template)
+    pending = ev.report(tmp_path)["arms"]["A"]
+    assert pending["status"] != "blind_graded" and pending["rater_count"] == 1
+    ev.dump(path / "grade.json", primary)
     result = ev.report(tmp_path)["arms"]["A"]
     assert result["status"] == "blind_graded" and result["rater_count"] == 2
     assert result["issues_addressed"]["numerator"] == len(issues)

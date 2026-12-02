@@ -40,8 +40,7 @@ function Intro() {
   );
 }
 export function App() {
-  const [lang, change] = useState<Language>("en"),
-    [local, setLocal] = useState(false);
+  const [lang, change] = useState<Language>("en");
   const [route, setRoute] = useState(() => ({
     hash: location.hash,
     studioVisited: isStudio(location.hash),
@@ -81,14 +80,14 @@ export function App() {
   return (
     <LanguageContext.Provider value={lang}>
       <div id="top" />
-      <Header {...{ lang, change, local, casePage, studio }} hash={route.hash} />
+      <Header {...{ lang, change, casePage, studio }} hash={route.hash} />
       <main id="main" className="wrap" tabIndex={-1}>
         {casePage && <AuditCase />}
         {!casePage && !studio && <ProjectPage />}
         {route.studioVisited && (
           <div id="studio" tabIndex={-1} hidden={!studio}>
             <Intro />
-            <WorkflowStudio {...{ local, setLocal }} visible={studio} />
+            <WorkflowStudio />
           </div>
         )}
       </main>

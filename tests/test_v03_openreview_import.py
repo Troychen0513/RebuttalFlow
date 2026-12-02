@@ -59,7 +59,8 @@ def test_init_imports_official_openreview_notes_and_preserves_author_facing_fiel
     source = tmp_path / "notes.json"
     source.write_text(json.dumps({"notes": notes}), encoding="utf-8")
     result = CliRunner().invoke(
-        app, ["--project-dir", str(tmp_path), "init", source.name]
+        app,
+        ["--project-dir", str(tmp_path), "init", source.name, "--rating-scale", "10"],
     )
     assert result.exit_code == 0, result.output
     p = Project(tmp_path)

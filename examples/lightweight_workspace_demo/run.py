@@ -107,6 +107,7 @@ if __name__ == "__main__":
         "--recheck", action="store_true", help="Replay a changed shared experiment."
     )
     args = parser.parse_args()
-    create(args.output)
+    root = args.output.resolve()
+    create(root)
     if args.recheck:
-        replay_result_change(args.output)
+        replay_result_change(root)

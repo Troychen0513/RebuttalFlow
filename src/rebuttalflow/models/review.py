@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import Field
 
@@ -25,6 +25,19 @@ class ReviewSnapshot(Record, frozen=True):
     fetched_at: datetime
     source: str
     reviewers: tuple[ReviewerProfile, ...]
+
+    def snapshot_json(self) -> str:
+        # Offline feedback packs use the digest of these exact bytes as their identity.
+        exclude: dict[str, Any] = {}
+        if "scales" not in self.model_fields_set:
+            exclude = {
+                "scales": True,
+                "forum_id": True,
+                "reviewers": {
+                    "__all__": {"raw_rating", "raw_confidence", "source_note_id"}
+                },
+            }
+        return self.model_dump_json(indent=2, exclude=exclude) + "\n"
 
 
 class FollowUp(Record, frozen=True):

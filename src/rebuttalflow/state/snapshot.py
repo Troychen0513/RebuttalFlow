@@ -1,6 +1,5 @@
 import json
 from collections.abc import Callable, Iterator
-from typing import Any
 
 from rebuttalflow.state.atomic_io import atomic_write
 from rebuttalflow.state.event_log import corrupt, read_events
@@ -27,20 +26,7 @@ def replay(
 def artifacts(state: Projection) -> Iterator[tuple[str, str]]:
     yield "state/snapshot.json", state.model_dump_json(indent=2) + "\n"
     if state.review:
-        # Existing packs bind to the exact pre-upgrade snapshot bytes.
-        exclude: dict[str, Any] = {}
-        if "scales" not in state.review.model_fields_set:
-            exclude = {
-                "scales": True,
-                "forum_id": True,
-                "reviewers": {
-                    "__all__": {"raw_rating", "raw_confidence", "source_note_id"}
-                },
-            }
-        yield (
-            "reviews/raw_snapshot.json",
-            state.review.model_dump_json(indent=2, exclude=exclude) + "\n",
-        )
+        yield "reviews/raw_snapshot.json", state.review.snapshot_json()
     if state.followups:
         yield (
             "reviews/followups.json",

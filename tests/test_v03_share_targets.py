@@ -37,7 +37,7 @@ def test_shared_pack_only_includes_selected_current_replies_and_can_reimport_fee
     html = (tmp_path / "one.html").read_text(encoding="utf-8")
     assert html.count('data-target="R1"') == 1
     assert "Response v2" in html and "Current matched results." in html
-    assert "Check split A." in html and f'workspace:"{workspace}"' in html
+    assert "Check split A." in html and f'data-workspace="{workspace}"' in html
     assert all(
         text not in html
         for text in [

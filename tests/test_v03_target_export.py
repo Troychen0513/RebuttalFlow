@@ -37,6 +37,7 @@ def test_export_selects_saved_replies_and_ignores_other_drafts(
     t = selected_replies
     t.save_draft("R1", "Split A uses matched settings.", ["R1-W"])
     t.save_draft("R2", "TODO")
+    t.project.add_followup("R2", "Please clarify split B.")
     history = t.project.workspace.log.read_bytes()
     runner = CliRunner()
     args = ["--project-dir", str(tmp_path), "export"]

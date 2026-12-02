@@ -112,6 +112,11 @@ def export_selected_replies(
                 for key, issue in s.issues.items()
                 if issue.reviewer_id in selected
             },
+            "followups": {
+                key: note
+                for key, note in s.followups.items()
+                if note.reviewer_id in selected
+            },
         }
     )
     return _export_snapshot(p, out, fmt, subset)
