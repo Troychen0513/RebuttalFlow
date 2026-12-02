@@ -12,6 +12,10 @@ Give Codex or Claude Code a memory for your rebuttal. Change a CSV, refresh ever
 
 From the repository root with Python 3.11+ and `uv`, run the following. No OpenReview account, paper, or model key is needed. Open the printed loopback URL and select R1 to see its response and bound table.
 
+## Try the desk first
+
+From the repository root with Python 3.11+ and `uv`, run the following. No OpenReview account, paper, or model key is needed. Open the printed loopback URL and select R1 to see its response and bound table.
+
 ```sh
 uv tool install --from . rebuttalflow
 demo=$(mktemp -d)
@@ -32,6 +36,10 @@ rebuttal brief
 The brief should list your reviewers. For Claude Code, replace `codex` with `claude`. Trust the paper directory and approve the local MCP tools when prompted.
 
 Reopen Codex in that directory and ask: “Restore my rebuttal brief, list each reviewer’s main concerns, and prepare local drafts. Do not submit.” For a private forum use a local export; append later questions with `rebuttal review add-followup R1 note.txt` without reinitializing.
+
+Use Markdown headings such as `# R1` and `# Reviewer 2`, or JSON records with `reviewer_id` and `raw_text`. Venue presets are editable starting budgets, not verified conference year rules. Set limits, deadline, submission date and forbidden terms in `.rebuttal/config.yaml`.
+
+In Markdown, use top-level reviewer headings. A heading shown inside a fenced example stays in the original review text.
 
 **The working loop.** Use the ten MCP tools to split verbatim concerns, rank shared work, investigate cited papers and save drafts. Bind local CSV or JSON data, for example `rebuttal metric bind M1 results.csv --issue R1-W1`. Write `{{metric:M1.ours_acc:.2f}}` or `{{table:M1}}` once; after an experiment changes, `rebuttal metric sync` rerenders every dependent letter and flags drift for author review.
 

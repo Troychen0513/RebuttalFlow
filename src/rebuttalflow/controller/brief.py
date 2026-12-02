@@ -41,10 +41,25 @@ def brief(
     )
     if reviewer and reviewer not in {r.reviewer_id for r in reviewers}:
         raise ValueError("Unknown reviewer")
+    targets = {reviewer, "common"} if reviewer else None
+    drafts, metrics, refs = s.drafts, s.metrics, s.refs
     issues = sorted(
         (i for i in s.issues.values() if not reviewer or i.reviewer_id == reviewer),
         key=lambda i: (-i.roi_score, i.id),
     )
+    if targets:
+        drafts = {key: draft for key, draft in drafts.items() if key in targets}
+        metric_ids = {key for issue in issues for key in issue.metric_ids} | {
+            key for draft in drafts.values() for key in draft.bound_metric_ids
+        }
+        metrics = {key: card for key, card in metrics.items() if key in metric_ids}
+        ref_ids = {key for issue in issues for key in issue.ref_ids}
+        owners = {reviewer, *(issue.id for issue in issues)}
+        refs = {
+            key: ref
+            for key, ref in refs.items()
+            if key in ref_ids or owners.intersection(ref.mentioned_by)
+        }
     pending = [i for i in issues if i.status not in {"deferred", "ready"}]
     common = s.drafts.get("common")
     common_count = common.char_count if common else 0
@@ -93,20 +108,24 @@ def brief(
         row + (" " + clip(stance, per_stance) if per_stance >= 4 else "")
         for row, stance in reviewer_rows
     )
-    stale = [
-        f"{k}:{','.join(reasons)}" for k, reasons in stale_drafts(s.drafts).items()
-    ]
+    stale = [f"{k}:{','.join(reasons)}" for k, reasons in stale_drafts(drafts).items()]
     movements = [
         f"{m.metric_id}.{k}:{v}->{m.scalars.get(k, 'missing')}"
-        for m in s.metrics.values()
+        for m in metrics.values()
         for k, v in m.previous_scalars.items()
         if v != m.scalars.get(k)
     ]
-    comments = [a for a in s.comments.values() if a.status == "open"]
+    comments = [
+        a
+        for a in s.comments.values()
+        if a.status == "open" and (targets is None or a.target in targets)
+    ]
     threats = [
         f.target
         for f in s.redteam.values()
-        if not f.resolved and f.severity == "dealbreaker"
+        if not f.resolved
+        and f.severity == "dealbreaker"
+        and (targets is None or f.target in targets)
     ]
     left = (
         (c.deadline.replace(tzinfo=c.deadline.tzinfo or UTC) - datetime.now(UTC)).days
@@ -126,12 +145,12 @@ def brief(
                 *stale[:1],
                 *movements[:1],
                 *stale[1:],
-                *(f"{m.metric_id}:{m.claim_direction}" for m in s.metrics.values()),
+                *(f"{m.metric_id}:{m.claim_direction}" for m in metrics.values()),
             ]
         )
         or "-",
-        "Recon": f"{sum(r.fetch_status == 'fetched' for r in s.refs.values())}/{len(s.refs)} fetched; compare: "
-        + ",".join(r.ref_id for r in s.refs.values() if not r.differentiation_note),
+        "Recon": f"{sum(r.fetch_status == 'fetched' for r in refs.values())}/{len(refs)} fetched; compare: "
+        + ",".join(r.ref_id for r in refs.values() if not r.differentiation_note),
         "Feedback": f"{len(comments)} open {comments[0].instruction[:20] if comments else ''}; dealbreakers:{','.join(threats) or '-'}; next: "
         + ", ".join(
             (

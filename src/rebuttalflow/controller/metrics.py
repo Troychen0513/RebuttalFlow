@@ -4,8 +4,10 @@ import io
 import json
 import math
 import re
+from collections import Counter
 from collections.abc import Callable
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 from pydantic import TypeAdapter
@@ -48,6 +50,22 @@ def table(rows: list[dict[str, Value]], columns: list[str]) -> str:
     )
 
 
+def _unique_fields(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    fields = {}
+    for key, value in pairs:
+        if key in fields:
+            raise ValueError(f"Duplicate JSON metric field: {key}")
+        fields[key] = value
+    return fields
+
+
+def _finite_float(token: str) -> float:
+    value = float(token)
+    if not math.isfinite(value):
+        raise ValueError(f"Non-finite JSON metric number: {token}")
+    return value
+
+
 def parse(
     raw: bytes, suffix: str
 ) -> tuple[list[dict[str, Value]], dict[str, Value], Direction | None]:
@@ -69,7 +87,12 @@ def parse(
         except csv.Error as exc:
             raise ValueError("Malformed CSV") from exc
     elif suffix == ".json":
-        data = json.loads(text)
+        data = json.loads(
+            text,
+            object_pairs_hook=_unique_fields,
+            parse_float=_finite_float,
+            parse_constant=_finite_float,
+        )
         if not isinstance(data, dict):
             raise ValueError("Expected a JSON object")
         if "rows" in data or "scalars" in data:
@@ -109,12 +132,12 @@ def drift(old: MetricCard, new: MetricCard) -> bool:
         b = new.scalars.get(key)
         if b is None:
             return True
-        if (
-            isinstance(a, (int, float))
-            and isinstance(b, (int, float))
-            and a != b
-            and (a * b < 0 or abs(b - a) >= abs(a) * 0.05)
-        ):
+        if a == b:
+            continue
+        # Text scalars often name a comparison condition or state which results exist.
+        if isinstance(a, str) or isinstance(b, str):
+            return True
+        if a * b < 0 or abs(b - a) >= abs(a) * 0.05:
             return True
     return False
 
@@ -146,12 +169,22 @@ def refresh(
             ]
         now = datetime.now(UTC)
         impacted: set[str] = set()
+        source_counts = Counter(item[1] for item in items)
+        snapshots: dict[str, tuple[Path, bytes, str]] = {}
         for key, path, links, title, claim, overrides_dict in items:
             if set(links) - s.issues.keys():
                 raise ValueError("Unknown linked issue")
-            source = p.source(path)
-            raw = source.read_bytes()
-            digest = hashlib.sha256(raw).hexdigest()
+            if path in snapshots:
+                source, raw, digest = snapshots[path]
+            else:
+                source = p.source(path)
+                raw = source.read_bytes()
+                digest = hashlib.sha256(raw).hexdigest()
+                if source_counts[path] > 1:
+                    snapshots[path] = source, raw, digest
+            source_counts[path] -= 1
+            if not source_counts[path]:
+                snapshots.pop(path, None)
             old = s.metrics.get(key)
             # Earlier binds could persist the source value over an explicit override.
             if (

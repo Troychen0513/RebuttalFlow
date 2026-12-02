@@ -235,8 +235,14 @@ class Handler(BaseHTTPRequestHandler):
                     selection.selected_text, future.result(), 1
                 )
                 t = WorkspaceTools(p)
-                if t.check_preflight(d.target, edit)["missing_locked_spans"]:
+                report = t.check_preflight(d.target, edit)
+                if report["missing_locked_spans"]:
                     raise ValueError("Replacement removes a locked fact")
+                if any(
+                    token not in d.rendered_text
+                    for token in report["unresolved_bindings"]
+                ):
+                    raise ValueError("Replacement adds an unresolved metric binding")
                 save(p, render, d.target, edit, None, None, expected_version=version)
                 self.host.jobs.pop(body["job_id"], None)
                 self.reply(200, {"accepted": True})

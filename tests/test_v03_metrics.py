@@ -48,6 +48,35 @@ def test_declared_direction_and_flat_json(project, tmp_path):
     assert (m.previous_direction, m.claim_direction) == ("supports", "refutes")
 
 
+@pytest.mark.parametrize(
+    "payload",
+    [
+        '{"gain": 1, "gain": 2}',
+        '{"rows": [{"model": "ours", "gain": 1, "gain": 2}]}',
+        '{"scalars": {"gain": NaN}}',
+        '{"gain": Infinity}',
+        '{"gain": -Infinity}',
+        '{"gain": 1e400}',
+    ],
+)
+def test_invalid_json_measurements_leave_last_good_binding_intact(
+    project, tmp_path, payload
+):
+    tools = WorkspaceTools(project)
+    source = tmp_path / "scores.json"
+    source.write_text('{"gain": 1e-3, "n": 9007199254740993}')
+    tools.bind_metric("M", source.name, [])
+    tools.save_draft("common", "Gain {{metric:M.gain}}")
+    history = project.workspace.log.read_bytes()
+    source.write_text(payload)
+    with pytest.raises(ValueError):
+        tools.sync_metrics()
+    assert project.workspace.log.read_bytes() == history
+    saved = project.rebuild()
+    assert saved.metrics["M"].scalars["n"] == 9007199254740993
+    assert saved.drafts["common"].rendered_text == "Gain 0.001"
+
+
 def test_explicit_scalar_wins_on_bind_and_sync(project, tmp_path):
     t = WorkspaceTools(project)
     path = tmp_path / "scores.json"

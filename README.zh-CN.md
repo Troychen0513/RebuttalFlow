@@ -12,6 +12,10 @@
 
 在仓库根目录运行以下命令（需要 Python 3.11+ 和 `uv`）。不需要 OpenReview 账号或模型密钥。打开终端打印的本机地址，点 R1，就能看到回复和绑定的实验表格。
 
+## 先试一次，不用准备论文
+
+在仓库根目录运行以下命令（需要 Python 3.11+ 和 `uv`）。不需要 OpenReview 账号或模型密钥。打开终端打印的本机地址，点 R1，就能看到回复和绑定的实验表格。
+
 ```sh
 uv tool install --from . rebuttalflow
 demo=$(mktemp -d)
@@ -32,6 +36,8 @@ rebuttal brief
 看到简报列出审稿人，就说明导入成功。Claude Code 用户把 `codex` 换成 `claude`。在客户端确认信任论文目录，并按提示授权本地 MCP 工具。
 
 在该目录重开 Codex，说：「恢复 rebuttal 简报，列出每位审稿人的主要问题，准备本地草稿，不提交。」私有论坛可用本地导出的 JSON；后续追问用 `rebuttal review add-followup R1 note.txt`，不必重新初始化。
+
+Markdown 用 `# R1`、`# Reviewer 2` 分段；也支持含 `reviewer_id` 与 `raw_text` 的 JSON。会议预设只是可调整的起始字符预算，请按当届官方要求修改 `.rebuttal/config.yaml`。
 
 1. MCP 拆解审稿原话，记录 PDF 锚点、跨审稿人共性和我方口径。用 `rebuttal map` 排序，用 `rebuttal recon run --offline` 离线提取点名文献。
 2. 自行运行实验。绑定 CSV/JSON 后，在草稿里用 `{{metric:M1.ours_acc:.2f}}` 或 `{{table:M1}}`。源数据变化后执行 `metric sync`，所有关联回复一起更新；漂移需复核措辞。

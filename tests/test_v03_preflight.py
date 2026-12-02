@@ -53,6 +53,35 @@ def test_bound_table_tex_export(project, tmp_path):
     assert r"\begin{tabular}" in result and r"90\%" in result and "1.25" in result
 
 
+def test_tex_converts_each_table_token_and_preserves_literal_tables(project, tmp_path):
+    t = WorkspaceTools(project)
+    for key, label in [("A", "ours_A"), ("B", "other&B")]:
+        source = tmp_path / f"{key}.json"
+        source.write_text('{"model": "' + label + '", "gain": 1.25}')
+        t.bind_metric(key, source.name, [])
+    literal = project.read().metrics["A"].markdown_table
+    t.save_draft(
+        "common",
+        "{{table:B}}\nNext\n{{table:A}}\nRepeated\n{{table:B}}\n\n"
+        + literal
+        + "\n\nGain {{metric:A.gain:.1f}} (95%).",
+    )
+    out = tmp_path / "tex"
+    export_replies(project, out, "one-page-tex")
+    result = (out / "rebuttal.tex").read_text()
+    blocks = result.split(r"\begin{tabular}")
+    assert len(blocks) == 4
+    assert [
+        block.split(r"\end{tabular}")[0].splitlines()[-1] for block in blocks[1:]
+    ] == [
+        r"other\&B & 1.25 \\",
+        r"ours\_A & 1.25 \\",
+        r"other\&B & 1.25 \\",
+    ]
+    assert "|model|gain|\n|---|---|\n" + r"|ours\_A|1.25|" in result
+    assert r"Gain 1.2 (95\%)." in result
+
+
 def test_forbidden_terms_warnings_and_neutral_links(project):
     import yaml
 
@@ -104,3 +133,48 @@ def test_mismatched_bound_render_is_blocking(project, tmp_path):
     assert not result["passed"] and [
         (f["code"], f["severity"]) for f in result["findings"]
     ] == [("binding_mismatch", "error")]
+
+
+def test_preflight_reads_shared_source_once_and_checks_each_binding(
+    tmp_path, monkeypatch
+):
+    from pathlib import Path
+
+    from rebuttalflow.controller.project import Project
+    from rebuttalflow.outer_loop.ingestion.text import import_reviews
+
+    reviews = tmp_path / "reviews.md"
+    reviews.write_text("# R1\nOne?\n# R2\nTwo?\n")
+    project = Project(tmp_path)
+    project.init(review=import_reviews(reviews))
+    tools = WorkspaceTools(project)
+    source = tmp_path / "metrics.json"
+    source.write_text('{"gain": 1}')
+    tools.bind_metric("OLD", source.name, [])
+    source.write_text('{"gain": 2}')
+    tools.bind_metric("NEW", source.name, [])
+    for target in ("R1", "R2"):
+        tools.save_draft(target, "{{metric:OLD.gain}} and {{metric:NEW.gain}}")
+
+    opened = []
+    original = Path.open
+
+    def track(path, *args, **kwargs):
+        if path == source:
+            opened.append(path)
+        return original(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", track)
+    result = tools.check_preflight()
+    assert opened == [source]
+    assert [(f["target"], f["message"]) for f in result["findings"]] == [
+        ("R1", "Run metric sync: OLD"),
+        ("R2", "Run metric sync: OLD"),
+    ]
+    source.unlink()
+    second = tools.check_preflight("R2")
+    assert not second["passed"]
+    assert {f["message"] for f in second["findings"]} == {
+        "Run metric sync: OLD",
+        "Run metric sync: NEW",
+    }

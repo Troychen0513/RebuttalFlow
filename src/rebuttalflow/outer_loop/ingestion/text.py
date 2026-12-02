@@ -7,6 +7,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
 
+from markdown_it import MarkdownIt
+
 from rebuttalflow.models.review import ReviewerProfile, ReviewSnapshot
 from rebuttalflow.models.workspace import ReviewScales, Scale, ScoreScale, scale_spec
 from rebuttalflow.outer_loop.ingestion.openreview import official, review_rows
@@ -51,6 +53,20 @@ def read_score(
             f"{owner}.{name}: score outside [{rubric.min:g}, {rubric.max:g}]"
         )
     return raw, n
+
+def _reviewer_headings(raw: str, markdown: bool) -> list[re.Match[str]]:
+    pattern = re.compile(r"(?im)^#{1,6}[ \t]+(?:R|Reviewer[ \t]+)(\d+)[ \t]*\r?$")
+    heads = list(pattern.finditer(raw))
+    if not (markdown and heads):
+        return heads
+    # Markdown token maps use line numbers. Slice the original text to preserve quotes.
+    starts = [0, *(m.end() for m in re.finditer(r"\r\n?|\n", raw))]
+    headings = {
+        starts[t.map[0]]
+        for t in MarkdownIt("commonmark").parse(raw)
+        if t.type == "heading_open" and t.level == 0 and t.map is not None
+    }
+    return [h for h in heads if h.start() in headings]
 
 
 def import_reviews(
@@ -100,9 +116,7 @@ def import_reviews(
                         "Unknown venue rubric: use --rating-scale or --score-config"
                     )
     elif path.suffix.lower() in {".md", ".markdown", ".txt"}:
-        heads = list(
-            re.finditer(r"(?im)^#{1,6}[ \t]+(?:R|Reviewer[ \t]+)(\d+)[ \t]*\r?$", raw)
-        )
+        heads = _reviewer_headings(raw, markdown=path.suffix.lower() != ".txt")
         parts = [
             {
                 "reviewer_id": "R" + h[1],

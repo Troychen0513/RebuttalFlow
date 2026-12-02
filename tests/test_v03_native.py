@@ -175,6 +175,34 @@ def test_free_prose_is_not_a_binding(native, tmp_path):
     assert export_replies(native.project, tmp_path / "out", "openreview")["R1"] > 0
 
 
+@pytest.mark.parametrize(
+    "first, second, warn",
+    [
+        ("1e-3", "1E-4", True),
+        ("1e2", "+100", False),
+        ("1.e2", "100", False),
+        ("-.75", "-7.5e-1", False),
+        ("1.0e-2%", ".1%", True),
+        ("1e-2%", ".01", False),
+        ("1e", "2", False),
+        ("1e99999999999999999999999", "2", False),
+        ("10ms", "12ms", True),
+    ],
+)
+def test_preflight_compares_complete_scientific_measurements(
+    native, first, second, warn
+):
+    native.save_draft("R1", f"Loss = {first}.")
+    native.save_draft("R2", f"Loss was {second}.")
+    result = native.check_preflight()
+    assert result["passed"]
+    assert {(f["target"], f["code"], f["severity"]) for f in result["findings"]} == (
+        {("R1", "inconsistent", "warning"), ("R2", "inconsistent", "warning")}
+        if warn
+        else set()
+    )
+
+
 def test_brief_budgets_and_chinese_stances(tmp_path):
     from rebuttalflow.models.workspace import WorkspaceConfig
 
