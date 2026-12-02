@@ -21,7 +21,11 @@ from rebuttalflow.models.metric import Direction
 from rebuttalflow.models.workspace import PRESETS, ReviewScales, Venue, WorkspaceConfig
 from rebuttalflow.orchestrator.blind import Agent, run_blind
 from rebuttalflow.orchestrator.native import WorkspaceTools
-from rebuttalflow.outer_loop.drafting.export import Format, export_replies
+from rebuttalflow.outer_loop.drafting.export import (
+    Format,
+    export_replies,
+    export_selected_replies,
+)
 from rebuttalflow.outer_loop.drafting.share_html import share as share_pack
 from rebuttalflow.outer_loop.ingestion.openreview import fetch_reviews
 from rebuttalflow.outer_loop.ingestion.text import import_reviews
@@ -315,9 +319,19 @@ def export(
     ctx: typer.Context,
     out: Path = Path("rebuttal-export"),
     format: Format = "openreview",
+    target: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--target", help="Export this reply. Repeat for multiple targets."
+        ),
+    ] = None,
 ) -> None:
     """Export checked replies to a new directory; never submit online."""
-    emit(export_replies(ctx.obj, ctx.obj.workspace.project_dir / out, format))
+    destination = ctx.obj.workspace.project_dir / out
+    if target:
+        emit(export_selected_replies(ctx.obj, destination, format, target))
+    else:
+        emit(export_replies(ctx.obj, destination, format))
 
 
 @app.command("squeeze-check", hidden=True)
