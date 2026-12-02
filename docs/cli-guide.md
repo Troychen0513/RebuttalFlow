@@ -4,6 +4,8 @@
 
 **从 Agent 开始。** 可在空目录先执行 `uvx --from /绝对路径/本地.whl rebuttalflow setup codex --write`。审阅生成的项目配置，在 Codex 中正常确认信任该目录，再启用对应 MCP 工具。安装器不替你信任目录、不取消工具审批，也不改全局设置。无人值守的 `codex exec` 在没有已授权工具策略时可能拒绝调用；进程退出 0 不能证明 MCP 成功。
 
+`rebuttal init notes.json` 可读取本地 OpenReview API v2 的 `{"notes":[...]}`。也支持单个 Note、Python SDK `to_json()` 转出的 Note 列表，以及通过 `details="replies"` 保存的单篇投稿。一个工作区对应一篇论文。导入会从当前官方评审里提取正文、摘要、优缺点、问题和局限等常见字段，保留字段中的原话及匿名评审标识。缺少匿名标识时使用评审 note ID。后续讨论和决定留在原始文件里。自定义表单可先转换为包含 `reviewer_id` 与 `raw_text` 的本地 JSON。[OpenReview Note 格式](https://docs.openreview.net/reference/api-v2/entities/note/fields) · [官方 Python 客户端示例](https://github.com/openreview/openreview-py/blob/master/examples.md)
+
 | 命令 | 输入与结果 |
 | --- | --- |
 | `init INPUT --pdf paper.pdf --venue neurips` | INPUT 可为 OpenReview forum URL、作者侧 API v2 JSON、Markdown、粘贴文本文件或 stdin (`-`)。URL 只向官方 API 发 GET，不下载 PDF；遇到 403 改用本地导出。仅显式 `--author-access` 才使用环境变量 OPENREVIEW_TOKEN，不读取浏览器凭据。 |
