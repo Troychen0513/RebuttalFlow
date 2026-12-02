@@ -42,7 +42,8 @@ def service(p, bridge=False):
             thread.join()
 
 
-def test_ui_and_optional_bridge(tmp_path, monkeypatch):
+@pytest.mark.parametrize("replacement", ["Second", "{{metric:M1.unknown}}"])
+def test_ui_and_optional_bridge(tmp_path, monkeypatch, replacement):
     p = Project(tmp_path)
     (tmp_path / "frozen.pdf").write_bytes(b"%PDF-1.4 content")
     p.init(
@@ -56,7 +57,7 @@ def test_ui_and_optional_bridge(tmp_path, monkeypatch):
 
     def fake(role, instruction, context, schema, archive, timeout, *, fictional):
         assert not fictional and "selection" in context and "state" not in context
-        return '{"replacement":"Second"}'
+        return json.dumps({"replacement": replacement})
 
     monkeypatch.setattr("rebuttalflow.adapters.claude_json.request", fake)
     with service(p) as http:
@@ -85,8 +86,14 @@ def test_ui_and_optional_bridge(tmp_path, monkeypatch):
             if json.loads(http("/api/job/" + key)[2])["status"] == "ready":
                 break
         assert p.read().drafts["common"].rendered_text == "First edition."
-        assert http("/api/accept", {"job_id": key})[0] == 200
-        assert p.read().drafts["common"].rendered_text == "Second edition."
+        code, _, result = http("/api/accept", {"job_id": key})
+        if replacement == "Second":
+            assert code == 200
+            assert p.read().drafts["common"].rendered_text == "Second edition."
+        else:
+            assert code == 400
+            assert "unresolved metric binding" in json.loads(result)["error"]
+            assert p.read().drafts["common"].rendered_text == "First edition."
 
 
 @pytest.mark.parametrize("agent", ["codex", "claude"])
