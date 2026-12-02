@@ -130,12 +130,12 @@ def drift(old: MetricCard, new: MetricCard) -> bool:
         b = new.scalars.get(key)
         if b is None:
             return True
-        if (
-            isinstance(a, (int, float))
-            and isinstance(b, (int, float))
-            and a != b
-            and (a * b < 0 or abs(b - a) >= abs(a) * 0.05)
-        ):
+        if a == b:
+            continue
+        # Text scalars often name a comparison condition or state which results exist.
+        if isinstance(a, str) or isinstance(b, str):
+            return True
+        if a * b < 0 or abs(b - a) >= abs(a) * 0.05:
             return True
     return False
 
