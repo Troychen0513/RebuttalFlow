@@ -15,6 +15,8 @@ rebuttal ui
 
 Use Markdown headings such as `# R1` and `# Reviewer 2`, or JSON records with `reviewer_id` and `raw_text`. Venue presets are editable starting budgets, not verified conference year rules. Set limits, deadline, submission date and forbidden terms in `.rebuttal/config.yaml`.
 
+In Markdown, use top-level reviewer headings. A heading shown inside a fenced example stays in the original review text.
+
 **The working loop.** Use the ten MCP tools to split verbatim concerns, rank shared work, investigate cited papers and save drafts. Bind local CSV or JSON data, for example `rebuttal metric bind M1 results.csv --issue R1-W1`. Write `{{metric:M1.ours_acc:.2f}}` or `{{table:M1}}` once; after an experiment changes, `rebuttal metric sync` rerenders every dependent letter and flags drift for author review.
 
 **The handoff.** `rebuttal check` checks UTF-16 length, syntax, anonymity, coverage and consistency, not scientific truth. `share` exports a standalone HTML annotation pack; `feedback import` returns the advisor's notes. `redteam prepare` produces a whitelisted blind packet without launching an agent. `export` writes local Markdown or optional TeX source. Only a human submits.
