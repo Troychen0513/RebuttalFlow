@@ -6,6 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import uuid4
 
+from rebuttalflow.models.response import ResponseDraft
 from rebuttalflow.models.review import FollowUp, ReviewSnapshot
 from rebuttalflow.models.workspace import WorkspaceConfig
 from rebuttalflow.state.atomic_io import sync_directory
@@ -142,6 +143,21 @@ class Project:
             state = replay(self.workspace)
             materialize(self.workspace, state)
             return state
+
+    def draft_history(self, target: str) -> list[ResponseDraft]:
+        """Collect saved replies for one target while validating the event history."""
+        self.config()
+        drafts: list[ResponseDraft] = []
+
+        def capture(event: StateEvent) -> None:
+            if draft := event.changes.drafts.get(target):
+                drafts.append(draft)
+
+        with locked(self.workspace.state / ".lock", self.lock_timeout):
+            replay(self.workspace, on_event=capture)
+        if not drafts:
+            raise ValueError(f"Unknown draft target: {target}")
+        return drafts
 
 
 __all__ = ["Changes", "Project", "Projection", "StateError"]

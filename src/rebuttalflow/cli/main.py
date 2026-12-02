@@ -1,3 +1,4 @@
+import difflib
 import json
 import os
 import sys
@@ -190,6 +191,58 @@ def emit(value: object) -> None:
         if isinstance(value, str)
         else json.dumps(to_jsonable_python(value), ensure_ascii=False, indent=2)
     )
+
+
+@state.command("draft-diff")
+def draft_diff(
+    ctx: typer.Context,
+    target: str,
+    from_version: Annotated[int | None, typer.Option(min=0)] = None,
+    to_version: Annotated[int | None, typer.Option(min=1)] = None,
+    json_output: Annotated[bool, typer.Option("--json")] = False,
+) -> None:
+    """Compare two saved versions of one rendered reply."""
+    p: Project = ctx.obj
+    drafts = {draft.version: draft for draft in p.draft_history(target)}
+    end = to_version if to_version is not None else max(drafts)
+    start = (
+        from_version
+        if from_version is not None
+        else max((version for version in drafts if version < end), default=0)
+    )
+    if end not in drafts:
+        raise ValueError(f"Unknown draft version: {end}")
+    if start and start not in drafts:
+        raise ValueError(f"Unknown draft version: {start}")
+    if start >= end:
+        raise ValueError("--from-version must precede --to-version")
+    before, after = drafts.get(start), drafts[end]
+    old = before.rendered_text if before else ""
+    new = after.rendered_text
+    diff = "\n".join(
+        difflib.unified_diff(
+            old.split("\n") if old else [],
+            new.split("\n") if new else [],
+            fromfile=f"{target}@{start}",
+            tofile=f"{target}@{end}",
+            lineterm="",
+        )
+    )
+    if json_output:
+        emit(
+            {
+                "target": target,
+                "from_version": start,
+                "from_char_count": before.char_count if before else 0,
+                "to_version": end,
+                "to_char_count": after.char_count,
+                "diff": diff,
+            }
+        )
+    else:
+        typer.echo(
+            diff or f"No text changed in {target} from version {start} to {end}."
+        )
 
 
 @app.command()
